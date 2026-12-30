@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { DOC_SHARE_ASK, SHARE_DOC, readDocShareAsk } from "./types";
+import { SHARE_DOC, isDocAsk, readDocShareAsk } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -6248,7 +6248,7 @@ export class MatronJournalClient {
             for (let page = 0; ; page += 1) {
                 const { items, next_cursor } = await api.items({
                     state: "open",
-                    docsShare: this.state.docsShareEnabled,
+                    docsShare: this.state.docsShareEnabled || undefined,
                     limit: OPEN_ITEMS_PAGE,
                     ...(cursor ? { cursor } : {}),
                 });
@@ -6810,16 +6810,16 @@ export class MatronJournalClient {
 
     /** Review an ask in the owner’s picker without answering its item. */
     public async reviewDocShare(num: number, target?: unknown) {
-        const { session, docsShareEnabled } = this.state;
-        if (!session || !docsShareEnabled) return;
+        const { session } = this.state;
+        if (!session) return;
         let ask = readDocShareAsk(target);
         if (!ask) {
             const item = (await this.readItem(num).catch(() => null))?.item;
-            if (item?.consent !== DOC_SHARE_ASK || item.state !== "open") return;
-            ask = readDocShareAsk(item.share_ask);
+            if (item?.state !== "open") return;
+            ask = readDocShareAsk(item.share_ask ?? item.google_share_ask);
         }
-        if (ask && this.state.session === session && this.state.docsShareEnabled)
-            this.patch({ docShareAsk: { ...ask, account: session } });
+        // The window itself closes when its part of the journal goes off.
+        if (ask && this.state.session === session) this.patch({ docShareAsk: { ...ask, account: session } });
     }
 
     public closeDocShareAsk(): void {
@@ -6840,8 +6840,8 @@ export class MatronJournalClient {
     ): Promise<boolean> {
         if (label === SHARE_DOC && !replyTo) {
             const item = this.state.inboxItems?.find((row) => row.num === num);
-            if (!item || item.consent === DOC_SHARE_ASK) {
-                await this.reviewDocShare(num, item?.share_ask);
+            if (!item || isDocAsk(item.consent)) {
+                await this.reviewDocShare(num, item?.share_ask ?? item?.google_share_ask);
                 return false;
             }
         }
@@ -6873,6 +6873,9 @@ export class MatronJournalClient {
         const api = this.api;
         if (!api) return { ok: false };
         let posted: Awaited<ReturnType<JournalApi["postItemComment"]>>;
+        // The journal takes the answer to a Google Docs ask with nothing beside it.
+        if (this.state.inboxItems?.some((item) => item.num === id && item.google_share_ask))
+            body = { action: body.action };
         try {
             signal?.throwIfAborted();
             const key = idempotencyKey ?? crypto.randomUUID();
@@ -7047,7 +7050,7 @@ export class MatronJournalClient {
         try {
             const { items, next_cursor } = await api.items({
                 ...INBOX_DONE_FILTER,
-                docsShare: this.state.docsShareEnabled,
+                docsShare: this.state.docsShareEnabled || undefined,
             });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
             const fresh = new Set(items.map((item) => item.id));
@@ -7096,7 +7099,7 @@ export class MatronJournalClient {
         try {
             const { items, next_cursor } = await api.items({
                 ...INBOX_DONE_FILTER,
-                docsShare: this.state.docsShareEnabled,
+                docsShare: this.state.docsShareEnabled || undefined,
                 cursor: done.nextCursor,
             });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
@@ -8484,10 +8487,18 @@ export class MatronJournalClient {
         // Listeners reconcile non-replayed notifications after each successful welcome.
         const peopleChatEnabled = hello?.features?.people_chat === 1;
         if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
-        const docsEnabled = hello?.features?.docs === true;
-        if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
-        const docsShareEnabled = hello?.features?.docs_share_v1 === true;
-        if (docsShareEnabled !== Boolean(this.state.docsShareEnabled)) this.patch({ docsShareEnabled });
+        const { docs, docs_share_v1, google_docs_share_v1 } = hello?.features ?? {};
+        this.patch({
+            docsEnabled: docs === true,
+            docsShareEnabled: docs_share_v1 === true,
+            googleDocsEnabled: google_docs_share_v1 === true,
+        });
+        // What For you shows about Google Docs, which the item list leaves out. A missing chunk is asked for next time.
+        if (this.state.googleDocsEnabled)
+            void import("./new/docs/google-cards").then(
+                (cards) => cards.start(this, (update) => this.patch(update)),
+                () => undefined,
+            );
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));

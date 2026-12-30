@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
-import { DOC_SHARE_ASK, SHARE_DOC } from "../types";
+import { SHARE_DOC, isDocAsk } from "../types";
 import { PeopleChatQuote } from "../people-chat-quotes";
 import { isOwnReply, ItemReplyDeliveryLine, readQueuedWithdrawal, useItemQueue } from "./ItemReplyDeliveryLine";
 import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyControls";
@@ -2212,8 +2212,8 @@ function ItemThread({
     const itemReplaced = offeredActions.length > 0 && isSuperseded(item.id);
     const tapItemAction = async (label: string): Promise<void> => {
         if (busy || !offeredActions.includes(label) || label === chosenAction) return;
-        if (item.consent === DOC_SHARE_ASK && label === SHARE_DOC) {
-            await client.reviewDocShare(item.num, item.share_ask);
+        if (isDocAsk(item.consent) && label === SHARE_DOC) {
+            await client.reviewDocShare(item.num, item.share_ask ?? item.google_share_ask);
             return;
         }
         if (actionFailure?.settled || sends.pending(composer)) return;

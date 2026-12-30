@@ -1,0 +1,598 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_Google_fields,
+[data-look="new"] .mn_Google_field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Google_fields {
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_Google_label {
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_Google_format,
+[data-look="new"] .mn_Google_access,
+[data-look="new"] .mn_Google_access label,
+[data-look="new"] .mn_Google_recipient,
+[data-look="new"] .mn_Google_link {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+/* Where a whole address doesn't fit beside its role, the role goes under it. */
+[data-look="new"] .mn_Google_recipient:has(.mn_Google_emails) {
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mn_Google_people {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--matron-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_Google_person {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_Google_person > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Google_format {
+    justify-content: space-between;
+}
+
+[data-look="new"] .mn_Google_format .mn_Seg_item {
+    padding-inline: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_Google_account,
+[data-look="new"] .mn_Google_emails,
+[data-look="new"] .mn_Google_link {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Google_account svg,
+[data-look="new"] .mn_Google_emails svg,
+[data-look="new"] .mn_Google_role svg,
+[data-look="new"] .mn_Google_link svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+    flex: none;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Google_access {
+    column-gap: var(--matron-space-7);
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mn_Google_access label {
+    gap: var(--matron-space-3);
+    min-height: var(--matron-height-glass);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"].mn_DocShare_picker .mn_Google_access input[type="radio"],
+[data-look="new"].mn_DocShare_picker .mn_Google_company input[type="radio"],
+[data-look="new"].mn_DocShare_picker .mn_Google_choice input[type="checkbox"] {
+    flex: none;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    accent-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_Google_recipient > input,
+[data-look="new"] .mn_Google_emails {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_Google_emails,
+[data-look="new"] .mn_Google_link {
+    padding: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_Google_emails .mn_PillButton {
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_Google_emails .mn_PillButton,
+[data-look="new"] .mn_Google_role {
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Google_link span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Google_emails {
+    display: flex;
+    flex-basis: calc(var(--matron-height-glass) * 4.75);
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    padding-inline: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Google_emails:has(.mn_PillButton) {
+    flex-basis: auto;
+}
+
+/* The field is the box around the addresses and the one being typed. */
+[data-look="new"].mn_DocShare_picker .mn_Google_emails input:not([type="search"]) {
+    flex: 1 1 0;
+    width: 0;
+    min-width: calc(var(--matron-height-glass) * 2);
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-2);
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    background: none;
+}
+
+/* Beside an address the empty field needs no line of its own. */
+[data-look="new"].mn_DocShare_picker .mn_Google_emails .mn_PillButton ~ input[value=""]:not([type="search"]) {
+    min-width: 0;
+    margin-inline-start: calc(-1 * var(--matron-space-2));
+    padding: 0;
+}
+
+[data-look="new"] .mn_Google_emails:has(input:focus-visible) {
+    outline: var(--matron-border-focus-strong) solid var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_Google_emails .mn_PillButton {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Google_company {
+    background: none;
+}
+
+[data-look="new"] .mn_Google_status {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Google_note {
+    display: grid;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Google_note p {
+    margin: 0;
+}
+
+[data-look="new"] .mn_Google_fields .mn_DocShare_shareExplanation {
+    margin: 0;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Google_more {
+    justify-content: center;
+    min-width: var(--matron-height-control);
+}
+
+[data-look="new"].mn_Google_sheet a.mn_PillButton {
+    text-decoration: none;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_Google_sheet .mn_Sheet_footer .mn_PillButton {
+        min-height: var(--matron-height-glass);
+        font-size: var(--matron-type-body);
+    }
+
+    [data-look="new"] .mn_Google_emails .mn_PillButton,
+    [data-look="new"] .mn_Google_recipient .mn_PillButton,
+    [data-look="new"] .mn_Google_person .mn_PillButton,
+    [data-look="new"] .mn_Google_link .mn_PillButton {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_Google_more {
+        min-width: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"] .mn_DocsPanel_version .mn_Google_version {
+    padding: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-decoration: underline;
+    text-decoration-color: var(--matron-line-default);
+    text-underline-offset: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Google_fields .mn_Google_connect {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Google_row {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+}
+
+[data-look="new"] .mn_Google_row:has(small) {
+    padding-block: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Google_row > span {
+    color: var(--matron-text-primary);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_Google_row small {
+    display: block;
+    font-size: inherit;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Google_row .mn_DocShare_actions {
+    flex-wrap: nowrap;
+    color: var(--matron-text-secondary);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Google_row .mn_Google_attention {
+    color: var(--matron-accent-fill);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"].mn_Google_confirm .mn_SheetText,
+[data-look="new"].mn_Google_history .mn_SheetText {
+    margin: 0;
+}
+
+[data-look="new"].mn_Google_confirm ul,
+[data-look="new"].mn_Google_history ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"].mn_Google_confirm ul {
+    padding-inline-start: var(--matron-space-6);
+    list-style: disc;
+}
+
+[data-look="new"].mn_Google_confirm summary {
+    color: var(--matron-accent-fill);
+    cursor: pointer;
+}
+
+[data-look="new"].mn_Google_confirm textarea {
+    width: 100%;
+    box-sizing: border-box;
+    margin-block-start: var(--matron-space-3);
+    padding: var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-sunken);
+    color: inherit;
+    font: inherit;
+}
+
+[data-look="new"].mn_Google_confirm .mn_Google_choice {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"].mn_Google_history ol {
+    margin-block-start: var(--matron-space-4);
+}
+
+[data-look="new"].mn_Google_history li {
+    box-sizing: border-box;
+    cursor: default;
+}
+
+[data-look="new"].mn_Google_history li:hover {
+    background: transparent;
+}
+
+[data-look="new"].mn_Google_history .mn_Google_mark .mn_DocsAction {
+    flex: none;
+    white-space: nowrap;
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-meta);
+    padding-inline-end: 0;
+}
+
+[data-look="new"].mn_Google_history li > small,
+[data-look="new"].mn_Google_history .mn_Google_mark small,
+[data-look="new"] .mn_Google_inVersion {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"].mn_Google_history li > small,
+[data-look="new"].mn_Google_history .mn_Google_mark small {
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_Google_history li small svg,
+[data-look="new"] .mn_Google_inVersion svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+    color: var(--matron-accent-fill);
+}
+
+.mj_ChatView_wrapper:has(> .mn_Google_chatReview) {
+    position: relative;
+}
+
+[data-look="new"].mn_Google_chatReview {
+    position: absolute;
+    inset: 0;
+    z-index: var(--matron-layer-preview);
+    display: flex;
+}
+
+[data-look="new"].mn_Google_chatReview .mn_DocShare_thread {
+    flex: 1;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+[data-look="new"].mn_Google_chatReview .mn_DocShare_thread > header {
+    justify-content: space-between;
+    min-height: var(--matron-height-field);
+    padding-block: var(--matron-space-5) var(--matron-space-3);
+    border-block-end: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"].mn_Google_chatReview .mn_DocShare_threadList {
+    flex: 1;
+}
+
+[data-look="new"].mn_Google_chatReview .mn_Google_footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+[data-look="new"] .mn_Google_footer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Google_footer > .mn_Google_seen {
+    margin: 0;
+    padding-inline: var(--matron-space-5);
+    text-align: center;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Google_ready {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--matron-space-2) var(--matron-space-4);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Google_ready p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+[data-look="new"] .mn_Google_point {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: var(--matron-space-3);
+    padding-block: var(--matron-space-5);
+    border-block-end: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Google_point:last-child {
+    border-block-end: 0;
+}
+
+[data-look="new"] .mn_Google_point + .mn_Google_point {
+    margin: 0;
+}
+
+[data-look="new"] .mn_Google_point :is(p, blockquote) {
+    margin: 0;
+}
+
+[data-look="new"] .mn_Google_point blockquote {
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Google_point del {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_Google_point ins {
+    color: var(--matron-accent-fill);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_Google_byline {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Google_byline small,
+[data-look="new"] .mn_Google_draft small {
+    display: block;
+}
+
+[data-look="new"] .mn_Google_draft {
+    display: grid;
+    width: 100%;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_DocShare_thread .mn_Google_draft textarea {
+    resize: none;
+    border-radius: var(--matron-radius-field);
+}
+
+[data-look="new"].mn_Google_phoneReview .mn_Sheet_header {
+    border-block-end: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"].mn_Google_phoneReview .mn_DocShare_thread {
+    flex: 1;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+[data-look="new"].mn_Google_phoneReview .mn_Sheet_footer {
+    display: block;
+    background: var(--matron-surface-card);
+    padding-block-end: max(var(--matron-space-6), env(safe-area-inset-bottom));
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_Google_phoneReview .mn_Google_footer > button {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"].mn_Google_phoneReview .mn_Google_actions {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"].mn_Google_phoneReview .mn_Google_actions .mn_PillButton,
+    [data-look="new"].mn_Google_phoneReview .mn_Google_ready .mn_DocsRoute {
+        min-height: 0;
+    }
+
+    [data-look="new"].mn_Google_phoneReview .mn_Google_actions .mn_PillButton {
+        position: relative;
+    }
+
+    [data-look="new"].mn_Google_phoneReview .mn_Google_actions .mn_PillButton::after {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: var(--matron-height-glass);
+        translate: -50% -50%;
+        content: "";
+    }
+
+    [data-look="new"].mn_Google_phoneReview textarea {
+        font-size: var(--matron-type-row-title);
+    }
+}
+
+[data-look="new"].mn_Google_chatReview .mn_Google_point {
+    gap: var(--matron-space-2);
+    padding-block: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_Google_notes {
+    padding: var(--matron-space-4) var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Google_outward > div {
+    padding-inline-start: var(--matron-space-4);
+    border-inline-start: var(--matron-border-focus-strong) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Google_outward p,
+[data-look="new"] .mn_Google_draft p {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Google_outward small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* A space that was added or taken out is a change too. */
+[data-look="new"] .mn_Google_point :is(del, ins),
+[data-look="new"].mn_Google_confirm :is(del, ins) {
+    white-space: pre-wrap;
+}
+
+[data-look="new"].mn_Google_confirm del {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"].mn_Google_confirm ins {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_Google_mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+[data-look="new"] .mn_Google_name {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Google_byline > div {
+    min-width: 0;
+}

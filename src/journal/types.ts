@@ -503,8 +503,11 @@ export type DocsFrame =
 export type DocsShareFrame =
     | { kind: "docs_share"; op: "refresh" }
     | { kind: "docs_share"; op: "changed" | "ended"; share_id: string; revision: number; doc_id?: string };
+export type DocsGoogleFrame =
+    | { kind: "docs_google"; op: "refresh" }
+    | { kind: "docs_google"; op: "changed"; doc_id: string; review_revision: number | null };
 export interface JournalControlFrame {
-    features?: { docs?: boolean; docs_share_v1?: boolean; people_chat?: number };
+    features?: { docs?: boolean; docs_share_v1?: boolean; google_docs_share_v1?: boolean; people_chat?: number };
     kind: "control";
     op: string;
     seq?: number;
@@ -656,6 +659,7 @@ export interface JournalArchiveFrame {
 export type ServerFrame =
     | DocsFrame
     | DocsShareFrame
+    | DocsGoogleFrame
     | JournalEvent
     | JournalControlFrame
     | JournalEphemeralFrame
@@ -870,7 +874,9 @@ export interface FocusTarget {
 export interface ClientState {
     docsEnabled?: boolean;
     docsShareEnabled?: boolean;
-    docShareAsk?: DocShareAsk & { account: Session };
+    googleDocsEnabled?: boolean;
+    googleForYou?: import("./new/docs/google-cards").GoogleForYou;
+    docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     /**
@@ -1410,19 +1416,16 @@ export interface TrackerHandover {
 export const DOC_SHARE_ASK = "doc_share_ask";
 export const SHARE_DOC = "Share…";
 export type DocShareAsk = { doc_id: string; contact_id: string; contact: string };
+export type DocsGoogleAsk = { doc_id: string; email: string; account_id: string | null; ask_id?: string };
 
-export function readDocShareAsk(value: unknown): DocShareAsk | undefined {
+/** Either kind of share ask waiting on the owner: with a contact, or as a Google Doc. */
+export const isDocAsk = (consent: unknown): boolean => /^doc_(google_)?share_ask$/.test(consent as string);
+
+export function readDocShareAsk(value: unknown): DocShareAsk | DocsGoogleAsk | undefined {
     if (!isObject(value)) return;
-    const { doc_id, contact_id, contact } = value;
-    if (
-        typeof doc_id === "string" &&
-        doc_id &&
-        typeof contact_id === "string" &&
-        contact_id &&
-        typeof contact === "string" &&
-        contact
-    )
-        return { doc_id, contact_id, contact };
+    const { doc_id, contact_id, contact, email } = value;
+    if ([doc_id, email ?? contact_id, email ?? contact].every((part) => part && typeof part === "string"))
+        return value as DocShareAsk | DocsGoogleAsk;
 }
 
 export interface TrackerItem {
@@ -1493,6 +1496,7 @@ export interface TrackerItem {
      *  ordinary item. Absent on a journal that predates the field. */
     consent?: string | null;
     share_ask?: DocShareAsk;
+    google_share_ask?: DocsGoogleAsk;
 }
 
 export interface TrackerComment {
@@ -2286,7 +2290,7 @@ export function eventSnippet(type: string, payload: EventPayload): string {
         const num = asNumber(payload.num);
         const kind = asString(payload.kind, "item");
         const title = asString(payload.title).trim();
-        if (payload.consent === DOC_SHARE_ASK) return title || "Document share request";
+        if (isDocAsk(payload.consent)) return title || "Document share request";
         const needsUser = asString(payload.awaiting) === "user";
         const head = num ? `${kind} #${num}` : kind;
         const label = needsUser ? `📌 Needs you — ${head}` : `📌 ${head}`;

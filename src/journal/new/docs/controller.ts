@@ -26,6 +26,7 @@ import { JournalApi } from "../../api";
 import { DocsSourceContext, type ChatDocs } from "./context";
 import * as ui from "./entrances";
 import Panel from "./panel";
+import { returnedDoc } from "./google-return";
 import { JournalDocs } from "./journal";
 import type { DocsSource } from "./source";
 
@@ -54,6 +55,7 @@ export default function DocsController({
 }: Props) {
     const fixture = useContext(DocsSourceContext);
     const shareEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
+    const googleEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleDocsEnabled === true);
     const cardDocId = fixture?.cardDocId;
     const confirmDelete = fixture?.confirmDelete;
     const feedback = useFeedback();
@@ -143,6 +145,17 @@ export default function DocsController({
         return () => window.removeEventListener("popstate", onPopState);
     }, [showing, close, cover]);
 
+    // Back from Google sign-in: the document the sign-in started from. Its line opens Share.
+    const returned = useRef(false);
+    useEffect(() => {
+        if (!googleEnabled || returned.current || !documents.length) return;
+        returned.current = true;
+        const back = returnedDoc();
+        if (!back || !documents.some((doc) => doc.id === back.doc)) return;
+        select({ docId: back.doc, source });
+        setReading(true);
+    }, [googleEnabled, documents, source]);
+
     // The app owns the header, timeline and side panel slots. Give them one
     // consistent snapshot before paint without remounting the chat when the chunk arrives.
     useLayoutEffect(() => {
@@ -153,6 +166,7 @@ export default function DocsController({
                       Panel,
                       account,
                       shareClient: shareEnabled ? client : undefined,
+                      googleClient: googleEnabled ? client : undefined,
                       agent: fixture ? "Claude" : agent,
                       conversationId,
                       source,
@@ -185,6 +199,7 @@ export default function DocsController({
         confirmDelete,
         client,
         shareEnabled,
+        googleEnabled,
         cardDocId,
         selected,
         reading,

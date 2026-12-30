@@ -1,0 +1,303 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { MatronJournalClient } from "../../client";
+import { formatClockTime } from "../../date-format";
+import { KebabIcon } from "../../icons";
+import type { ChatDocs } from "./context";
+import { openGoogle, whoHas, type GoogleDoc } from "./google-api";
+import { returnedDoc } from "./google-return";
+import { tapBusy, unknownOp, useGoogleDoc } from "./google-store";
+import { useGoogleWrite } from "./google-feedback";
+import { CopyButton, MenuButton, Name, ProblemNote, UnknownNote } from "./google-ui";
+import { checkProblem, problemFor, progress, tapProblem } from "./google-words";
+import { GoogleDialogs, type Dialog } from "./GoogleDialogs";
+import { GoogleHistory } from "./GoogleVersions";
+import type { DocSummary } from "./source";
+
+const count = (amount: number, word: string) => (amount ? [`${amount} ${word}${amount === 1 ? "" : "s"}`] : []);
+const counted = ({ comments, suggestions, edits }: GoogleDoc["counts"]) =>
+    [...count(comments, "comment"), ...count(suggestions, "suggestion"), ...count(edits, "edit")].join(", ");
+/** What the client said that the owner hasn't been through yet. Seen points stay in Review. */
+const outstanding = (value: GoogleDoc) => (value.shown_revision === value.review_revision ? "" : counted(value.counts));
+/** Sending has to wait for these; anything else is checked again when Send opens. */
+const blocked = ["feedback_too_large", "file_deleted", "access_removed", "unsafe_update"];
+
+/** True once something has taken a moment: an unshared document answers at once and shows nothing. */
+function useSlow(waiting: boolean) {
+    const [slow, setSlow] = useState(false);
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = setTimeout(() => setSlow(true), 1000);
+        return () => {
+            clearTimeout(timer);
+            setSlow(false);
+        };
+    }, [waiting]);
+    return waiting && slow;
+}
+
+/** The line under the version: who has which version in Google, and the one thing to do next. */
+export default function GoogleLine({
+    client,
+    docs,
+    summary,
+    shareSlot,
+    onHistory,
+}: {
+    client: MatronJournalClient;
+    docs: ChatDocs;
+    summary: DocSummary;
+    shareSlot: HTMLElement | null;
+    onHistory: (history?: { open: () => void }) => void;
+}) {
+    const { store, state } = useGoogleDoc(client, docs.account, summary.id);
+    const { value, doc: tap } = state;
+    const [dialog, setDialog] = useState<Dialog | undefined>(() =>
+        returnedDoc()?.doc === summary.id ? "share" : undefined,
+    );
+    const [history, showHistory] = useState(false);
+    const { writes, run, clear } = useGoogleWrite(store);
+    const action = useRef<HTMLButtonElement>(null);
+    const more = useRef<HTMLSpanElement>(null);
+    const file = value?.file ?? undefined;
+    const known = !!file;
+    useEffect(() => {
+        onHistory(known ? { open: () => showHistory(true) } : undefined);
+    }, [known, onHistory]);
+    useEffect(() => () => onHistory(undefined), [onHistory]);
+
+    const current = file && file.state !== "stopped" && !value?.new_round ? file : undefined;
+    const show = (next: Dialog) => setDialog(next);
+    const slow = useSlow(!value && !state.failed);
+    const busy = tapBusy(tap) || !!state.behind;
+    const parked = !!unknownOp(tap);
+    const who = whoHas(current ?? { people: [] });
+    const head = Math.max(summary.version, value?.version ?? 0);
+    const company = current?.account.company;
+    const running = progress(tap, who.to) ?? (state.behind || slow ? "Checking the Google Doc…" : undefined);
+    const expired = current?.account.state === "needs_sign_in" && current.state === "active";
+
+    function button(label: string, onClick: () => void, attention = false) {
+        return (
+            <button
+                ref={action}
+                type="button"
+                className={attention ? "mn_DocsAction mn_Google_attention" : "mn_DocsAction"}
+                disabled={busy || parked || writes.draft?.busy}
+                onClick={onClick}
+            >
+                {label}
+            </button>
+        );
+    }
+    async function newDraft() {
+        if (!current) return;
+        const started = await run("draft", store.path + "/new-draft", {
+            file_id: current.file_id,
+            base_version: head,
+        });
+        if (started) store.restart();
+    }
+
+    let status: ReactNode, next: ReactNode;
+    if (current && value) {
+        const has = current.copied_version;
+        const waiting = outstanding(value);
+        const newer = head > has;
+        next = <CopyButton key={current.link} text={current.link} label="Copy link" quiet />;
+        const name = <Name>{who.name}</Name>;
+        status = (
+            <>
+                {name} {who.has} v{has}
+            </>
+        );
+        if (current.state === "agreed") {
+            status = `Agreed at v${current.agreed_version ?? has} · PDF saved`;
+            next = button("Start a new draft", () => void newDraft());
+        } else if (value.changed_while_sending) {
+            const look = value.shown_revision !== value.review_revision;
+            status = (
+                <>
+                    <strong>
+                        {who.one ? name : "Someone"} typed while v{has} was being sent
+                    </strong>
+                    <small>{look ? "Look at that first" : `Send v${head} once more`}</small>
+                </>
+            );
+            next = look
+                ? button("Review", () => show("review"), true)
+                : !blocked.includes(value.check_error ?? "") && button(`Send v${head}`, () => show("send"), true);
+        } else if (waiting && newer) {
+            status = (
+                <>
+                    <strong>
+                        {current.people.length ? name : "New feedback"}
+                        {current.people.length > 0 && " replied"}, look at that first
+                    </strong>
+                    <small>
+                        You’re on v{head}, {name} {who.has} v{has}
+                    </small>
+                </>
+            );
+            next = button("Review", () => show("review"), true);
+        } else if (waiting) {
+            status = (
+                <>
+                    {name}: {waiting}
+                </>
+            );
+            next = button("Review", () => show("review"), true);
+        } else if (newer) {
+            status = (
+                <>
+                    {name} {who.has} v{has}, you’re on v{head}
+                </>
+            );
+            if (!blocked.includes(value.check_error ?? "")) next = button(`Send v${head}`, () => show("send"), true);
+        }
+    }
+    const old = current?.state === "active" && (value?.check_error || state.stale) && value?.checked_at;
+    const canAgree =
+        !!value &&
+        current?.copied_version === head &&
+        !outstanding(value) &&
+        !value.changed_while_sending &&
+        !value.check_error &&
+        !expired &&
+        !busy &&
+        !parked;
+    const active = current?.state === "active";
+
+    const problem =
+        tapProblem(tap, company) ??
+        (writes.draft?.code
+            ? { ...problemFor(writes.draft.code, company), ...(writes.draft.retry && { fix: "retry" as const }) }
+            : undefined) ??
+        (expired
+            ? checkProblem("sign_in_expired", company)
+            : active
+              ? checkProblem(value?.check_error, company)
+              : undefined) ??
+        (!value && state.failed
+            ? { text: "Couldn’t check Google sharing. Try again.", fix: "retry" as const }
+            : undefined);
+    const fromTap = !!tapProblem(tap, company);
+    const fixes = {
+        reconnect: () => show("access"),
+        connect: () => show("access"),
+        access: () => show("access"),
+        review: () => show("review"),
+        stop: () => show("stop"),
+        copy: () => show("copy"),
+        retry: () => {
+            if (fromTap) void store.retry("doc");
+            else if (writes.draft?.code) void newDraft();
+            else store.refresh();
+        },
+    };
+    const notes = problem || parked;
+    return (
+        <>
+            {shareSlot &&
+                value &&
+                createPortal(
+                    <button type="button" className="mn_DocsAction" onClick={() => show("share")}>
+                        Share
+                    </button>,
+                    shareSlot,
+                )}
+            {(current || running) && (
+                <div className="mn_DocShare_bar mn_Google_row">
+                    <span role="status">
+                        {running ?? status}
+                        {!running && old && <small>Last checked {formatClockTime(old)}</small>}
+                    </span>
+                    {current && (
+                        <span className="mn_DocShare_actions" ref={more}>
+                            {!running && next}
+                            <MenuButton
+                                label="More Google sharing options"
+                                className="mn_DocsAction mn_Google_more"
+                                items={[
+                                    { label: "Open in Google Docs", onSelect: () => openGoogle(current.link) },
+                                    ...(active
+                                        ? [
+                                              { label: "Change who can open it", onSelect: () => show("access") },
+                                              {
+                                                  label: "Mark as agreed",
+                                                  disabled: !canAgree,
+                                                  onSelect: () => show("agree"),
+                                              },
+                                          ]
+                                        : []),
+                                    {
+                                        label: "Stop sharing",
+                                        destructive: true,
+                                        separated: true,
+                                        onSelect: () => show("stop"),
+                                    },
+                                ]}
+                            >
+                                <KebabIcon aria-hidden />
+                            </MenuButton>
+                        </span>
+                    )}
+                </div>
+            )}
+            {notes && (
+                <div className="mn_Google_notes">
+                    {tap && parked && <UnknownNote tap={tap} slot="doc" store={store} link={file?.link} />}
+                    {problem && (
+                        <ProblemNote
+                            problem={problem}
+                            fix={fixes}
+                            dismiss={
+                                fromTap
+                                    ? () => store.dismiss("doc")
+                                    : writes.draft?.code
+                                      ? () => clear("draft")
+                                      : undefined
+                            }
+                        />
+                    )}
+                </div>
+            )}
+            <GoogleDialogs
+                client={client}
+                account={docs.account}
+                store={store}
+                docId={summary.id}
+                title={summary.title}
+                version={head}
+                file={current}
+                tabs={!!docs.shareClient}
+                dialog={dialog}
+                show={setDialog}
+                fix={fixes}
+                edit={() => {
+                    setDialog(undefined);
+                    docs.setReading(false);
+                }}
+                // The panel over the chat isn't a dialog, so nothing else hands the keyboard back.
+                reviewClosed={() => (action.current ?? more.current?.querySelector("button"))?.focus()}
+            />
+            {history && (
+                <GoogleHistory
+                    client={client}
+                    account={docs.account}
+                    store={store}
+                    title={summary.title}
+                    agent={docs.agent}
+                    close={() => showHistory(false)}
+                />
+            )}
+        </>
+    );
+}

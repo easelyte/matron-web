@@ -5,8 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { JournalApi } from "../../api";
-import type { Session } from "../../types";
+import { docPath, shareApi } from "./doc-request";
 import type { Anchor } from "./share-anchor";
 
 export interface Comment {
@@ -63,18 +62,7 @@ export interface ShareCard {
 
 export const sharedRoot = "/docs/shared-with-me";
 export const cardsRoot = "/docs/share-cards";
-export const docPath = (id: string) => "/docs/" + encodeURIComponent(id);
 export const receivedPath = (id: string) => sharedRoot + "/" + encodeURIComponent(id);
 
-export function shareApi(account: Session) {
-    const api = new JournalApi(account.serverUrl, account.token);
-    return async function request<T>(
-        path: string,
-        { method, body, signal }: { method?: "POST" | "PATCH" | "DELETE"; body?: object; signal?: AbortSignal } = {},
-    ): Promise<T> {
-        const response = await api.request(path, { method, body, signal, cache: "no-store" });
-        return response.status === 204 ? (undefined as T) : JSON.parse(new TextDecoder().decode(response.body));
-    };
-}
-
+export { docPath, shareApi };
 export type ShareApi = ReturnType<typeof shareApi>;

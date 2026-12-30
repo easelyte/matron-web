@@ -19,7 +19,6 @@ import { copyFeedback, type Feedback } from "../../feedback";
 import { FeedbackToast } from "../primitives/primitives";
 import { copyText } from "../../clipboard";
 import {
-    DOC_SHARE_ASK,
     type ClientState,
     type Session,
     type TrackerComment,
@@ -32,6 +31,8 @@ import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
 export { itemLink } from "../../link-path";
 import { itemLink } from "../../link-path";
+import { ChatBubbleIcon } from "../shell/rail-icons";
+import { docAskOn } from "../docs/doc-asks";
 import { itemOwnerChat } from "../../tracker/item-context";
 import type { ShareCard } from "../docs/share-api";
 import { partialShares, useShareList } from "../docs/share-list";
@@ -39,6 +40,9 @@ import type { SharedTarget } from "../docs/SharedDocument";
 
 const ShareCardRow = lazy(() => import("../docs/ShareCardRow"));
 const SharedDocument = lazy(() => import("../docs/SharedDocument"));
+const GoogleCard = lazy(() =>
+    import(/* webpackChunkName: "docs-google" */ "../docs/google").then((ui) => ({ default: ui.GoogleCard })),
+);
 
 /** What decides whether a loaded thread is still the item's: a new comment moves either. */
 function threadKey(item: Pick<TrackerItem, "comment_count" | "last_comment_at">): string {
@@ -124,6 +128,8 @@ export function ForYouMount({
     const session = state.session;
     const sharing = state.docsShareEnabled ? session : undefined;
     const [shared, setShared] = useState<{ account: Session; target: SharedTarget }>();
+    const google = state.googleForYou;
+    const [googleDoc, openGoogleDoc] = useState<{ account: Session; docId: string; title: string }>();
     useLayoutEffect(() => setShared(undefined), [sharing]);
     useEffect(() => {
         if (!sharing) return;
@@ -198,20 +204,22 @@ export function ForYouMount({
     const inbox = useMemo(
         () =>
             state.inboxItems?.filter((item) =>
-                item.consent === "doc_share" || item.consent === DOC_SHARE_ASK
+                item.consent === "doc_share"
                     ? !!sharing
-                    : state.peopleChatEnabled || !isPeopleChatConsent(item.consent),
+                    : docAskOn(state, item.consent) && (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)),
             ),
-        [state.inboxItems, state.peopleChatEnabled, sharing],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [state.inboxItems, state.peopleChatEnabled, state.googleDocsEnabled, sharing],
     );
     const done = useMemo(
         () =>
             doneSource?.filter((item) =>
-                item.consent === "doc_share" || item.consent === DOC_SHARE_ASK
+                item.consent === "doc_share"
                     ? !!sharing
-                    : state.peopleChatEnabled || !isPeopleChatConsent(item.consent),
+                    : docAskOn(state, item.consent) && (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)),
             ),
-        [doneSource, state.peopleChatEnabled, sharing],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [doneSource, state.peopleChatEnabled, state.googleDocsEnabled, sharing],
     );
     const conversations = state.conversations ?? NO_CONVERSATIONS;
     const threadOf = useRowThreads(client, state, inbox);
@@ -225,8 +233,14 @@ export function ForYouMount({
         [conversations, agents],
     );
     const items = useMemo(
-        () => (inbox ?? []).map((item) => withOwnerChat(item, fromTrackerItem(item, names, threadOf(item)))),
-        [inbox, names, threadOf, withOwnerChat],
+        () => [
+            ...(inbox ?? []).map((item) => ({
+                ...withOwnerChat(item, fromTrackerItem(item, names, threadOf(item))),
+                ...google?.asks[item.id],
+            })),
+            ...(google?.cards ?? []),
+        ],
+        [inbox, names, threadOf, withOwnerChat, google],
     );
     const shareItems = useMemo(
         () =>
@@ -375,23 +389,45 @@ export function ForYouMount({
         <>
             <ForYouScreen
                 items={items}
-                renderShareCard={
-                    sharing
-                        ? (id, time) => (
-                              <Suspense fallback={null}>
-                                  <ShareCardRow
-                                      client={client}
-                                      account={sharing}
-                                      id={id}
-                                      conversationId={shareItems.get(id)}
-                                      cached={cards.rows?.get(id)}
-                                      time={time}
-                                      onOpen={openShare}
-                                  />
-                              </Suspense>
-                          )
-                        : undefined
-                }
+                renderShareCard={(id, time) => {
+                    const card = google?.cards.find((entry) => entry.shareCardId === id);
+                    if (card && session)
+                        return (
+                            <li className="mn_FyRow" data-kind="notice">
+                                <button
+                                    type="button"
+                                    className="mn_FyRow_open"
+                                    aria-label={card.title}
+                                    onClick={() =>
+                                        openGoogleDoc({ account: session, docId: card.docId, title: card.docTitle })
+                                    }
+                                >
+                                    <span className="mn_KindGlyph">
+                                        <ChatBubbleIcon aria-hidden />
+                                    </span>
+                                    <span className="mn_FyRow_head">
+                                        <span className="mn_FyRow_title">{card.title}</span>
+                                    </span>
+                                    <span className="mn_FyRow_summary">Google Docs</span>
+                                </button>
+                            </li>
+                        );
+                    return (
+                        sharing && (
+                            <Suspense fallback={null}>
+                                <ShareCardRow
+                                    client={client}
+                                    account={sharing}
+                                    id={id}
+                                    conversationId={shareItems.get(id)}
+                                    cached={cards.rows?.get(id)}
+                                    time={time}
+                                    onOpen={openShare}
+                                />
+                            </Suspense>
+                        )
+                    );
+                }}
                 doneItems={doneItems}
                 counts={doneItems ? undefined : { done: null }}
                 now={Date.now()}
@@ -421,6 +457,16 @@ export function ForYouMount({
                         account={sharing}
                         target={shared.target}
                         close={() => setShared(undefined)}
+                    />
+                </Suspense>
+            )}
+            {session && state.googleDocsEnabled && googleDoc?.account === session && (
+                <Suspense fallback={null}>
+                    <GoogleCard
+                        key={googleDoc.docId}
+                        client={client}
+                        {...googleDoc}
+                        close={() => openGoogleDoc(undefined)}
                     />
                 </Suspense>
             )}
