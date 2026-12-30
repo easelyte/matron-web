@@ -95,6 +95,30 @@ it("uses the recording's envelope and duration for endless WebM and resizes with
     expect(decode).toHaveBeenCalledTimes(1);
 });
 
+it("seeks by tap and sideways drag where the browser's own slider ignores them", async () => {
+    stubDecoder();
+    const audioRef = createRef<HTMLAudioElement>();
+    await act(async () => root.render(<VoicePlayer url="blob:voice" name="Voice note" audioRef={audioRef} />));
+    const audio = audioRef.current!;
+    const input = container.querySelector<HTMLInputElement>("input")!;
+    const mouse = (type: string, clientX: number, init: MouseEventInit = {}) =>
+        act(async () => {
+            input.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, ...init }));
+        });
+
+    await mouse("click", 49, { detail: 1 });
+    expect(audio.currentTime).toBeCloseTo(6.2);
+    // A screen reader's press has no place on the wave.
+    await mouse("click", 0, { detail: 0 });
+    expect(audio.currentTime).toBeCloseTo(6.2);
+
+    await mouse("pointerdown", 49, { buttons: 1 });
+    await mouse("pointermove", 52, { buttons: 1 });
+    expect(audio.currentTime).toBeCloseTo(6.2);
+    await mouse("pointermove", 73.5, { buttons: 1 });
+    expect(audio.currentTime).toBeCloseTo(9.3);
+});
+
 it("seeks before play and with the keyboard, and follows timeupdate", async () => {
     stubDecoder();
     const audioRef = createRef<HTMLAudioElement>();

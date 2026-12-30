@@ -44,7 +44,8 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     opacity: 0;
     cursor: pointer;
-    touch-action: none;
+    /* A vertical swipe that starts here still scrolls the chat. */
+    touch-action: pan-y;
 }
 
 [data-look="new"] .mn_VoiceWave:has(input:focus-visible) {

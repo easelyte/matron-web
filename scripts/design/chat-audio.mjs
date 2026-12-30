@@ -89,7 +89,7 @@ async function checkVoice(voice, name, width) {
     check(
         name + " slider covers wave and has a full-height phone target",
         close(hit.width, wave.width) &&
-            touchAction === "none" &&
+            touchAction === "pan-y" &&
             (width !== 390 || (hit.height >= 44 && close(hit.height, row.height))),
     );
     return geometry;

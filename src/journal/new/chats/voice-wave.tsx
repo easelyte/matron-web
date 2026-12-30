@@ -95,6 +95,12 @@ export function VoiceWave({
     const position = Math.min(playback?.position ?? 0, duration);
     const played = duration ? Math.round((position / duration) * count) : 0;
     const seek = (value: number) => playback?.seek(Math.max(0, Math.min(duration, value)));
+    // Safari on iPhone moves a range only by its thumb, so a tap or a sideways drag is read here too.
+    const downX = useRef<number>(undefined);
+    const seekAt = (event: React.MouseEvent) => {
+        const { left, width } = ref.current!.getBoundingClientRect();
+        if (width && duration && !playback?.failed) seek(((event.clientX - left) / width) * duration);
+    };
 
     return (
         <span className="mn_VoiceWave">
@@ -118,6 +124,12 @@ export function VoiceWave({
                     value={position}
                     disabled={!duration || playback.failed}
                     onChange={(event) => seek(Number(event.target.value))}
+                    onPointerDown={(event) => (downX.current = event.clientX)}
+                    onPointerMove={(event) => {
+                        if (event.buttons && Math.abs(event.clientX - (downX.current ?? event.clientX)) > 6)
+                            seekAt(event);
+                    }}
+                    onClick={(event) => event.detail > 0 && seekAt(event)}
                     onKeyDown={(event) => {
                         if (/^Arrow(Left|Down|Right|Up)$/.test(event.key)) {
                             event.preventDefault();
