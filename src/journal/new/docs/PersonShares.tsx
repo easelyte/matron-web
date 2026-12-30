@@ -83,6 +83,7 @@ export default function PersonShares({
             {selected && (
                 <Suspense fallback={null}>
                     <SharedDocument
+                        key={selected}
                         client={client}
                         account={account}
                         target={{ shareId: selected, ownerName: name }}

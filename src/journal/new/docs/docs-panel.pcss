@@ -245,3 +245,20 @@ Please see LICENSE files in the repository root for full details.
         min-width: var(--matron-height-glass);
     }
 }
+
+[data-look="new"] .mn_DocsVersion {
+    padding: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-decoration: underline;
+    text-decoration-color: var(--matron-line-default);
+    text-underline-offset: var(--matron-space-2);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsPanel_version[data-editing] .mn_DocsVersion {
+        white-space: normal;
+        text-align: start;
+    }
+}

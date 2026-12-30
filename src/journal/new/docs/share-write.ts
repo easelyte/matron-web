@@ -26,6 +26,7 @@ export function shareWriteFailure(
     failure: unknown,
     peer?: string,
     staleMessage = "The document changed. Select the passage again.",
+    editing = false,
 ) {
     const status = failure instanceof JournalApiError ? failure.status : 0;
     const code = failure instanceof JournalApiError ? (failure.code ?? "") : "";
@@ -33,9 +34,13 @@ export function shareWriteFailure(
     const stale = code === "stale_version";
     const error = stale
         ? staleMessage
-        : code === "peer_unreachable" && peer
-          ? `${peer}’s server can’t be reached right now.`
-          : (refusals[code] ?? (retry ? "Couldn’t save. Try again." : "Couldn’t save this change."));
+        : editing && code === "peer_unsupported" && peer
+          ? `${peer}'s server can't do shared editing yet.`
+          : editing && code === "peer_unreachable" && peer
+            ? `${peer}'s server can't be reached right now.`
+            : code === "peer_unreachable" && peer
+              ? `${peer}’s server can’t be reached right now.`
+              : (refusals[code] ?? (retry ? "Couldn’t save. Try again." : "Couldn’t save this change."));
     return { status, retry, stale, error };
 }
 
@@ -43,10 +48,12 @@ export function useShareWrites({
     refresh,
     peer,
     staleMessage,
+    editing,
 }: {
     refresh?: () => void;
     peer?: string;
     staleMessage?: string;
+    editing?: boolean;
 } = {}) {
     const attempts = useRef(new Map<string, Attempt>());
     const [, render] = useReducer((current: number) => current + 1, 0);
@@ -74,7 +81,7 @@ export function useShareWrites({
                     if (!request.signal.aborted) attempts.current.delete(key);
                 } catch (failure) {
                     if (request.signal.aborted) return;
-                    const { status, error, retry, stale } = shareWriteFailure(failure, peer, staleMessage);
+                    const { status, error, retry, stale } = shareWriteFailure(failure, peer, staleMessage, editing);
                     attempts.current.set(key, { error, retry: retry ? write : undefined, stale });
                     if (status === 404 || stale) refresh?.();
                 } finally {

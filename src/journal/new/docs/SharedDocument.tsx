@@ -5,13 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
+import { DocumentEditor, OwnerEditor } from "./DocumentEditor";
+import { DocumentMessage } from "./DocumentMessage";
 import { downloadDocument } from "./document";
+import { hasEditDraft } from "./edit-drafts";
+import { OwnerVersion } from "./OwnerVersion";
+import { ShareAccess } from "./ShareAccess";
 import { ShareComments } from "./ShareComments";
 import { clearShareDrafts } from "./share-drafts";
 import { cardsRoot, docPath, receivedPath, type OwnerSharing, type Received, type ShareCard } from "./share-api";
@@ -39,9 +44,12 @@ export default function SharedDocument({
     close: () => void;
     onChat?: () => void;
 }) {
+    const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const { shareId, docId, threadId, card } = target;
     const path = docId ? docPath(docId) + "/sharing" : receivedPath(shareId);
+    const [editOpen, setEditOpen] = useState(false);
     const [archive, setArchive] = useState(false);
+    const [message, setMessage] = useState("");
     const view = useShareView<Received | OwnerSharing>(
         client,
         account,
@@ -61,6 +69,7 @@ export default function SharedDocument({
                   onEnd() {
                       clearShareDrafts(account, shareId);
                       clearShareQuotes(account, shareId);
+                      setEditOpen(false);
                       document.getSelection()?.removeAllRanges();
                       revoke.current?.();
                       revoke.current = undefined;
@@ -105,7 +114,21 @@ export default function SharedDocument({
     const owner = value && "share" in value ? value : undefined;
     const received = value && "owner_label" in value ? value : undefined;
     const ownerName = target.ownerName ?? received?.owner_label;
+    const base = received?.role === "edit" && received.editable ? received.base : undefined;
+    useLayoutEffect(() => {
+        if (view.state.ended) setMessage("");
+    }, [view.state.ended]);
     const title = authorized && value ? value.title : "Shared document";
+    const by =
+        editing &&
+        received?.last_by &&
+        {
+            owner: ownerName,
+            owner_agent: `${ownerName}'s agent`,
+            you: "You",
+            your_agent: "Your agent",
+            other: "Edited earlier",
+        }[received.last_by];
     return (
         <Sheet
             className="mn_DocShare_page"
@@ -116,10 +139,11 @@ export default function SharedDocument({
                 authorized &&
                 (received ? (
                     <p className="mn_DocShare_from">
-                        From <strong>{ownerName}</strong> · can comment
+                        From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
                     </p>
                 ) : (
-                    owner?.share && (
+                    owner?.share &&
+                    !editing && (
                         <p className="mn_DocShare_from">Shared with {owner.share.recipient_label} · can comment</p>
                     )
                 ))
@@ -152,45 +176,121 @@ export default function SharedDocument({
                     )}
                 </p>
             ) : (
-                <ShareComments
-                    key={shareId}
+                <>
+                    <ShareComments
+                        key={shareId}
+                        client={client}
+                        account={account}
+                        api={view.api}
+                        shareId={shareId}
+                        path={path}
+                        doc={{ ...value, id: docId ?? shareId }}
+                        threads={value.threads}
+                        writable={!!received || owner?.share?.share_id === shareId}
+                        received={!!received}
+                        fullPage
+                        other={
+                            ownerName ?? (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")
+                        }
+                        refresh={view.refresh}
+                        onPaused={received ? view.pause : undefined}
+                        header={
+                            <>
+                                {editing && docId ? (
+                                    <OwnerVersion
+                                        key={docId}
+                                        client={client}
+                                        account={account}
+                                        id={docId}
+                                        summary={value}
+                                        changed={view.restart}
+                                    />
+                                ) : (
+                                    <span>
+                                        v{value.version}
+                                        {by && ` · ${by}`} ·{" "}
+                                        <time dateTime={new Date(value.updated_at).toISOString()}>
+                                            {formatClockTime(value.updated_at)}
+                                        </time>
+                                    </span>
+                                )}
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction mn_DocShare_download"
+                                    disabled={view.state.stale}
+                                    onClick={() => {
+                                        download.current = value;
+                                        view.refresh();
+                                    }}
+                                >
+                                    Download
+                                </button>
+                                {editing &&
+                                    (docId || (received && (base !== undefined || hasEditDraft(account, path)))) && (
+                                        <button
+                                            type="button"
+                                            className="mn_DocsAction"
+                                            onClick={() => setEditOpen(true)}
+                                        >
+                                            {docId || base !== undefined ? "Edit" : "View unsent text"}
+                                        </button>
+                                    )}
+                                {view.state.stale && <span role="status">Not up to date</span>}
+                                {editing && docId && owner?.share?.share_id === shareId && (
+                                    <ShareAccess
+                                        key={shareId}
+                                        account={account}
+                                        id={docId}
+                                        live={owner.share}
+                                        api={view.api}
+                                        refresh={view.restart}
+                                        editing
+                                    />
+                                )}
+                            </>
+                        }
+                        initialThread={threadId}
+                        onChat={onChat ?? close}
+                    />
+                    {editing && received && (
+                        <DocumentMessage
+                            key={`message-${shareId}`}
+                            client={client}
+                            doc={received}
+                            text={message}
+                            setText={setMessage}
+                            owner={ownerName ?? "the owner"}
+                            openChat={onChat ?? close}
+                        />
+                    )}
+                    {editing && received && editOpen && (
+                        <DocumentEditor
+                            key={`edit-${shareId}`}
+                            client={client}
+                            account={account}
+                            path={path}
+                            share={shareId}
+                            title={title}
+                            head={base === undefined ? undefined : { base, markdown: received.markdown }}
+                            readOnly={base === undefined}
+                            owner={ownerName ?? "the owner"}
+                            api={view.api}
+                            refresh={view.refresh}
+                            close={() => setEditOpen(false)}
+                            saved={view.restart}
+                        />
+                    )}
+                </>
+            )}
+            {editing && docId && editOpen && (
+                <OwnerEditor
+                    key={docId}
                     client={client}
                     account={account}
-                    api={view.api}
-                    shareId={shareId}
-                    path={path}
-                    doc={{ ...value, id: docId ?? shareId }}
-                    threads={value.threads}
-                    writable={!!received || owner?.share?.share_id === shareId}
-                    received={!!received}
-                    fullPage
-                    other={ownerName ?? (owner?.share?.share_id === shareId ? owner.share.recipient_label : "Contact")}
-                    refresh={view.refresh}
-                    onPaused={received ? view.pause : undefined}
-                    header={
-                        <>
-                            <span>
-                                v{value.version} ·{" "}
-                                <time dateTime={new Date(value.updated_at).toISOString()}>
-                                    {formatClockTime(value.updated_at)}
-                                </time>
-                            </span>
-                            <button
-                                type="button"
-                                className="mn_DocsAction mn_DocShare_download"
-                                disabled={view.state.stale}
-                                onClick={() => {
-                                    download.current = value;
-                                    view.refresh();
-                                }}
-                            >
-                                Download
-                            </button>
-                            {view.state.stale && <span role="status">Not up to date</span>}
-                        </>
-                    }
-                    initialThread={threadId}
-                    onChat={onChat ?? close}
+                    id={docId}
+                    title={title}
+                    close={() => setEditOpen(false)}
+                    updated={view.restart}
                 />
             )}
         </Sheet>

@@ -24,6 +24,8 @@ export interface Thread {
     comments: Comment[];
 }
 
+export type ShareRole = "comment" | "edit";
+
 export interface SharedSummary {
     share_id: string;
     revision: number;
@@ -31,9 +33,13 @@ export interface SharedSummary {
     version: number;
     updated_at: number;
     owner_label: string;
+    role?: ShareRole;
+    last_by?: "owner" | "owner_agent" | "you" | "your_agent" | "other";
 }
 
 export interface Received extends SharedSummary {
+    base?: string;
+    editable?: boolean;
     markdown: string;
     threads: Thread[];
 }
@@ -43,7 +49,7 @@ export interface OwnerSharing {
     markdown: string;
     version: number;
     updated_at: number;
-    share: { share_id: string; contact_id: string; revision: number; recipient_label: string } | null;
+    share: { share_id: string; contact_id: string; revision: number; recipient_label: string; role?: ShareRole } | null;
     thread_share_id: string | null;
     revision: number | null;
     threads: Thread[];

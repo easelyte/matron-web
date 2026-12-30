@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import {
     lazy,
     Suspense,
+    useCallback,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -16,10 +17,12 @@ import {
     type RefObject,
 } from "react";
 
+import type { MatronJournalClient } from "../../client";
 import { reportChunkError } from "../../chunk-error";
 import { formatClockTime } from "../../date-format";
 import { CloseIcon, FileIcon } from "../../icons";
 import { deferred } from "../../lazy";
+import { failedSends } from "../../stay-reading";
 import type { TrackerLinkHandler } from "../../types";
 import { placePreview, previewRoom, type PreviewPlacement } from "../file-preview/place";
 import { PillButton, Sheet } from "../primitives/primitives";
@@ -27,6 +30,7 @@ import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ChatDocs } from "./context";
+import { OwnerVersion } from "./OwnerVersion";
 import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
 
@@ -44,15 +48,37 @@ export default function DocsPanel({
     narrow,
     onTrackerLink,
     host,
-    writable = false,
+    client,
+    composerConversationId,
+    writable: canWrite = false,
 }: {
     docs: ChatDocs;
     narrow: boolean;
     writable?: boolean;
+    client?: MatronJournalClient;
+    composerConversationId?: string | null;
     host?: RefObject<HTMLElement | null>;
     onTrackerLink?: TrackerLinkHandler;
 }) {
-    const { conversationId, selected, source } = docs;
+    const { conversationId, selected, source, close } = docs;
+    const state = client?.getSnapshot();
+    const sessionState = client?.selectedConversation()?.session_state;
+    const writable = state
+        ? composerConversationId === conversationId &&
+          state.connection === "online" &&
+          !state.archivedIds.has(conversationId) &&
+          sessionState !== "closed" &&
+          sessionState !== "archived" &&
+          !failedSends(state.pendingMessages, state.composerAttachments[conversationId]).size
+        : canWrite;
+    const openTrackerLink = useCallback<TrackerLinkHandler>(
+        (kind, target) => {
+            if (!client) return;
+            close();
+            client.openTrackerLink(kind, target);
+        },
+        [client, close],
+    );
     const [shareSlot, setShareSlot] = useState<HTMLDivElement | null>(null);
     const panel = useRef<HTMLElement>(null);
     const closeButton = useRef<HTMLButtonElement>(null);
@@ -169,7 +195,7 @@ export default function DocsPanel({
             conversationId={conversationId}
             summary={selected}
             visible={!narrow || docs.reading}
-            onTrackerLink={onTrackerLink}
+            onTrackerLink={client ? openTrackerLink : onTrackerLink}
         />
     ) : (
         <p className="mn_DocsLoading" role="status">
@@ -232,9 +258,25 @@ export default function DocsPanel({
                     </button>
                 ))}
             </div>
-            <div className="mn_DocsPanel_version">
+            <div className="mn_DocsPanel_version" data-editing={!!docs.editClient || undefined}>
                 <span>
-                    {history ? (
+                    {docs.editClient ? (
+                        <OwnerVersion
+                            key={selected.id}
+                            client={docs.editClient}
+                            account={docs.account}
+                            id={selected.id}
+                            summary={selected}
+                            fallback={
+                                selected.updated_by === "user"
+                                    ? "You"
+                                    : selected.updated_by === "agent"
+                                      ? docs.agent
+                                      : undefined
+                            }
+                            changed={source.retry}
+                        />
+                    ) : history ? (
                         <button
                             type="button"
                             className="mn_DocsAction mn_Google_version"

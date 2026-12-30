@@ -95,6 +95,18 @@ export default function VersionBody({
     );
 }
 
+const plain = (text: string): string =>
+    text
+        .replace(/[*_`\s]+/g, " ")
+        .trim()
+        .toLowerCase();
+
+/** The text without a first heading that only repeats the title, which is drawn above it. */
+function belowTitle({ title, markdown }: Pick<DocVersion, "title" | "markdown">): string {
+    const heading = /^\s*#{1,2}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(markdown);
+    return heading && plain(heading[1]) === plain(title) ? markdown.slice(heading[0].length) : markdown;
+}
+
 export function DocumentPaper({
     version,
     body,
@@ -109,7 +121,7 @@ export function DocumentPaper({
             <h1>{version.title}</h1>
             <div ref={body} className="mj_Markdown">
                 <MarkdownBody
-                    text={version.markdown}
+                    text={belowTitle(version)}
                     label="document"
                     variant="document"
                     drawing={Drawing}

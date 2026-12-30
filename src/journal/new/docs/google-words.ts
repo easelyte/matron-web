@@ -114,6 +114,9 @@ export function tapProblem(tap: Tap | undefined, company?: string, file?: string
     // The journal has already been asked for the list again.
     if (tap.kind === "set_access" && last === "changed_since")
         return { text: "Who can open it changed on another device. This is the list now." };
+    // Matron took its own access away, but a shared folder still lets somebody in.
+    if (tap.kind === "stop" && last === "changed_since")
+        return { text: "Someone can still open it, maybe through a shared Google folder.", fix: "access" };
     if (tap.refused) {
         const { code, email, retry } = tap.refused;
         return retry ? unavailable : problemFor(code, company, email);
