@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { DOC_SHARE_ASK, SHARE_DOC, readDocShareAsk } from "./types";
+import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -4907,7 +4907,7 @@ export class MatronJournalClient {
         const { item, comment, label } = target;
         const write: TrackerCommentWrite = comment
             ? { action: label, reply_to: comment.id }
-            : { action: label, body: label };
+            : answerTo(item.consent, label);
         const api = this.api;
         const session = this.state.session;
         const stored = session ? readStoredPasskey(session) : undefined;
@@ -6248,7 +6248,7 @@ export class MatronJournalClient {
             for (let page = 0; ; page += 1) {
                 const { items, next_cursor } = await api.items({
                     state: "open",
-                    docsShare: this.state.docsShareEnabled,
+                    docsShare: this.state.docsShareEnabled || undefined,
                     limit: OPEN_ITEMS_PAGE,
                     ...(cursor ? { cursor } : {}),
                 });
@@ -6810,16 +6810,16 @@ export class MatronJournalClient {
 
     /** Review an ask in the owner’s picker without answering its item. */
     public async reviewDocShare(num: number, target?: unknown) {
-        const { session, docsShareEnabled } = this.state;
-        if (!session || !docsShareEnabled) return;
+        const { session } = this.state;
+        if (!session) return;
         let ask = readDocShareAsk(target);
         if (!ask) {
             const item = (await this.readItem(num).catch(() => null))?.item;
-            if (item?.consent !== DOC_SHARE_ASK || item.state !== "open") return;
-            ask = readDocShareAsk(item.share_ask);
+            if (item?.state !== "open") return;
+            ask = readDocShareAsk(item.share_ask ?? item.google_share_ask);
         }
-        if (ask && this.state.session === session && this.state.docsShareEnabled)
-            this.patch({ docShareAsk: { ...ask, account: session } });
+        // The window itself closes when its part of the journal goes off.
+        if (ask && this.state.session === session) this.patch({ docShareAsk: { ...ask, account: session } });
     }
 
     public closeDocShareAsk(): void {
@@ -6837,18 +6837,19 @@ export class MatronJournalClient {
         label: string,
         idempotencyKey: string,
         replyTo?: string,
+        consent?: unknown,
     ): Promise<boolean> {
+        const item = this.state.inboxItems?.find((row) => row.num === num);
         if (label === SHARE_DOC && !replyTo) {
-            const item = this.state.inboxItems?.find((row) => row.num === num);
-            if (!item || item.consent === DOC_SHARE_ASK) {
-                await this.reviewDocShare(num, item?.share_ask);
+            if (!item || isDocAsk(item.consent)) {
+                await this.reviewDocShare(num, item?.share_ask ?? item?.google_share_ask);
                 return false;
             }
         }
         // `replyTo` is the follow-up comment whose buttons were tapped; absent for the item's own.
         const outcome = await this.postTrackerComment(
             num,
-            replyTo ? { action: label, reply_to: replyTo } : { action: label, body: label },
+            replyTo ? { action: label, reply_to: replyTo } : answerTo(consent ?? item?.consent, label),
             idempotencyKey,
         );
         if (outcome.ok) return true;
@@ -7047,7 +7048,7 @@ export class MatronJournalClient {
         try {
             const { items, next_cursor } = await api.items({
                 ...INBOX_DONE_FILTER,
-                docsShare: this.state.docsShareEnabled,
+                docsShare: this.state.docsShareEnabled || undefined,
             });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
             const fresh = new Set(items.map((item) => item.id));
@@ -7096,7 +7097,7 @@ export class MatronJournalClient {
         try {
             const { items, next_cursor } = await api.items({
                 ...INBOX_DONE_FILTER,
-                docsShare: this.state.docsShareEnabled,
+                docsShare: this.state.docsShareEnabled || undefined,
                 cursor: done.nextCursor,
             });
             if (this.api !== api || this.trackerInboxDoneGen !== gen) return;
@@ -8484,10 +8485,18 @@ export class MatronJournalClient {
         // Listeners reconcile non-replayed notifications after each successful welcome.
         const peopleChatEnabled = hello?.features?.people_chat === 1;
         if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
-        const docsEnabled = hello?.features?.docs === true;
-        if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
-        const docsShareEnabled = hello?.features?.docs_share_v1 === true;
-        if (docsShareEnabled !== Boolean(this.state.docsShareEnabled)) this.patch({ docsShareEnabled });
+        const { docs, docs_share_v1, google_docs_share_v1 } = hello?.features ?? {};
+        this.patch({
+            docsEnabled: docs === true,
+            docsShareEnabled: docs_share_v1 === true,
+            googleDocsEnabled: google_docs_share_v1 === true,
+        });
+        // What For you shows about Google Docs, which the item list leaves out. A missing chunk is asked for next time.
+        if (this.state.googleDocsEnabled)
+            void import("./new/docs/google-cards").then(
+                (cards) => cards.start(this, (update) => this.patch(update)),
+                () => undefined,
+            );
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));

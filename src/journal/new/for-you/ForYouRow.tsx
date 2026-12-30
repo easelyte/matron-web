@@ -41,7 +41,7 @@ export const ItemListRow = React.memo(function ItemListRow({
 } & React.DOMAttributes<HTMLElement>): React.ReactElement {
     return (
         <Element
-            className={`mn_FyRow${selected ? " mn_FyRow_selected" : ""}${row.muted ? " mn_FyRow_muted" : ""}`}
+            className={`mn_FyRow${selected ? " mn_FyRow_selected" : ""}${row.muted ? " mn_FyRow_muted" : ""}${row.wholeTitle ? " mn_FyRow_whole" : ""}`}
             data-num={row.num}
             data-kind={row.kind}
             {...events}

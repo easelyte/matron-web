@@ -29,7 +29,10 @@ export default function OwnerSharing({
     onDownload,
     children,
     ask,
+    google,
 }: {
+    /** Google Docs is on; true when it already has a copy of this document. */
+    google?: boolean;
     client: MatronJournalClient;
     shareSlot: HTMLElement | null;
     docs: ChatDocs;
@@ -114,7 +117,7 @@ export default function OwnerSharing({
     return (
         <>
             {shareSlot &&
-                !live &&
+                (!live || google !== undefined) &&
                 data &&
                 !showHistory &&
                 createPortal(
@@ -195,6 +198,7 @@ export default function OwnerSharing({
                     id={summary.id}
                     title={summary.title}
                     version={data?.version ?? summary.version}
+                    google={google === undefined ? undefined : { first: google, only: !!live }}
                     close={() => setDialog(undefined)}
                     done={changed}
                 />

@@ -365,6 +365,9 @@ export type MenuItem = {
     separated?: boolean;
     /** Set on every item of a pick-one menu: the item is a menuitemradio, and the checked one has focus on open. */
     checked?: boolean;
+    disabled?: boolean;
+    /** Why it is disabled, in one line under the label. */
+    note?: string;
 };
 
 /** Why a menu closed: an item was chosen, Escape, or a press outside it. */
@@ -385,7 +388,7 @@ export function placeAt(
     return { left, top };
 }
 
-const MENU_ITEM = '[role="menuitem"], [role="menuitemradio"]';
+const MENU_ITEM = '[role^="menuitem"]:not(:disabled)';
 
 /**
  * An opaque or glass menu opened at the pointer. The first item (or the checked one) has focus on
@@ -481,6 +484,7 @@ export function PopoverMenu({
                         role={item.checked === undefined ? "menuitem" : "menuitemradio"}
                         aria-checked={item.checked}
                         className={cx("mn_Menu_item", item.destructive && "mn_Menu_item_destructive")}
+                        disabled={item.disabled}
                         onClick={() => {
                             item.onSelect();
                             onClose("select");
@@ -490,6 +494,7 @@ export function PopoverMenu({
                             {item.icon}
                         </span>
                         {heading ? <span className="mn_Menu_label">{item.label}</span> : item.label}
+                        {item.note && <small className="mn_Menu_note">{item.note}</small>}
                     </button>
                 </React.Fragment>
             ))}

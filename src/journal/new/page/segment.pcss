@@ -1,0 +1,41 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Overview | Board: the shared segmented control; full width on a narrow page. */
+[data-look="new"] .mn_Seg {
+    display: inline-grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    box-sizing: border-box;
+    height: var(--matron-height-control);
+    padding: var(--matron-space-1);
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Seg_item {
+    display: grid;
+    place-items: center;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border-radius: calc(var(--matron-radius-row) - var(--matron-space-1));
+    font-size: var(--matron-type-body);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Seg_item_on {
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-float);
+    font-weight: var(--matron-weight-semibold);
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_Seg {
+        width: 100%;
+    }
+}

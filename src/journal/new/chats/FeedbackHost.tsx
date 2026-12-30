@@ -47,6 +47,8 @@ export function FeedbackHost({
                         pinUpdated: "Pin updated",
                         pinMoved: "Pin moved",
                         unarchived: "Unarchived",
+                        googleConnected: "Google is connected. Open the document to share it.",
+                        googleReturned: "Couldn’t confirm the Google sign-in. Open the document to check.",
                     }[event.kind],
                 });
         }

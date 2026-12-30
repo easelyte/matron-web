@@ -19,10 +19,10 @@ import type { MatronJournalClient } from "../client";
 import { ChevronRightIcon } from "../icons";
 import { MarkdownBody } from "../markdown";
 import {
-    DOC_SHARE_ASK,
     SHARE_DOC,
     asNumber,
     asString,
+    isDocAsk,
     isObject,
     type EventPayload,
     type JournalEvent,
@@ -101,7 +101,7 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
         resolution: closed ? (detail ? detail.item.resolution : resolution(payload)) : null,
     });
     const comment = action === "closed" ? parseComment(payload.comment) : null;
-    const ask = payload.consent === DOC_SHARE_ASK;
+    const ask = isDocAsk(payload.consent);
     const decline = useRef<string | undefined>(undefined);
 
     if (skin && comment) return <skin.ReplyCard client={client} event={event} />;
@@ -141,7 +141,7 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
                     <MarkdownBody text={detail.item.body} label={`item-card-${num}`} />
                 </div>
             )}
-            {ask && needsYou && client.getSnapshot().docsShareEnabled && (
+            {ask && needsYou && (client.getSnapshot().docsShareEnabled || client.getSnapshot().googleDocsEnabled) && (
                 <div className="mj_TrackerActions">
                     <button
                         type="button"
@@ -154,7 +154,13 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
                         type="button"
                         className="mj_TrackerAction"
                         onClick={() =>
-                            void client.answerConsentItem(num, "Decline", (decline.current ??= crypto.randomUUID()))
+                            void client.answerConsentItem(
+                                num,
+                                "Decline",
+                                (decline.current ??= crypto.randomUUID()),
+                                undefined,
+                                payload.consent,
+                            )
                         }
                     >
                         Decline

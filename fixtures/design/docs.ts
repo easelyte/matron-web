@@ -28,6 +28,38 @@ export const packing = `${start}Put the beach bag in the boot.
 
 Check the windows, take out the rubbish and leave a key with the neighbour.`;
 
+export const proposalTitle = "Spring launch proposal";
+export const proposalId = "spring-launch";
+export const proposal = `*Prepared for Bloom Bakery*
+
+Let’s give your spring menu a warm welcome. Pick a package and we’ll plan the launch around your bake schedule.
+
+## Packages
+
+| Package | Includes | Price |
+| --- | --- | ---: |
+| Starter | Menu photos | $600 |
+| Launch | Photos + social posts | $1,200 |
+| Full Bloom | Launch + email | $1,800 |
+
+## Next steps
+
+Choose a package and send us your launch date. We’ll confirm the shoot and send a draft schedule.`;
+
+export function proposalMarkdown(version: number) {
+    const nextSteps = proposal.indexOf("## Next steps");
+    let body = proposal.slice(0, nextSteps) + "Delivery starts on 2 March.";
+    if (version >= 4) {
+        body = body.replace("$1,800", "$1,450") + "\n\n" + proposal.slice(nextSteps);
+    }
+    if (version >= 5) {
+        body = body
+            .replace("2 March", "9 March")
+            .replace("Photos + social posts", "Photos, social posts + window posters");
+    }
+    return body;
+}
+
 const route = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" font-family="sans-serif" font-size="13">
   <title>Grandma’s route: Rennes to Saint-Malo by train, then by car to the cottage</title>
   <path d="M0 0h320v44c-40 20-76-6-116 10S124 34 80 50 26 42 0 54z" fill="#cfe8f3"/>
@@ -42,7 +74,9 @@ export function homeDocs(
     conversationId: string,
     now: number,
     failed = false,
-): { source: DocsSource; cardDocId: string } {
+    google = false,
+    initialProposalVersion?: number,
+) {
     const make = (
         docId: string,
         number: number,
@@ -61,13 +95,17 @@ export function homeDocs(
         bytes: new TextEncoder().encode(body).length,
     });
 
-    const latest = [
-        make("packing", 2, "Packing plan", packing, 1),
-        make(
-            "budget",
-            1,
-            "Budget",
-            `*Trip costs for four people*
+    const makeProposal = (version: number) =>
+        make(proposalId, version, proposalTitle, initialProposalVersion ? proposalMarkdown(version) : proposal, 1);
+    const latest = google
+        ? [makeProposal(initialProposalVersion ?? 2)]
+        : [
+              make("packing", 2, "Packing plan", packing, 1),
+              make(
+                  "budget",
+                  1,
+                  "Budget",
+                  `*Trip costs for four people*
 
 Cottage: 1,180. Fuel: 220. Food: 600. Outings: up to 500.
 
@@ -75,13 +113,13 @@ Cottage: 1,180. Fuel: 220. Food: 600. Outings: up to 500.
 
 Set aside 2,500 for the week.`,
 
-            18,
-        ),
-        make(
-            "trains",
-            1,
-            "Grandma’s trains",
-            `*Tuesday 11 August*
+                  18,
+              ),
+              make(
+                  "trains",
+                  1,
+                  "Grandma’s trains",
+                  `*Tuesday 11 August*
 
 Leave Rennes at 10:12. Arrive in Saint-Malo at 11:05.
 
@@ -93,36 +131,61 @@ ${route}
 
 Meet by the taxi rank. The cottage is 25 minutes away by car.`,
 
-            42,
-        ),
-    ];
+                  42,
+              ),
+          ];
     const summaries = latest.map(({ markdown, ...doc }) => doc);
     let list: readonly DocSummary[] = summaries;
     let notify: (() => void) | undefined;
-    return {
-        source: {
-            ...noneDocsSource,
-            listDocs: (id) => (id === conversationId ? list : NO_DOCS),
-            getVersion: async (id, docId, number, signal) =>
-                !failed && !signal?.aborted && id === conversationId && list.some((doc) => doc.id === docId)
-                    ? latest.find((version) => version.id === docId && version.version === number)
-                    : undefined,
-            subscribe: (_, change) => {
-                notify = change;
-                return () => {
-                    notify = undefined;
-                };
-            },
-            remove: async (doc) => {
-                list = list.filter((item) => item.id !== doc.id);
-                notify?.();
-            },
+    const source: DocsSource = {
+        ...noneDocsSource,
+        listDocs: (id) => (id === conversationId ? list : NO_DOCS),
+        getVersion: async (id, docId, number, signal) =>
+            !failed && !signal?.aborted && id === conversationId && list.some((doc) => doc.id === docId)
+                ? latest.find((version) => version.id === docId && version.version === number)
+                : undefined,
+        subscribe: (_, change) => {
+            notify = change;
+            return () => {
+                notify = undefined;
+            };
         },
+        remove: async (doc) => {
+            list = list.filter((item) => item.id !== doc.id);
+            notify?.();
+        },
+    };
+    return {
+        source,
         cardDocId: latest[0].id,
+        proposalVersion: () => latest[0],
+        setProposalVersion: (version: number) => {
+            const next = makeProposal(version);
+            latest[0] = next;
+            const { markdown, ...summary } = next;
+            list = [summary];
+            notify?.();
+        },
     };
 }
 
-export function homeDocsChat(conversationId: string, now: number): JournalEvent[] {
+export function homeDocsChat(conversationId: string, now: number, google = false): JournalEvent[] {
+    if (google) {
+        return [
+            [
+                "user:alex",
+                "Put together a short spring launch proposal for Bloom Bakery. Give Maya three packages to choose from.",
+            ],
+            ["agent:Claude", "I’ve drafted the proposal with prices for all three packages and next steps for Maya."],
+        ].map(([sender, body], index) => ({
+            seq: index + 1,
+            convo_id: conversationId,
+            type: "text",
+            sender,
+            ts: now - (5 - index) * 60_000,
+            payload: { body },
+        }));
+    }
     return [
         [
             "user:alice",

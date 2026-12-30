@@ -54,6 +54,7 @@ export default function DocsController({
 }: Props) {
     const fixture = useContext(DocsSourceContext);
     const shareEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
+    const googleEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleDocsEnabled === true);
     const cardDocId = fixture?.cardDocId;
     const confirmDelete = fixture?.confirmDelete;
     const feedback = useFeedback();
@@ -143,6 +144,17 @@ export default function DocsController({
         return () => window.removeEventListener("popstate", onPopState);
     }, [showing, close, cover]);
 
+    // Back from Google sign-in: the document the sign-in started from. Its line opens Share.
+    const back = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleReturn);
+    useEffect(() => {
+        if (back?.chat !== conversationId || source.status === "loading") return;
+        const found = documents.some((doc) => doc.id === back.doc);
+        back.done(found);
+        if (!found) return;
+        select({ docId: back.doc, source });
+        setReading(true);
+    }, [back, conversationId, documents, source]);
+
     // The app owns the header, timeline and side panel slots. Give them one
     // consistent snapshot before paint without remounting the chat when the chunk arrives.
     useLayoutEffect(() => {
@@ -153,6 +165,7 @@ export default function DocsController({
                       Panel,
                       account,
                       shareClient: shareEnabled ? client : undefined,
+                      googleClient: googleEnabled ? client : undefined,
                       agent: fixture ? "Claude" : agent,
                       conversationId,
                       source,
@@ -185,6 +198,7 @@ export default function DocsController({
         confirmDelete,
         client,
         shareEnabled,
+        googleEnabled,
         cardDocId,
         selected,
         reading,

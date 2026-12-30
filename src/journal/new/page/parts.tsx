@@ -16,6 +16,7 @@ import React from "react";
 import type { MissionItemRef } from "../../types";
 import { KindGlyph } from "../primitives/primitives";
 import "./page.pcss";
+import "./segment.pcss";
 
 /** A compact age for a row's right edge: "now", "16m", "7h", "3d", "5w". */
 export function shortAge(at: number | null | undefined, now: number): string {

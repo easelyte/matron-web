@@ -65,8 +65,9 @@ import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
-import { homeDocs, homeDocsChat } from "./docs";
+import { homeDocs, homeDocsChat, proposalTitle } from "./docs";
 import { installDocsShare } from "./docs-share";
+import { googleVersion, installGoogleShare } from "./google-share-install";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -1033,6 +1034,7 @@ function longThread(): JournalEvent[] {
 function mountChats(): void {
     const docsMode = params.get("docs");
     const docsShareMode = params.get("docs-share");
+    const googleMode = docsShareMode?.startsWith("google-") ? docsShareMode.slice("google-".length) : undefined;
     const docsHome = !!docsShareMode || docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -1455,7 +1457,11 @@ function mountChats(): void {
                           : {}),
                       ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
                       ...(docsHome
-                          ? { title: "Summer by the sea", snippet: "Packing plan", session_state: "idle" as const }
+                          ? {
+                                title: googleMode ? "Bloom Bakery" : "Summer by the sea",
+                                snippet: googleMode ? proposalTitle : "Packing plan",
+                                session_state: "idle" as const,
+                            }
                           : {}),
                       ...(params.has("systemDay") ||
                       params.has("coordinatorSpawns") ||
@@ -1547,7 +1553,7 @@ function mountChats(): void {
 
         selectedConversationId: params.has("list") ? undefined : selected,
         events: docsHome
-            ? homeDocsChat(selected, CHATS_DEMO_NOW)
+            ? homeDocsChat(selected, CHATS_DEMO_NOW, !!googleMode)
             : params.has("media")
               ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
               : params.has("richText") ||
@@ -2761,9 +2767,28 @@ function mountChats(): void {
             window.addEventListener("online", () => setConnection("online"));
         }
     }
+    const fixtureDocs = homeDocs(
+        selected,
+        CHATS_DEMO_NOW,
+        docsMode === "failed",
+        !!googleMode,
+        googleMode ? googleVersion(googleMode) : undefined,
+    );
     if (docsShareMode && state.session) {
         state.session = { ...state.session, username: docsShareMode.startsWith("received") ? "Priya" : "Alex" };
-        Object.assign(state, installDocsShare(client, state.session, docsShareMode, CHATS_DEMO_NOW));
+        Object.assign(
+            state,
+            googleMode
+                ? installGoogleShare(
+                      client,
+                      state.session,
+                      googleMode,
+                      selected,
+                      CHATS_DEMO_NOW,
+                      fixtureDocs.setProposalVersion,
+                  )
+                : installDocsShare(client, state.session, docsShareMode, CHATS_DEMO_NOW),
+        );
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
@@ -2824,7 +2849,8 @@ function mountChats(): void {
             {docsHome ? (
                 <DocsSourceContext.Provider
                     value={{
-                        ...homeDocs(selected, CHATS_DEMO_NOW, docsMode === "failed"),
+                        source: fixtureDocs.source,
+                        cardDocId: fixtureDocs.cardDocId,
                         confirmDelete: docsMode === "confirm",
                         enabled: true,
                     }}

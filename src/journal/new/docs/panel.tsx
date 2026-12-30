@@ -5,11 +5,21 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+    lazy,
+    Suspense,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ComponentProps,
+    type RefObject,
+} from "react";
 
 import { reportChunkError } from "../../chunk-error";
 import { formatClockTime } from "../../date-format";
 import { CloseIcon, FileIcon } from "../../icons";
+import { deferred } from "../../lazy";
 import type { TrackerLinkHandler } from "../../types";
 import { placePreview, previewRoom, type PreviewPlacement } from "../file-preview/place";
 import { PillButton, Sheet } from "../primitives/primitives";
@@ -21,6 +31,11 @@ import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
 
 const OwnerSharing = lazy(() => import("./OwnerSharing"));
+const GoogleLine = deferred<ComponentProps<typeof import("./GoogleLine").default>>(
+    () => import(/* webpackChunkName: "docs-google" */ "./google").then((ui) => ui.GoogleLine),
+    () => null,
+    false,
+);
 
 type ReaderBody = typeof import("./version-body").default;
 
@@ -50,6 +65,8 @@ export default function DocsPanel({
     const deleteButton = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => setStale(false), [selected?.id]);
     const [attempt, retry] = useState(0);
+    /** Set while this document has a Google copy: opens its version history. */
+    const [history, setHistory] = useState<{ open: () => void }>();
     const busy = deleting === "pending";
     const pending = useRef<DocSummary | undefined>(undefined);
     const cancel = () => setDeleting(undefined);
@@ -120,6 +137,17 @@ export default function DocsPanel({
     if (!selected) return null;
     const updated = new Date(selected.updated_at);
     const hasTime = Number.isFinite(updated.getTime());
+    const versionLabel = (
+        <>
+            v{selected.version} · {docs.agent}
+            {hasTime && (
+                <>
+                    {" "}
+                    · <time dateTime={updated.toISOString()}>{formatClockTime(updated.getTime())}</time>
+                </>
+            )}
+        </>
+    );
     const closeControl = (
         <button
             ref={closeButton}
@@ -206,15 +234,20 @@ export default function DocsPanel({
             </div>
             <div className="mn_DocsPanel_version">
                 <span>
-                    v{selected.version} · {docs.agent}
-                    {hasTime && (
-                        <>
-                            {" "}
-                            · <time dateTime={updated.toISOString()}>{formatClockTime(updated.getTime())}</time>
-                        </>
+                    {history ? (
+                        <button
+                            type="button"
+                            className="mn_DocsAction mn_Google_version"
+                            title="Version history"
+                            onClick={history.open}
+                        >
+                            {versionLabel}
+                        </button>
+                    ) : (
+                        versionLabel
                     )}
                 </span>
-                {docs.shareClient && <div ref={setShareSlot} style={{ display: "contents" }} />}
+                {(docs.shareClient || docs.googleClient) && <div ref={setShareSlot} style={{ display: "contents" }} />}
                 <button
                     className="mn_DocsAction"
                     type="button"
@@ -268,6 +301,17 @@ export default function DocsPanel({
                     Couldn’t refresh docs · Retry
                 </button>
             )}
+            {docs.googleClient && (
+                <GoogleLine
+                    key={"google:" + selected.id}
+                    client={docs.googleClient}
+                    docs={docs}
+                    summary={selected}
+                    host={host}
+                    shareSlot={docs.shareClient ? null : shareSlot}
+                    onHistory={setHistory}
+                />
+            )}
             {docs.shareClient ? (
                 <Suspense fallback={reader}>
                     <OwnerSharing
@@ -279,6 +323,7 @@ export default function DocsPanel({
                         host={host}
                         onDownload={setDownload}
                         ask={writable && !deleting ? docs : undefined}
+                        google={docs.googleClient && !!history}
                     >
                         {reader}
                     </OwnerSharing>

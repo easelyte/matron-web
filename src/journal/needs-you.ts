@@ -30,14 +30,15 @@ export function needsYouByConversation(items: readonly TrackerItem[] | undefined
  * until the items have loaded.
  */
 export function forYouCount(
-    state: Pick<ClientState, "inboxItems" | "peopleChatEnabled" | "docsShareEnabled">,
+    state: Pick<ClientState, "inboxItems" | "peopleChatEnabled" | "docsShareEnabled" | "googleForYou">,
 ): number | undefined {
-    return state.inboxItems?.filter(
+    const items = state.inboxItems?.filter(
         (item) =>
             (state.peopleChatEnabled || !isPeopleChatConsent(item.consent)) &&
             (state.docsShareEnabled || item.consent !== DOC_SHARE_ASK) &&
             needsUser(item),
-    ).length;
+    );
+    return items && items.length + (state.googleForYou?.cards.length ?? 0);
 }
 
 /**

@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
-import type { DocsShareFrame, ServerFrame, Session } from "../../types";
+import type { ClientState, DocsShareFrame, ServerFrame, Session } from "../../types";
 import { shareApi, type ShareApi } from "./share-api";
 import { ShareRead } from "./share-read";
 
@@ -39,10 +39,11 @@ export function watchSharing(
     revoked: () => void,
     extra?: (frame: ServerFrame) => boolean,
     disconnect?: () => void,
+    enabled = (state: ClientState) => state.docsShareEnabled === true,
 ) {
     const verify = () => {
         const state = client.getSnapshot();
-        if (state.session === account && state.docsShareEnabled) return true;
+        if (state.session === account && enabled(state)) return true;
         revoked();
         return false;
     };
@@ -93,6 +94,7 @@ type Policy<T> = {
     docId?: string;
     accept?: (value: T) => boolean;
     extra?: (frame: ServerFrame) => boolean;
+    enabled?: (state: ClientState) => boolean;
     onEnd?: () => void;
     load?: (api: ShareApi, signal: AbortSignal) => Promise<T>;
     invalidate?: (value: T, frame: DocsShareFrame) => boolean;
@@ -105,6 +107,7 @@ type ShareView<T> = {
     refresh: () => void;
     pause: () => void;
     clear: () => void;
+    restart: () => void;
 };
 
 export function useShareView<T>(
@@ -178,6 +181,7 @@ export function useShareView<T>(
             },
             (frame) => rules.current?.extra?.(frame) ?? false,
             reader.invalidate,
+            rules.current?.enabled,
         );
         refresh();
         return () => {
@@ -192,5 +196,10 @@ export function useShareView<T>(
         refresh: () => read.current?.refresh(),
         pause: () => read.current?.invalidate({ paused: true }),
         clear: () => read.current?.invalidate({}),
+        /** Drop an answer already on its way: it may predate a change made here. */
+        restart: () => {
+            read.current?.invalidate();
+            read.current?.refresh();
+        },
     };
 }
