@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
 import { getLook, lookStorageKey, reloadLooks } from "../look";
 import { DoneTimeline } from "../new/mission/MissionBrief";
-import { claudeNow, decisionWords, doneRows, missionActivity } from "../new/mission/model";
+import { claudeNow, decisionWords, doneRows, missionActivity, trackSteps } from "../new/mission/model";
 import {
     dueLabel,
     missionHealth,
@@ -149,6 +149,98 @@ describe("mission facts", () => {
         const menu = one('[aria-label="Mission actions"]') as HTMLButtonElement | null;
         act(() => menu?.click());
         expect(document.querySelector('[role="menu"]')?.textContent ?? "").not.toContain("Health and due date");
+    });
+});
+
+describe("step track", () => {
+    const plan = [
+        { title: "Check the trace", due: "2026-01-16" },
+        { title: "Roll out", due: "2026-01-23" },
+    ];
+    const milestone = (num: number): Milestone => ({
+        id: `ml_${num}`,
+        num,
+        mission_id: "ms_sample",
+        convo_id: "c1",
+        seq: num,
+        device_id: 1,
+        kind: "progress",
+        title: `Step ${num}`,
+        body: "",
+        created_by: "agent",
+        created_at: NOW - num * MIN,
+    });
+
+    it("requires a nonempty plan on an open mission", () => {
+        for (const mission of [{}, { plan: null }, { plan: [] }, { state: "closed" as const, plan }]) {
+            expect(trackSteps(detail(mission), NOW)).toBeNull();
+        }
+    });
+
+    it("allows all eight future steps without progress or waiting items", () => {
+        const future = [...plan, ...Array.from({ length: 6 }, () => ({ title: "Review" }))];
+        const steps = trackSteps(
+            detail(
+                {
+                    plan: future,
+                    activity: "idle",
+                    body: "First line\nExtra detail.",
+                    due: "2026-01-24",
+                },
+                { milestones: [], items: [] },
+            ),
+            NOW,
+        );
+        expect(steps).toMatchObject({
+            done: [],
+            doneCount: 0,
+            current: "idle",
+            waiting: undefined,
+            future: [
+                { title: "Check the trace", day: "Fri" },
+                { title: "Roll out", day: "Jan 23" },
+                ...future.slice(2).map(({ title }) => ({ title, day: null })),
+            ],
+            end: { title: "First line", due: "Due Jan 24" },
+        });
+        expect(trackSteps(detail({ plan, body: "x".repeat(141) }), NOW)?.end.title).toBe("Done");
+    });
+
+    it("keeps the newest three progress milestones in chronological order", () => {
+        const rows = [
+            milestone(4),
+            milestone(1),
+            { ...milestone(5), kind: "user_input" as const },
+            milestone(3),
+            milestone(2),
+        ];
+        const steps = trackSteps(detail({ plan }, { milestones: rows }), NOW);
+        expect(steps?.doneCount).toBe(4);
+        expect(steps?.done.map(({ milestone, day }) => [milestone.num, day])).toEqual([
+            [3, "Thu"],
+            [2, "Thu"],
+            [1, "Thu"],
+        ]);
+    });
+
+    it("jumps to progress, opens the first waiting item, and takes the fold to the timeline", () => {
+        const rows = [milestone(1), milestone(2), milestone(3), milestone(4)];
+        const waiting = [
+            trackerItem({ id: "it_first", num: 15, awaiting: "user", title: "Approve?" }),
+            trackerItem({ id: "it_second", num: 16, awaiting: "user" }),
+        ];
+        const onJump = jest.fn();
+        const onOpenItem = jest.fn();
+        render({ detail: detail({ plan }, { milestones: rows, items: waiting }), onJump, onOpenItem });
+        const track = one(".mn_Track")!;
+        expect([...track.querySelectorAll("li")].at(-1)?.getAttribute("data-step")).toBe("end");
+        const actions = [...track.querySelectorAll("button")];
+        act(() => actions.find((button) => button.title === "Step 1")!.click());
+        expect(onJump).toHaveBeenCalledWith(rows[0]);
+        act(() => actions.find((button) => button.title === "Approve?")!.click());
+        expect(onOpenItem).toHaveBeenCalledWith(15);
+        act(() => actions.find((button) => button.title === "1 earlier")!.click());
+        expect(document.activeElement).toBe(one(".mn_DoneSection"));
     });
 });
 

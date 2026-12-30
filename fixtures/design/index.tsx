@@ -738,6 +738,42 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         Object.assign(detail.mission, { health: "on", due: "2026-06-12", health_by: writer, due_by: writer });
         Object.assign(project.detail.project, { health: "risk", due: "2026-06-15", health_by: writer, due_by: writer });
     }
+    if (params.has("track")) {
+        const steps = [
+            { title: "Verify reconnects after a long pause", due: "2026-06-12" },
+            { title: "Compare foreground and background traces" },
+            { title: "Check network usage", due: "2026-06-21" },
+            { title: "Review the trace notes" },
+            { title: "Record the expected wakeups" },
+            { title: "Check the rollout" },
+            { title: "Watch for regressions" },
+            { title: "Share the result" },
+        ];
+        detail.mission.plan = steps.slice(0, params.get("track") === "8" ? 8 : 1);
+        if (detail.mission.plan.length === 8) {
+            const milestone = detail.milestones[0];
+            detail.milestones.push(
+                ...["Started recording", "Measured wakeups", "Reproduced the animation", "Found the poll loop"].map(
+                    (title, index) => {
+                        const num = milestone.num + 1 + index;
+                        return {
+                            ...milestone,
+                            id: `ml_${num}`,
+                            num,
+                            kind: "progress" as const,
+                            title,
+                            body: "",
+                            created_at: now - (index + 2) * 86_400_000,
+                        };
+                    },
+                ),
+            );
+        }
+    }
+    if (params.has("trackNoWait")) {
+        detail.items = detail.items.filter(({ awaiting }) => awaiting !== "user");
+        detail.mission.needs_you = 0;
+    }
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });

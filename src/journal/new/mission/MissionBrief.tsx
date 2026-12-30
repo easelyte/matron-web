@@ -140,6 +140,7 @@ function DoneRowView({
  * keeps the user's own milestones.
  */
 export function DoneTimeline({
+    sectionRef,
     milestones,
     closed,
     decisions,
@@ -147,6 +148,7 @@ export function DoneTimeline({
     onJump,
     onOpenItem,
 }: {
+    sectionRef?: React.Ref<HTMLElement>;
     milestones: readonly Milestone[];
     /** The mission's closed items, when loaded: its decisions join the timeline. */
     closed: readonly TrackerItem[] | null;
@@ -163,7 +165,12 @@ export function DoneTimeline({
     const shown = rows.slice(0, limit);
     const more = rows.length - shown.length;
     return (
-        <section className="mn_BriefSection mn_DoneSection" aria-label="Done so far">
+        <section
+            ref={sectionRef}
+            tabIndex={sectionRef ? -1 : undefined}
+            className="mn_BriefSection mn_DoneSection"
+            aria-label="Done so far"
+        >
             <BriefSection
                 title="Done so far"
                 note={rows.length ? "tap a line to open it" : null}

@@ -9,9 +9,11 @@ Please see LICENSE files in the repository root for full details.
  * The mission page in the new look: pure helpers that shape a mission detail for MissionScreen.
  */
 
+import { dateTimeFormat, formatShortDate } from "../../date-format";
+import { snippetText } from "../../plain-text";
 import { displayRawTitle } from "../../SessionTag";
 import type { Mission, MissionConversation, MissionDetail, MissionItemRef, Milestone, TrackerItem } from "../../types";
-import { fixedWhen, prLinks, type PrLink } from "../page/brief-model";
+import { dueLabel, fixedWhen, prLinks, type PrLink } from "../page/brief-model";
 import { shortAge } from "../page/parts";
 
 export { shortAge };
@@ -133,6 +135,45 @@ export function claudeNow(detail: MissionDetail, now: number): ClaudeNow | null 
         // The journal's last activity covers status edits too, so it is named for what it is.
         since: when ? `last active ${when}` : null,
         updated: age ? (age === "now" ? "updated just now" : `updated ${age} ago`) : null,
+    };
+}
+
+/** The completed, current, waiting and future parts of an open mission's plan. */
+export function trackSteps(detail: MissionDetail, now: number) {
+    const { mission } = detail;
+    if (!mission.plan?.length) return null;
+    const current = claudeNow(detail, now);
+    if (!current) return null;
+
+    const progress = shownMilestones(detail.milestones ?? [], false).filter(({ kind }) => kind === "progress");
+    const weekday = dateTimeFormat(undefined, { weekday: "short" });
+    const waiting = detail.items.find(({ state, awaiting }) => state === "open" && awaiting === "user");
+    const goal = snippetText((mission.body ?? "").split(/\r?\n/, 1)[0]);
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const nextWeek = new Date(today);
+    nextWeek.setDate(today.getDate() + 7);
+    return {
+        done: progress
+            .slice(0, 3)
+            .reverse()
+            .map((milestone) => ({
+                milestone,
+                day: weekday.format(milestone.created_at),
+            })),
+        doneCount: progress.length,
+        current: current.doing,
+        waiting,
+        future: mission.plan.map(({ title, due }) => {
+            const at = due ? Date.parse(`${due}T12:00:00`) : NaN;
+            const day = !Number.isFinite(at)
+                ? null
+                : at >= +today && at < +nextWeek
+                  ? weekday.format(at)
+                  : formatShortDate(at);
+            return { title, day };
+        }),
+        end: { title: goal && goal.length <= 140 ? goal : "Done", due: dueLabel(mission.due) },
     };
 }
 

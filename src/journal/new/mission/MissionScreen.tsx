@@ -53,6 +53,7 @@ import {
 } from "./model";
 import { BriefHeadMarks } from "../page/brief";
 import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
+import { MissionTrack } from "./MissionTrack";
 import { BriefLead, DecisionList, DoneTimeline } from "./MissionBrief";
 import { BriefFoot, WaitingCard, type FootPill } from "../page/brief";
 import type { WaitingAsk } from "../page/waiting";
@@ -356,6 +357,7 @@ export function MissionScreen({
     const [sheet, setSheet] = useState<"close" | "move" | "facts" | null>(null);
     const [panel, setPanel] = useState<FootPanel | null>(null);
     const menuTrigger = useRef<HTMLButtonElement>(null);
+    const timeline = useRef<HTMLElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
     const [done, setDone] = useState<TrackerItem[] | null>(null);
@@ -629,6 +631,16 @@ export function MissionScreen({
                     />
                 ) : (
                     <>
+                        <MissionTrack
+                            detail={detail}
+                            now={now}
+                            onJump={onJump}
+                            onOpenItem={onOpenItem}
+                            onEarlier={() => {
+                                timeline.current?.focus({ preventScroll: true });
+                                timeline.current?.scrollIntoView?.({ block: "start" });
+                            }}
+                        />
                         <BriefLead detail={detail} now={now} onTrackerLink={onTrackerLink} />
                         {closedCard}
                         {sharedAccess}
@@ -641,6 +653,7 @@ export function MissionScreen({
                                 onOpenItem={onOpenItem}
                             />
                             <DoneTimeline
+                                sectionRef={timeline}
                                 milestones={detail.milestones ?? []}
                                 closed={done}
                                 decisions={closedRead}

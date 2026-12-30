@@ -1657,6 +1657,8 @@ export interface Mission extends TrackerFacts {
     status_contributor?: string;
     /** Set on a mission closed by handing it over to another person. */
     handed_over?: { to: string };
+    /** Future steps, sent only on mission detail. */
+    plan?: { title: string; due?: string | null }[] | null;
 }
 
 export type FactsPatch = { health?: MissionHealth | null; due?: string | null };
