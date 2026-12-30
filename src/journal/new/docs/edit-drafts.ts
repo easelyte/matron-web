@@ -16,6 +16,7 @@ export interface EditDraft {
     markdown: string;
     share?: string;
     mutation?: string;
+    previous?: string;
 }
 
 const storageKey = "matron.doc-edits";

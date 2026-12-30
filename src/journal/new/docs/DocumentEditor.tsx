@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { copyText } from "../../clipboard";
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
@@ -112,7 +112,6 @@ export function DocumentEditor({
     share,
     title,
     head,
-    lockedHint,
     owner,
     unavailable,
     api,
@@ -126,7 +125,6 @@ export function DocumentEditor({
     share?: string;
     title: string;
     head?: Pick<EditDraft, "base" | "markdown">;
-    lockedHint?: boolean;
     owner?: string;
     unavailable?: boolean;
     api: ShareApi;
@@ -136,13 +134,16 @@ export function DocumentEditor({
 }) {
     const [draft, setDraft] = useState(() => readEditDraft(account, path));
     const [error, fail] = useState("");
+    const [lockedBase, setLockedBase] = useState<EditDraft["base"]>();
     const [stale, setStale] = useState(false);
     const [copied, setCopied] = useState(false);
     const [busy, setBusy] = useState(false);
     const writing = useRef<AbortController | undefined>(undefined);
     const viewport = useDocumentViewport();
+    const yoursId = useId();
     const newer = !!head && !!draft && head.base !== draft.base;
     const markdown = draft?.markdown ?? head?.markdown;
+    const yours = newer ? draft.markdown : draft?.previous;
     const lifecycle = useRef({ close, share });
     lifecycle.current = { close, share };
 
@@ -187,7 +188,7 @@ export function DocumentEditor({
         writing.current = request;
         setBusy(true);
         fail("");
-        update({ base, markdown, share, mutation });
+        update({ base, markdown, share, mutation, previous: draft?.previous });
         try {
             await api(path, {
                 method: "PUT",
@@ -212,7 +213,8 @@ export function DocumentEditor({
             } else if (status === 404 && owner && share) {
                 recordShareEnd(account, share);
                 refresh();
-            } else if (code === "locked_text") {
+            } else if (code === "locked_text" && owner) {
+                setLockedBase(base);
                 fail(`This part holds a hidden private link, so only ${owner} can change it. You can comment on it.`);
             } else if (status === 413) {
                 fail(
@@ -244,44 +246,35 @@ export function DocumentEditor({
             busy={busy}
             footer={
                 <>
-                    <PillButton
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                            update();
-                            close();
-                        }}
-                    >
+                    <PillButton variant="outline" disabled={busy} onClick={close}>
                         Cancel
                     </PillButton>
-                    <PillButton disabled={!head || !draft || busy || newer || stale} onClick={() => void save()}>
-                        {busy ? "Saving…" : "Save"}
-                    </PillButton>
+                    {newer ? (
+                        <PillButton
+                            disabled={busy}
+                            onClick={() => {
+                                fail("");
+                                setStale(false);
+                                update({ ...head, share, previous: draft.markdown });
+                            }}
+                        >
+                            Edit the new text
+                        </PillButton>
+                    ) : (
+                        <PillButton disabled={!head || !draft || busy || stale} onClick={() => void save()}>
+                            {busy ? "Saving…" : "Save"}
+                        </PillButton>
+                    )}
                 </>
             }
         >
             <div className="mn_DocEditor_fields" ref={viewport}>
-                {lockedHint && <p className="mn_SheetText">{locked}</p>}
-                {newer && (
-                    <>
-                        <p role="alert">{conflict}</p>
-                        <textarea aria-label="New Markdown source" readOnly value={head.markdown} rows={4} />
-                        <button
-                            className="mn_DocsAction"
-                            type="button"
-                            onClick={() => {
-                                void copyText(markdown ?? "").then((ok) => {
-                                    if (ok) setCopied(true);
-                                    else fail("Couldn’t copy your text. Select it to copy it.");
-                                });
-                            }}
-                        >
-                            Copy my text
-                        </button>
-                        {copied && <span role="status">Copied</span>}
-                    </>
+                {newer && <p role="alert">{conflict}</p>}
+                {error ? (
+                    <p role="alert">{error}</p>
+                ) : (
+                    owner && head && lockedBase === head.base && <p className="mn_SheetText">{locked}</p>
                 )}
-                {error && <p role="alert">{error}</p>}
                 {(unavailable || (stale && !newer)) && (
                     <p role="status">
                         {unavailable ? "Couldn’t load the document." : "The document changed."}{" "}
@@ -290,20 +283,42 @@ export function DocumentEditor({
                         </button>
                     </p>
                 )}
-                {markdown === undefined ? (
+                {newer ? (
+                    <textarea key="newer" aria-label="New Markdown source" readOnly value={head.markdown} />
+                ) : markdown === undefined ? (
                     !unavailable && <p role="status">Loading document…</p>
                 ) : (
                     <textarea
+                        key="source"
                         aria-label="Markdown source"
                         value={markdown}
-                        rows={10}
-                        readOnly={busy || newer || stale || !head}
+                        readOnly={busy || stale || !head}
                         onChange={(event) => {
                             if (!head) return;
                             fail("");
-                            update({ base: head.base, markdown: event.target.value, share });
+                            update({ base: head.base, markdown: event.target.value, share, previous: draft?.previous });
                         }}
                     />
+                )}
+                {yours !== undefined && (
+                    <div className="mn_DocEditor_yours">
+                        <div className="mn_DocEditor_yoursBar">
+                            <label htmlFor={yoursId}>Yours</label>
+                            <PillButton
+                                variant="outline"
+                                onClick={() => {
+                                    void copyText(yours).then((ok) => {
+                                        if (ok) setCopied(true);
+                                        else fail("Couldn’t copy your text. Select it to copy it.");
+                                    });
+                                }}
+                            >
+                                Copy my text
+                            </PillButton>
+                            {copied && <span role="status">Copied</span>}
+                        </div>
+                        <textarea id={yoursId} readOnly value={yours} />
+                    </div>
                 )}
             </div>
         </Sheet>

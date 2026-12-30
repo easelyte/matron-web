@@ -65,12 +65,23 @@ async function fixture(width, mode, check) {
                 if (!shots) return;
                 await page.mouse.move(0, 0);
                 await page.evaluate(() => document.fonts.ready);
-                await page.screenshot({
-                    path: path.join(shots, `${name}-${width}.png`),
-                    animations: "disabled",
-                    scale: "css",
-                    caret: "hide",
-                });
+                const capture = (suffix) =>
+                    page.screenshot({
+                        path: path.join(shots, `${name}-${suffix}.png`),
+                        animations: "disabled",
+                        scale: "css",
+                        caret: "hide",
+                    });
+                const size = page.viewportSize();
+                await capture(size.height === 500 ? "390x500" : width);
+                if (size.height === 500) {
+                    await page.setViewportSize({ width, height: 844 });
+                    try {
+                        await capture(width);
+                    } finally {
+                        await page.setViewportSize(size);
+                    }
+                }
             },
             url,
         );
@@ -203,13 +214,18 @@ try {
             await button(reader, "Close comments").click();
             const composer = reader.getByRole("textbox", { name: "Ask Claude to change this…" });
             await expect(composer).toBeVisible();
+            await expect(reader.getByText("Ask Claude to change this…", { exact: true })).toHaveCount(0);
+            await expect(composer).toHaveAttribute("placeholder", "Ask Claude to change this…");
+            if (width === 390) await page.setViewportSize({ width, height: 500 });
             await shot("priya");
+            if (width === 390) await page.setViewportSize({ width, height: 844 });
             const sentence = "make the second paragraph shorter";
             await composer.fill(sentence);
             const send = button(reader, "Send");
             if (width === 390) await keyboard(page, composer);
             await expect(send).toBeInViewport({ ratio: 1 });
             await shot("priya-typing");
+            const beforeSend = await composer.boundingBox();
             await send.click();
             const picker = page.getByRole("dialog", { name: "Choose a chat" });
             const choices = picker.getByRole("group", { name: "Your chats" }).getByRole("button");
@@ -217,6 +233,12 @@ try {
             await choices.first().click();
             await expect(reader.getByText(`Sent to ${chat} ·`, { exact: false })).toBeVisible();
             await expect(button(reader, "Open chat")).toBeVisible();
+            const receipt = await reader.getByRole("status").filter({ hasText: "Sent to" }).boundingBox();
+            assert.ok(
+                receipt.y + receipt.height <= beforeSend.y,
+                `receipt is above the text box (${receipt.y + receipt.height} <= ${beforeSend.y})`,
+            );
+            assert.equal((await composer.boundingBox()).y, beforeSend.y, "receipt leaves the text box in place");
             const [sent] = await page.evaluate(() => window.documentMessages);
             assert.match(
                 sent.text,
@@ -225,9 +247,14 @@ try {
             await action(page, "agent-saved");
             await expect(reader.getByText(/v7 · Your agent ·/)).toBeVisible();
             await expect(reader.getByRole("region", { name: "Document content" })).toContainText("menu before opening");
-            if (width === 390) await page.setViewportSize({ width, height: 844 });
             await shot("priya-sent");
             await composer.fill("What is the launch date?");
+            await expect(button(reader, "Open chat")).toHaveCount(0);
+            assert.equal(
+                (await composer.boundingBox()).y,
+                beforeSend.y,
+                "removing the receipt leaves the box in place",
+            );
             await send.click();
             await expect(picker).toBeVisible();
             await button(picker, "Close").click();
@@ -261,11 +288,17 @@ try {
             const editor = page.getByRole("dialog", { name: `Edit ${title}` });
             const field = editor.getByRole("textbox", { name: "Markdown source", exact: true });
             const save = button(editor, "Save");
-            await expect(editor.getByText("Lines with a hidden private link can't be changed.")).toBeVisible();
+            await expect(editor.getByText("Lines with a hidden private link can't be changed.")).toHaveCount(0);
             const original = await field.inputValue();
             assert.ok(!original.includes("Working notes"));
             await field.fill(original + "\n\nPriya's draft.");
             if (width === 390) await keyboard(page, save);
+            const shell = await editor.locator(".mn_Sheet").boundingBox();
+            assert.equal(shell.width, width === 390 ? 390 : 720);
+            assert.ok(shell.height >= (width === 390 ? 500 : 740));
+            if (width === 390) await expect(field).toHaveCSS("font-size", "16px");
+            await expect(field).toHaveCSS("resize", "none");
+            await expect(button(editor, "Cancel")).toBeInViewport({ ratio: 1 });
             await shot("recipient-editor");
             await action(page, "edit-error-locked_text");
             await save.click();
@@ -273,7 +306,13 @@ try {
                 "This part holds a hidden private link, so only Sam can change it. You can comment on it.",
             );
             await expect(field).toHaveValue(original + "\n\nPriya's draft.");
+            await expect(editor.getByText("Lines with a hidden private link can't be changed.")).toHaveCount(0);
             await shot("locked-refusal");
+            await field.fill(original + "\n\nPriya's draft. Revised.");
+            await expect(editor.getByRole("alert")).toHaveCount(0);
+            await expect(editor.getByText("Lines with a hidden private link can't be changed.")).toBeVisible();
+            await shot("locked-hint");
+            await field.fill(original + "\n\nPriya's draft.");
             await action(page, "edit-error-stale_version");
             await save.click();
             await expect(editor.getByRole("alert")).toHaveText(
@@ -282,17 +321,25 @@ try {
             await expect(editor.getByRole("textbox", { name: "New Markdown source" })).toHaveValue(
                 /menu before opening/,
             );
-            await expect(field).toHaveValue(original + "\n\nPriya's draft.");
-            await expect(save).toBeDisabled();
-            await expect(save).toBeInViewport({ ratio: 1 });
+            await expect(editor.getByText("Lines with a hidden private link can't be changed.")).toHaveCount(0);
+            const yours = editor.getByRole("textbox", { name: "Yours" });
+            const editNew = button(editor, "Edit the new text");
+            await expect(yours).toHaveValue(original + "\n\nPriya's draft.");
+            await expect(save).toHaveCount(0);
+            await expect(editNew).toBeInViewport({ ratio: 1 });
+            const newerText = editor.getByRole("textbox", { name: "New Markdown source" });
+            assert.equal(await newerText.evaluate((field) => field.scrollTop), 0);
+            const next = await newerText.boundingBox();
+            assert.ok((await yours.boundingBox()).height > next.height, "the draft gets the larger pane");
             await expect(button(editor, "Copy my text")).toBeVisible();
             await shot("newer-version");
             await button(editor, "Copy my text").click();
             await expect(editor.getByRole("status")).toHaveText("Copied");
             assert.equal(await page.evaluate(() => navigator.clipboard.readText()), original + "\n\nPriya's draft.");
-            await button(editor, "Cancel").click();
-            await button(reader, "Edit").click();
+            await editNew.click();
             await expect(field).toHaveValue(/menu before opening/);
+            await expect(yours).toHaveValue(original + "\n\nPriya's draft.");
+            await expect(save).toBeEnabled();
             await field.fill((await field.inputValue()) + "\n\nApproved by Priya.");
             await save.click();
             await expect(editor).toHaveCount(0);
@@ -422,6 +469,11 @@ try {
     });
 
     await fixture(390, "edit-owner", async (page) => {
+        await page.route("**/push/web/register", (route) =>
+            route.request().method() === "POST" && route.request().postDataJSON()?.endpoint === null
+                ? route.fulfill({ json: {} })
+                : route.fallback(),
+        );
         await page.locator(".mn_DocCard").click();
         await button(page, "Edit").click();
         const field = page.getByRole("textbox", { name: "Markdown source" });

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useId, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { SendGlyph } from "../composer-glyphs";
 import { displayTitle } from "../../SessionTag";
@@ -27,7 +27,6 @@ export function DocumentMessage({
     owner: string;
     openChat: () => void;
 }) {
-    const field = useId();
     const viewport = useDocumentViewport();
     const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
     const chats = commentChats(state, true);
@@ -68,19 +67,41 @@ export function DocumentMessage({
             }}
         >
             <div className="mn_DocMessage_inner" ref={viewport}>
-                <label htmlFor={field}>{label}</label>
+                <div className="mn_DocMessage_status">
+                    {sent && !error && (
+                        <p role="status">
+                            <span>Sent to {sent.title}</span> ·{" "}
+                            <button
+                                className="mn_DocsAction"
+                                type="button"
+                                onClick={() => {
+                                    openChat();
+                                    client.closeTrackerView();
+                                    void client.selectConversation(sent.id);
+                                }}
+                            >
+                                Open chat
+                            </button>
+                        </p>
+                    )}
+                    {error && <p role="alert">Couldn’t send the message. Your text is still here.</p>}
+                </div>
                 <div className="mj_Composer_wrapper" data-look="new">
                     <div className="mj_ComposerRow">
                         <div className="mj_ComposerField">
                             <div className="mj_ComposerInput">
                                 <textarea
-                                    id={field}
+                                    aria-label={label}
                                     className="mj_ComposerInput_input"
                                     value={text}
                                     rows={1}
                                     placeholder={label}
                                     readOnly={sending}
-                                    onChange={(event) => setText(event.target.value)}
+                                    onChange={(event) => {
+                                        setText(event.target.value);
+                                        setSent(undefined);
+                                        fail(false);
+                                    }}
                                 />
                             </div>
                         </div>
@@ -94,23 +115,6 @@ export function DocumentMessage({
                         </button>
                     </div>
                 </div>
-                {sent && (
-                    <p role="status">
-                        Sent to {sent.title} ·{" "}
-                        <button
-                            className="mn_DocsAction"
-                            type="button"
-                            onClick={() => {
-                                openChat();
-                                client.closeTrackerView();
-                                void client.selectConversation(sent.id);
-                            }}
-                        >
-                            Open chat
-                        </button>
-                    </p>
-                )}
-                {error && <p role="alert">Couldn’t send the message. Your text is still here.</p>}
             </div>
             {choosing && (
                 <ChatPicker

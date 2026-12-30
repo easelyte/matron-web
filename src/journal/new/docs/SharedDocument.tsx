@@ -113,6 +113,9 @@ export default function SharedDocument({
     const received = value && "owner_label" in value ? value : undefined;
     const ownerName = target.ownerName ?? received?.owner_label;
     const base = received?.role === "edit" && received.editable ? received.base : undefined;
+    useLayoutEffect(() => {
+        if (received && base === undefined) setEditOpen(false);
+    }, [received, base]);
     const title = authorized && value ? value.title : "Shared document";
     const by =
         editing &&
@@ -228,7 +231,7 @@ export default function SharedDocument({
                                 )}
                                 {editing && docId && (
                                     <OwnerEditButton
-                                        key={docId}
+                                        key={`edit-${docId}`}
                                         client={client}
                                         account={account}
                                         id={docId}
@@ -256,25 +259,25 @@ export default function SharedDocument({
                     />
                     {editing && received && (
                         <DocumentMessage
-                            key={shareId}
+                            key={`message-${shareId}`}
                             client={client}
                             doc={received}
                             owner={ownerName ?? "the owner"}
                             openChat={onChat ?? close}
                         />
                     )}
-                    {editing && received && editOpen && (
+                    {editing && received && base !== undefined && editOpen && (
                         <DocumentEditor
+                            key={`edit-${shareId}`}
                             client={client}
                             account={account}
                             path={path}
                             share={shareId}
                             title={title}
-                            head={base === undefined ? undefined : { base, markdown: received.markdown }}
-                            lockedHint
+                            head={{ base, markdown: received.markdown }}
                             owner={ownerName ?? "the owner"}
                             api={view.api}
-                            refresh={view.restart}
+                            refresh={view.refresh}
                             close={() => setEditOpen(false)}
                             saved={view.restart}
                         />

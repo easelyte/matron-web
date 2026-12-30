@@ -15,16 +15,30 @@ Please see LICENSE files in the repository root for full details.
     margin-inline: auto;
 }
 
-[data-look="new"] .mn_DocMessage label,
-[data-look="new"] .mn_DocMessage p {
-    display: block;
-    margin: 0 0 var(--matron-space-2);
+[data-look="new"] .mn_DocMessage_status {
+    display: grid;
+    align-items: center;
+    block-size: calc(2 * var(--matron-type-meta) * var(--matron-line-body-ratio));
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
 }
 
-[data-look="new"] .mn_DocMessage p {
-    margin: var(--matron-space-2) 0 0;
+[data-look="new"] .mn_DocMessage_status p {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+    margin: 0;
+}
+
+[data-look="new"] .mn_DocMessage_status span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_DocMessage_status button {
+    flex: none;
 }
 
 [data-look="new"] .mn_DocMessage .mj_Composer_wrapper {
@@ -39,22 +53,37 @@ Please see LICENSE files in the repository root for full details.
     block-size: var(--mn-doc-viewport, 100%);
 }
 
-[data-look="new"].mn_DocEditor .mn_Sheet {
-    inline-size: min(100%, var(--matron-width-sheet));
-    max-block-size: 100%;
+[data-look="new"].mn_DocEditor > .mn_Sheet {
+    inline-size: min(100%, var(--matron-width-read) - var(--matron-height-field));
+    block-size: min(100%, 100dvh * var(--matron-height-sheet-viewport-ratio));
 }
 
 [data-look="new"].mn_DocEditor .mn_Sheet_body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     min-block-size: 0;
-    overflow: auto;
+    padding-block-start: var(--matron-space-2);
 }
 
-[data-look="new"].mn_DocEditor .mn_Sheet_footer {
+[data-look="new"].mn_DocEditor :is(.mn_Sheet_header, .mn_Sheet_footer) {
     flex: none;
 }
 
-[data-look="new"] .mn_DocEditor_fields {
-    display: grid;
+[data-look="new"] :is(.mn_DocEditor_fields, .mn_DocEditor_yours) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocEditor_yours {
+    flex: 2;
+}
+
+[data-look="new"] .mn_DocEditor_yoursBar {
+    display: flex;
+    align-items: center;
     gap: var(--matron-space-3);
 }
 
@@ -71,10 +100,33 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
     font: inherit;
-    resize: vertical;
+    flex: 1;
+    min-block-size: var(--matron-height-glass);
+    resize: none;
 }
 
 @media (max-width: 599px) {
+    [data-look="new"] .mn_DocMessage_status {
+        block-size: var(--matron-height-glass);
+    }
+
+    [data-look="new"].mn_DocEditor {
+        padding: 0;
+    }
+
+    [data-look="new"].mn_DocEditor > .mn_Sheet {
+        inline-size: 100%;
+        block-size: 100%;
+        border: 0;
+        border-radius: 0;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+            env(safe-area-inset-left);
+    }
+
+    [data-look="new"].mn_DocEditor .mn_Sheet_footer {
+        padding-block: var(--matron-space-3);
+    }
+
     [data-look="new"].mn_DocEditor .mn_PillButton,
     [data-look="new"] .mn_DocEditor_fields .mn_DocsAction {
         min-block-size: var(--matron-height-glass);
