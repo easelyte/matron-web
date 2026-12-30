@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { clipPassage, escapeQuoteLine, PASSAGE_CHARS } from "../../quote-lists";
 import type { Quote } from "../../quote-reply";
+import { saveFile } from "./save-file";
 import type { DocVersion } from "./source";
 
 export function documentQuote(
@@ -50,18 +51,5 @@ export function markdownFile({ title, markdown }: Pick<DocVersion, "title" | "ma
 
 export function downloadDocument(doc: Pick<DocVersion, "title" | "markdown">) {
     const { filename, body } = markdownFile(doc);
-    const url = URL.createObjectURL(new Blob([body], { type: "text/markdown;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.rel = "noopener";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    // Safari consumes the object URL asynchronously.
-    const timer = setTimeout(() => URL.revokeObjectURL(url), 60000);
-    return () => {
-        clearTimeout(timer);
-        URL.revokeObjectURL(url);
-    };
+    return saveFile(new Blob([body], { type: "text/markdown;charset=utf-8" }), filename);
 }

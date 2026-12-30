@@ -10829,6 +10829,7 @@ const DeferredFeedbackToast = deferred(
 );
 
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
+    const docAsk = state.docShareAsk;
     const [feedback, showFeedback] = useState<Feedback>();
     const shellVariant = useLook("shell");
     const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
@@ -11577,21 +11578,19 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 )}
                                 {app}
                             </ChatDocsContext.Provider>
-                            {state.docsShareEnabled &&
-                                state.docShareAsk &&
-                                state.docShareAsk.account === state.session && (
-                                    <DocSharePicker
-                                        key={state.docShareAsk.doc_id}
-                                        client={client}
-                                        id={state.docShareAsk.doc_id}
-                                        askContact={state.docShareAsk.contact_id}
-                                        close={() => client.closeDocShareAsk()}
-                                        done={() => {
-                                            client.closeDocShareAsk();
-                                            void client.loadInbox();
-                                        }}
-                                    />
-                                )}
+                            {docAsk && docAsk.account === state.session && (
+                                <DocSharePicker
+                                    key={docAsk.doc_id}
+                                    client={client}
+                                    id={docAsk.doc_id}
+                                    ask={docAsk}
+                                    close={() => client.closeDocShareAsk()}
+                                    done={() => {
+                                        client.closeDocShareAsk();
+                                        void client.loadInbox();
+                                    }}
+                                />
+                            )}
                             {phoneHomeScreen &&
                                 createPortal(
                                     <div aria-hidden="true" className="mn_ShellStatusEdge" data-look="new" />,

@@ -187,8 +187,36 @@ export default (_environment, arguments_) => {
                     // readers. Keep their common modules and styles out of the entry.
                     docsShareCommon: {
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|share-(?:api|list|read|view|write)\.ts|docs-(?:panel|share)\.pcss)$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|docs-(?:panel|share)\.pcss)$/,
                         minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    // How they read and write what is shared: one small chunk rather than four.
+                    docsShareData: {
+                        name: "docs-share",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/]share-(?:api|list|read|view|write)\.ts$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    // The few lines that every document chunk uses. One small copy.
+                    docsRequest: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/](?:clean-text|new[\/]docs[\/](?:composer|doc-request|save-file))\.ts$/,
+                        name: "docs-request",
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    // The Google cards in For you, with the names a Google document shares with them. It
+                    // loads at sign-in, and only where Google sharing is on.
+                    docsGoogleCommon: {
+                        name: "google",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/]google-(?:cards|names|return)\.ts$/,
+                        minChunks: 1,
                         minSize: 0,
                         priority: 25,
                     },
