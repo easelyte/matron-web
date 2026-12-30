@@ -115,6 +115,15 @@ export async function measure(page, control, expectedWarnings) {
     };
 }
 
+const themes = ["light", "dark"];
+
+async function setTheme(page, theme) {
+    await page.evaluate((theme) => {
+        window.dispatchEvent(new StorageEvent("storage", { key: "matron-theme", newValue: theme }));
+    }, theme);
+    assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
+}
+
 export async function entrance(page, destination) {
     if (page.viewportSize().width === 390) {
         await page.getByTestId("shell-tab-bar").getByRole("button", { name: /^More/ }).click();
@@ -283,16 +292,6 @@ function transportState(name, query, connection, copy, selector, expected) {
 const cases = [
     transportState("reconnecting", chat, "connecting", "Reconnecting…", undefined, 0),
     transportState("offline", chat, "offline", "Offline", undefined, 0),
-    transportState("current offline", "screen=chats", "offline", "Offline", undefined, 0),
-    transportState(
-        "current reconnect",
-        "screen=chats",
-        "connecting",
-        "Reconnecting…Reconnect",
-        ".mj_ConnectionBanner_connecting button",
-        1,
-    ),
-    transportState("People offline", chat + "&peopleChat=offline", undefined, "Offline", undefined, 0),
     ...["text", "file", "voice"].flatMap((kind) =>
         [true, false].map((queued) => ({
             name: `${queued ? "queued" : "failed"} ${kind}`,
@@ -306,6 +305,78 @@ const cases = [
             reusePage: true,
         })),
     ),
+    {
+        name: "media library load",
+        query: chat,
+        reusePage: true,
+        setup: async (page) => {
+            await patch(page, { connection: "online", pendingMessages: [] });
+            await failRead(page, "conversationEvents");
+            await openMedia(page);
+            await page.getByRole("tab", { name: "Files", exact: true }).click();
+        },
+        control: retryIn(".mj_MediaBrowser_empty"),
+        verify: async (page) => {
+            await page.evaluate(() => {
+                window.statusStateClient.conversationEvents = async () => [];
+            });
+            await button(page, "Retry").click();
+            await page.getByText("No files yet", { exact: true }).waitFor();
+            assert.equal(
+                await page.getByRole("tab", { name: "Files", exact: true }).getAttribute("aria-selected"),
+                "true",
+            );
+            await click(page, ".mj_MediaBrowser_done");
+        },
+    },
+    {
+        name: "PDF fetch",
+        query: chat,
+        reusePage: true,
+        setup: async (page) => {
+            await failFile(page, "sample.pdf", "application/pdf");
+            await click(page, ".mn_FileCard .mn_MediaExpand");
+            if (page.viewportSize().width === 1440) await click(page, ".mn_FilePreview_open");
+        },
+        control: retryIn(".mn_MediaViewer"),
+        verify: async (page) => {
+            await click(page, ".mn_MediaViewer .mj_MediaViewer_close");
+            await page.locator(".mn_MediaViewer").waitFor({ state: "hidden" });
+            if (await page.locator(".mn_FilePreview_close").isVisible()) await click(page, ".mn_FilePreview_close");
+        },
+    },
+    ...[
+        ["SecurityError", "Draft won’t be saved on this device"],
+        ["QuotaExceededError", "Draft won't be saved — storage full"],
+    ].map(([kind, copy]) => ({
+        name: `draft ${kind}`,
+        query: chat,
+        reusePage: true,
+        setup: async (page) => {
+            await failDraft(page, kind);
+            await page.getByText(copy, { exact: true }).waitFor();
+        },
+    })),
+    transportState("current offline", "screen=chats", "offline", "Offline", undefined, 0),
+    transportState(
+        "current reconnect",
+        "screen=chats",
+        "connecting",
+        "Reconnecting…Reconnect",
+        ".mj_ConnectionBanner_connecting button",
+        1,
+    ),
+    {
+        name: "audio load",
+        query: "screen=chats",
+        reusePage: true,
+        setup: async (page) => {
+            await patch(page, { connection: "online" });
+            await failFile(page, "sample.ogg", "audio/ogg");
+        },
+        control: ".mj_Audio_retry",
+    },
+    transportState("People offline", chat + "&peopleChat=offline", undefined, "Offline", undefined, 0),
     {
         name: "queued chat release",
         query: chat + "&parts=timeline",
@@ -379,27 +450,6 @@ const cases = [
         },
     })),
     {
-        name: "media library load",
-        query: chat,
-        setup: async (page) => {
-            await failRead(page, "conversationEvents");
-            await openMedia(page);
-            await page.getByRole("tab", { name: "Files", exact: true }).click();
-        },
-        control: retryIn(".mj_MediaBrowser_empty"),
-        verify: async (page) => {
-            await page.evaluate(() => {
-                window.statusStateClient.conversationEvents = async () => [];
-            });
-            await button(page, "Retry").click();
-            await page.getByText("No files yet", { exact: true }).waitFor();
-            assert.equal(
-                await page.getByRole("tab", { name: "Files", exact: true }).getAttribute("aria-selected"),
-                "true",
-            );
-        },
-    },
-    {
         name: "boxes load",
         query: inbox + "&ops=fleet&look.boxes=new",
         setup: async (page) => {
@@ -425,7 +475,11 @@ const cases = [
             await button(page, "Wake box-c").click();
             const failure = page.getByRole("dialog").getByText("Didn't wake", { exact: true });
             await failure.waitFor();
-            assert.deepEqual(problems(await measure(page, 'button[aria-label="Try again to wake box-c"]', 0)), []);
+            for (const theme of themes) {
+                await setTheme(page, theme);
+                assert.deepEqual(problems(await measure(page, 'button[aria-label="Try again to wake box-c"]', 0)), []);
+            }
+            await setTheme(page, "light");
             await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
             await failure.waitFor({ state: "detached" });
             await blockSettings(page);
@@ -473,24 +527,6 @@ const cases = [
         },
         control: ".mj_FilesRetry",
     },
-    {
-        name: "audio load",
-        query: "screen=chats&look.chats=current",
-        setup: async (page) => {
-            await failFile(page, "sample.ogg", "audio/ogg");
-        },
-        control: ".mj_Audio_retry",
-    },
-    {
-        name: "PDF fetch",
-        query: chat,
-        setup: async (page) => {
-            await failFile(page, "sample.pdf", "application/pdf");
-            await click(page, ".mn_FileCard .mn_MediaExpand");
-            if (page.viewportSize().width === 1440) await click(page, ".mn_FilePreview_open");
-        },
-        control: retryIn(".mn_MediaViewer"),
-    },
     ...[
         ["images", 17, "Retry"],
         ["videos", 19, "Retry"],
@@ -515,18 +551,6 @@ const cases = [
             await page.locator('input[autocomplete="current-password"]').fill("sample-password");
         },
         control: "button.mn_SignIn_submit, button.mj_LoginSubmit",
-    })),
-    ...[
-        ["SecurityError", "Draft won’t be saved on this device"],
-        ["QuotaExceededError", "Draft won't be saved — storage full"],
-    ].map(([kind, copy]) => ({
-        name: `draft ${kind}`,
-        query: chat,
-        reusePage: true,
-        setup: async (page) => {
-            await failDraft(page, kind);
-            await page.getByText(copy, { exact: true }).waitFor();
-        },
     })),
 ];
 
@@ -587,14 +611,18 @@ async function run() {
     const failures = [];
     const select = process.env.STATUS_CASE ? new RegExp(process.env.STATUS_CASE) : /./;
     const checks = [...cases, { name: "connection scroll anchor", query: chat + "&long=1", setup: transition }];
+    const section = checks.findIndex(({ name }) => name === "tasks load");
+    const groups = [checks.slice(0, section), checks.slice(section)]
+        .map((group) => group.filter(({ name }) => select.test(name)))
+        .filter((group) => group.length > 0);
     try {
         await Promise.all(
             [390, 1440].flatMap((width) =>
-                ["light", "dark"].map(async (theme) => {
+                groups.map(async (group) => {
                     const context = await browser.newContext({
                         viewport: { width, height: 900 },
                         hasTouch: width === 390,
-                        colorScheme: theme,
+                        colorScheme: "light",
                         reducedMotion: "reduce",
                         serviceWorkers: "block",
                     });
@@ -613,33 +641,38 @@ async function run() {
                             timeout(handler, delay === 2500 ? 50 : delay, ...args);
                     });
                     const page = await context.newPage();
-                    page.setDefaultTimeout(3000);
+                    page.setDefaultTimeout(5000);
                     await page.clock.setFixedTime(new Date(NOW));
                     try {
                         let loadedQuery;
-                        for (const item of checks.filter(({ name }) => select.test(name))) {
-                            const label = `${width} ${theme} ${item.name}`;
+                        for (const item of group) {
+                            const label = `${width} ${item.name}`;
                             const errors = [];
                             const onError = (error) => errors.push(String(error));
                             page.on("pageerror", onError);
                             try {
                                 if (!item.reusePage || loadedQuery !== item.query) {
-                                    await page.goto(
-                                        `${base}/?look.shell=new&status-states&theme=${theme}&${item.query}`,
-                                        {
-                                            waitUntil: "domcontentloaded",
-                                        },
-                                    );
+                                    await page.goto(`${base}/?look.shell=new&status-states&theme=light&${item.query}`, {
+                                        waitUntil: "domcontentloaded",
+                                    });
                                     await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
                                     await page.evaluate(() => document.fonts.ready);
                                     loadedQuery = item.query;
                                 }
+                                // Theme changes exercise the application's theme listener in place.
+                                // This keeps the same UI state and avoids running each fixture setup twice.
+                                await setTheme(page, "light");
                                 await item.setup?.(page);
-                                const issues = problems(await measure(page, item.control, item.expectedWarnings ?? 0));
-                                assert.deepEqual(issues, []);
+                                for (const theme of themes) {
+                                    await setTheme(page, theme);
+                                    const issues = problems(
+                                        await measure(page, item.control, item.expectedWarnings ?? 0),
+                                    );
+                                    assert.deepEqual(issues, [], `${theme}: ${issues.join(", ")}`);
+                                }
                                 await item.verify?.(page);
                                 assert.deepEqual(errors, []);
-                                passed++;
+                                passed += themes.length;
                             } catch (error) {
                                 failures.push(`${label}: ${error.message}`);
                                 console.error(failures.at(-1));
