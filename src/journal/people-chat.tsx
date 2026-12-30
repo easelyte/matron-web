@@ -281,15 +281,17 @@ const PeopleMessage = React.memo(function PeopleMessage({
                     }
                 >
                     <MentionedText body={body} mentions={event.payload.mentions} />
-                    {self && forPeer && <span className="mj_MessageTimestamp">To {peer}</span>}
                     {self && (
-                        <time
-                            className="mj_MessageTimestamp"
-                            dateTime={new Date(time).toISOString()}
-                            title={formatFullTime(time)}
-                        >
-                            {formatMessageTime(time, event.ts)}
-                        </time>
+                        <span className="mj_PeopleStamp">
+                            {forPeer && <span className="mj_MessageTimestamp">To {peer}</span>}
+                            <time
+                                className="mj_MessageTimestamp"
+                                dateTime={new Date(time).toISOString()}
+                                title={formatFullTime(time)}
+                            >
+                                {formatMessageTime(time, event.ts)}
+                            </time>
+                        </span>
                     )}
                 </div>
             </div>

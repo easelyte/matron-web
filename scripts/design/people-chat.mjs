@@ -182,6 +182,19 @@ async function checkRecipient(width) {
     try {
         await sent.page.getByText("Waiting for Claude…", { exact: true }).waitFor();
         await sent.page.locator('.mj_PeopleMessage[data-self="true"]').getByText("To Priya", { exact: true }).waitFor();
+        // The time ends its bubble, on the last line or on one of its own.
+        const gaps = await sent.page.locator(".mj_PeopleStamp").evaluateAll((stamps) =>
+            stamps.map((stamp) => {
+                const bubble = stamp.closest(".mj_EventTile_line");
+                const inner = bubble.getBoundingClientRect().right - parseFloat(getComputedStyle(bubble).paddingRight);
+                return inner - stamp.getBoundingClientRect().right;
+            }),
+        );
+        assert.equal(gaps.length, 2);
+        assert.ok(
+            gaps.every((gap) => gap >= 0 && gap <= 2),
+            `time ${gaps}px from the end`,
+        );
         await screenshot(sent.page, "to-sent");
     } finally {
         await sent.context.close();
