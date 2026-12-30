@@ -49,7 +49,8 @@ export interface PeopleTimeline {
     announce: (event: JournalEvent) => string | undefined;
     row(event: JournalEvent, key: string): React.ReactNode;
     pending(message: PendingMessage, key: string): React.ReactNode;
-    fold(events: JournalEvent[], key: string, expanded: boolean): React.ReactNode;
+    /** `open` is whether the row shows its messages, or the one message that opens it. */
+    fold(row: { events: JournalEvent[]; key: string }, open: boolean | number | undefined): React.ReactNode;
 }
 
 export interface PeopleComposer {
@@ -615,12 +616,14 @@ export function PeopleScreen({
             },
             row,
             pending: (message, key) => <PeoplePendingRow key={key} client={client} message={message} />,
-            fold: (events, key, expanded) =>
-                foldKind(events[0]) === "agent" ? (
+            fold: ({ events, key }, open) => {
+                const expanded = open === true || events.some((event) => event.seq === open);
+                return foldKind(events[0]) === "agent" ? (
                     <AgentFold key={key} events={events} expanded={expanded} peer={peerOf(current).name} row={row} />
                 ) : (
                     <Updates key={key} events={events} expanded={expanded} />
-                ),
+                );
+            },
         };
     }, [current, invited, available, closedCards, client, online, waitingSeq, canReply, reply]);
 
@@ -711,9 +714,10 @@ export function PeopleScreen({
         timeline,
         {
             label,
-            hint,
+            hint: disabledReason ?? hint,
             Picker: PeopleMentionPicker,
             picker: {
+                client,
                 chat: current,
                 disabled: !!disabledReason || !available,
                 refused: state.pendingMessages.find(
@@ -725,7 +729,7 @@ export function PeopleScreen({
                 recipient: canReply ? { to, change: setTo, reply: replyRef } : undefined,
             },
             disabledReason,
-            sendBlocked: !online || !available,
+            sendBlocked: !!disabledReason || !online || !available,
         },
     );
     return (

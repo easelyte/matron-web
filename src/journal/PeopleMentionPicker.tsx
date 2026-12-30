@@ -38,6 +38,7 @@ export interface PeopleRecipient {
 }
 
 export interface PeoplePickerProps {
+    client: MatronJournalClient;
     chat: PeopleChat;
     disabled: boolean;
     refused?: PendingMessage;
@@ -45,7 +46,6 @@ export interface PeoplePickerProps {
 }
 
 export interface MentionPickerProps extends PeoplePickerProps {
-    client: MatronJournalClient;
     sending: React.RefObject<Set<string>>;
     body: string;
     textarea: React.RefObject<HTMLTextAreaElement | null>;

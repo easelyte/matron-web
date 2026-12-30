@@ -9272,13 +9272,7 @@ function Timeline({
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
                         }
                         if (row.kind === "quietFold") {
-                            if (people)
-                                return people.fold(
-                                    row.events,
-                                    row.key,
-                                    displayMode === "developer" ||
-                                        row.events.some((event) => event.seq === focusTarget?.seq),
-                                );
+                            if (people) return people.fold(row, displayMode === "developer" || focusTarget?.seq);
                             return (
                                 chatsSkin && (
                                     <chatsSkin.QuietFold
@@ -9929,7 +9923,7 @@ function Composer({
     // While the microphone is starting, a send would post the text alone and leave the note to follow
     // without it; once it records, the recording bar's stop-and-send is the one send, the text with it.
     const send = async (): Promise<void> => {
-        if (people?.disabledReason || people?.sendBlocked) return;
+        if (people?.sendBlocked) return;
         const cid = convoIdRef.current;
         const submitted = body;
         if (!cid || sendingConvos.current.has(cid) || voiceState === "requesting") return;
@@ -10002,7 +9996,6 @@ function Composer({
                     <people.Picker
                         {...people.picker}
                         ref={mentionPicker}
-                        client={client}
                         sending={sendingConvos}
                         body={body}
                         textarea={textarea}
@@ -10172,7 +10165,7 @@ function Composer({
                                     }}
                                     placeholder={
                                         people
-                                            ? (people.disabledReason ?? people.hint)
+                                            ? people.hint
                                             : state.connection === "online"
                                               ? "Message…"
                                               : "Reconnecting…"
@@ -10204,7 +10197,7 @@ function Composer({
                                 type="button"
                                 disabled={
                                     people
-                                        ? !!people.disabledReason || people.sendBlocked || !body.trim()
+                                        ? people.sendBlocked || !body.trim()
                                         : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
                                 }
                                 onClick={() => void send()}

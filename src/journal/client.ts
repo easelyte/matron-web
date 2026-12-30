@@ -8449,7 +8449,7 @@ export class MatronJournalClient {
                 db,
                 api,
                 deviceId,
-                !!this.state.peopleChatTo,
+                this.state.peopleChatTo,
                 signal,
                 (id) => this.isPeopleConversation(id),
                 async (backfilled) => {
@@ -8490,13 +8490,13 @@ export class MatronJournalClient {
     private async runReady(hello: JournalControlFrame | undefined, epoch: number): Promise<void> {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
-        const peopleChatEnabled = hello?.features?.people_chat === 1;
-        const { docs, docs_share_v1, google_docs_share_v1, people_chat_to } = hello?.features ?? {};
+        const flags = hello?.features ?? {};
+        const peopleChatEnabled = flags.people_chat === 1;
         const features: Partial<ClientState> = {
-            ...(hello && { peopleChatEnabled, peopleChatTo: people_chat_to === 1 }),
-            docsEnabled: docs === true,
-            docsShareEnabled: docs_share_v1 === true,
-            googleDocsEnabled: google_docs_share_v1 === true,
+            ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
+            docsEnabled: flags.docs === true,
+            docsShareEnabled: flags.docs_share_v1 === true,
+            googleDocsEnabled: flags.google_docs_share_v1 === true,
         };
         if (Object.entries(features).some(([name, on]) => this.state[name as keyof ClientState] !== on))
             this.patch(features);

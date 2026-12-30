@@ -13,7 +13,7 @@ export async function syncPeopleChats(
     db: JournalDatabase,
     api: JournalApi,
     deviceId: number,
-    takesTo: boolean,
+    takesTo: boolean | undefined,
     signal: AbortSignal,
     isPeopleConvo: (id: string) => boolean,
     refresh: (backfilled: boolean) => Promise<void>,
