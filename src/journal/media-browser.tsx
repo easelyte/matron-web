@@ -84,11 +84,24 @@ function MediaThumb({
     );
 }
 
-function EmptyTab({ icon, title }: { icon: React.ReactNode; title: string }): React.ReactElement {
+function EmptyTab({
+    icon,
+    title,
+    retry,
+}: {
+    icon: React.ReactNode;
+    title: string;
+    retry?: () => void;
+}): React.ReactElement {
     return (
         <div className="mj_MediaBrowser_empty" role="status">
             {icon}
             <p>{title}</p>
+            {retry && (
+                <button type="button" className="mj_FilesRetry" onClick={retry}>
+                    Retry
+                </button>
+            )}
         </div>
     );
 }
@@ -114,6 +127,7 @@ export function MediaBrowserSheet({
     const tabs = showDocsTab ? [...TABS, { id: "docs" as const, label: "Docs" }] : TABS;
     const [selectedTab, setTab] = useState<MediaBrowserTab>("media");
     const tab = selectedTab === "docs" && !showDocsTab ? "media" : selectedTab;
+    const [attempt, setAttempt] = useState(0);
     const [entries, setEntries] = useState<MediaBrowserEntries | "failed">();
     const [viewer, setViewer] = useState<{ items: MediaItem[]; mediaId: string; opener: HTMLElement | null }>();
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -142,7 +156,7 @@ export function MediaBrowserSheet({
         return () => {
             cancelled = true;
         };
-    }, [client, convoId, chatsSkin]);
+    }, [client, convoId, chatsSkin, attempt]);
 
     const returnFocus = useRef<HTMLElement | null>(null);
     const handingOffToDoc = useRef(false);
@@ -251,7 +265,16 @@ export function MediaBrowserSheet({
             </p>
         );
     } else if (entries === "failed") {
-        body = <EmptyTab icon={<InactiveIcon aria-hidden />} title="Couldn't load" />;
+        body = (
+            <EmptyTab
+                icon={<InactiveIcon aria-hidden />}
+                title="Couldn't load"
+                retry={() => {
+                    setEntries(undefined);
+                    setAttempt((previous) => previous + 1);
+                }}
+            />
+        );
     } else if (tab === "media") {
         body =
             entries.media.length === 0 ? (

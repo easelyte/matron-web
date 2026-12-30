@@ -5,13 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import {
-    JournalConnection,
-    MAX_CLIENT_REPLAY,
-    MAX_JOURNAL_BATCH,
-    OFFLINE_NOTICE,
-    RECONNECTING_NOTICE,
-} from "../../../src/journal/connection";
+import { JournalConnection, MAX_CLIENT_REPLAY, MAX_JOURNAL_BATCH } from "../../../src/journal/connection";
 import { type JournalEvent, type ServerFrame } from "../../../src/journal/types";
 
 type FakeSocket = {
@@ -164,7 +158,7 @@ describe("JournalConnection abandoned sockets", () => {
         deliver(made[0], journal(102));
         fail(new Error("quota"));
         await flush();
-        expect(callbacks.onState).toHaveBeenCalledWith("offline", RECONNECTING_NOTICE);
+        expect(callbacks.onState).toHaveBeenCalledWith("offline");
         expect(order).not.toContain("batch:102");
         connection.stop();
     });
@@ -225,7 +219,7 @@ describe("JournalConnection banner text", () => {
         await open(made[0]);
         made[0].onclose?.(new CloseEvent("close", { code: 4000, reason: "welcome timeout" }));
 
-        expect(callbacks.onState).toHaveBeenLastCalledWith("connecting", RECONNECTING_NOTICE);
+        expect(callbacks.onState).toHaveBeenLastCalledWith("connecting");
         expect(warn).toHaveBeenCalledWith("matron:connection", { state: "connecting", reason: "welcome timeout" });
         connection.stop();
     });
@@ -239,7 +233,7 @@ describe("JournalConnection banner text", () => {
         deliver(made[0], { kind: "control", op: "snapshot_required" });
         await flush();
 
-        expect(callbacks.onState).toHaveBeenCalledWith("connecting", RECONNECTING_NOTICE);
+        expect(callbacks.onState).toHaveBeenCalledWith("connecting");
         const published = callbacks.onState.mock.calls.map(([, text]) => text);
         expect(published).not.toContain("malformed snapshot seq");
         expect(warn).toHaveBeenCalledWith("matron:connection", {
@@ -256,7 +250,7 @@ describe("JournalConnection banner text", () => {
         jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
         window.dispatchEvent(new Event("offline"));
 
-        expect(callbacks.onState).toHaveBeenLastCalledWith("offline", OFFLINE_NOTICE);
+        expect(callbacks.onState).toHaveBeenLastCalledWith("offline");
         connection.stop();
     });
 });

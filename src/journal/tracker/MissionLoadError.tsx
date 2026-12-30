@@ -22,7 +22,7 @@ export function MissionLoadError({ onBack, onRetry }: { onBack: () => void; onRe
             <div className="mj_TrackerEmpty">
                 <p className="mj_TrackerEmpty_title">Mission not on this device yet</p>
                 <button type="button" className="mj_TrackerTextButton" onClick={onRetry}>
-                    Try again
+                    Retry
                 </button>
             </div>
         </div>

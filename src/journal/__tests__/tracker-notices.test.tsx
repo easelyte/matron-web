@@ -186,8 +186,15 @@ describe("Notice items", () => {
 
             items.mockRejectedValueOnce(new Error("offline"));
             await act(async () => client.loadInboxDone());
-            expect(container.querySelector("[role='alert']")?.textContent).toBe("Couldn't load the Done list: offline");
+            const warning = container.querySelector("[role='alert']");
+            expect(warning?.textContent).toContain("Couldn't load the Done list: offline");
+            const retry = warning?.querySelector("button");
+            expect(retry?.textContent).toBe("Retry");
             expect(container.querySelector(".mj_TrackerEmpty_title")).toBeNull();
+            items.mockResolvedValueOnce({ items: [], next_cursor: null });
+            await act(async () => retry!.click());
+            expect(container.querySelector("[role='alert']")).toBeNull();
+            expect(container.querySelector(".mj_TrackerEmpty_title")?.textContent).toBe("Nothing done yet");
         });
     });
 

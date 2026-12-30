@@ -108,9 +108,9 @@ describe("composer shell (Mac layout)", () => {
         expect(sendButton()).toBeNull();
     });
 
-    it.each(["connecting", "offline"] as const)("uses the short reconnect placeholder when %s", async (connection) => {
+    it.each(["connecting", "offline"] as const)("keeps the message placeholder when %s", async (connection) => {
         await render(signedInClient(connection));
-        expect(textarea().placeholder).toBe("Reconnecting…");
+        expect(textarea().placeholder).toBe("Message…");
     });
 
     it("keeps attach and mic outside the field, as siblings of it", async () => {

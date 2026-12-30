@@ -73,7 +73,7 @@ export {
     usageWord,
 } from "./ChatScreen";
 export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
-export { ConnectionToast, connectionInChat } from "./ConnectionToast";
+export { ConnectionToast } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";
 export { askCardClass, consentDecisions, spawnDenyLabel } from "./AskCards";

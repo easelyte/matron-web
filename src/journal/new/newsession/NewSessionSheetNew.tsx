@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * writes them.
  */
 
+import { WAKING, WAKE_FAILED, wakeAction } from "../boxes/wake-copy";
 import React, {
     useCallback,
     useEffect,
@@ -879,7 +880,7 @@ function BoxPick({
             <span className="mn_Ns_boxLine">
                 <span className="mn_Ns_boxName">{row.name}</span>
                 <span className="mn_Ns_state" data-state={row.state}>
-                    {up ? "Online" : wake === "waking" ? "Waking…" : wake === "failed" ? "Didn’t wake" : stateWord(row)}
+                    {up ? "Online" : wake === "waking" ? WAKING : wake === "failed" ? WAKE_FAILED : stateWord(row)}
                 </span>
                 {row.nearLimit && (
                     <span className="mn_Ns_tag mn_Ns_tag_near" title={row.nearLimit.title}>
@@ -919,7 +920,7 @@ function BoxTrail({
             ) : !canWake(row) ? null : wake === "waking" ? (
                 <span className="mj_Spinner" role="status" aria-label={`Waking ${row.name}`} />
             ) : (
-                <PillButton variant="outline" aria-label={`Wake ${row.name}`} onClick={onWake}>
+                <PillButton variant="outline" aria-label={wakeAction(row.name, wake === "failed")} onClick={onWake}>
                     {wake === "failed" ? "Try again" : "Wake"}
                 </PillButton>
             )}

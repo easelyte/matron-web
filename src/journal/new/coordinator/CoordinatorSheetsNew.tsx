@@ -18,7 +18,7 @@ import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 
 import { createPortal } from "react-dom";
 
 import { DeviceSheet } from "../../DevicesSettings";
-import { GoToNumberDialog } from "../../GoToNumberDialog";
+import { NumberDialog } from "../../GoToNumberDialog";
 import "../legacy-palette.pcss";
 import "./pin-sheets.pcss";
 import type { MatronJournalClient } from "../../client";
@@ -1317,5 +1317,5 @@ function MovePinSheetNew({
 }
 
 export function GoToNumberDialogNew({ client }: { client: MatronJournalClient }): React.ReactElement {
-    return <GoToNumberDialog client={client} Sheet={DeviceSheet} />;
+    return <NumberDialog client={client} Sheet={DeviceSheet} />;
 }

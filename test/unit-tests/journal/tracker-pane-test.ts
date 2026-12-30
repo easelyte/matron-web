@@ -97,7 +97,7 @@ describe("TrackerPane mission load failures", () => {
 
         // Not the missions list: the failed selection owns the pane body.
         expect(rendered.container.querySelector(".mj_TrackerMiniItem, .mj_TrackerMissionRow")).toBeNull();
-        const retry = textButton(rendered.container, "Try again");
+        const retry = textButton(rendered.container, "Retry");
         await act(async () => {
             retry.click();
         });
@@ -113,9 +113,9 @@ describe("TrackerPane mission load failures", () => {
         });
         jest.spyOn(client, "loadMission").mockResolvedValue(undefined);
         rendered = await renderPane(client);
-        expect(
-            [...rendered.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Try again"),
-        ).toBe(false);
+        expect([...rendered.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Retry")).toBe(
+            false,
+        );
     });
 
     it("keeps a loaded mission on screen after a failed refresh, with a stale notice and retry", async () => {
@@ -132,7 +132,7 @@ describe("TrackerPane mission load failures", () => {
         const notice = rendered.container.querySelector(".mj_TrackerStaleNotice");
         expect(notice).not.toBeNull();
         await act(async () => {
-            textButton(notice as HTMLElement, "Try again").click();
+            textButton(notice as HTMLElement, "Retry").click();
         });
         expect(load).toHaveBeenCalledWith(5);
     });

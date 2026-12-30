@@ -85,23 +85,23 @@ function storedLook(screen: LookScreen): Look | null {
 const overridden = new Set<LookScreen>();
 
 function resolve(): Record<LookScreen, Look> {
-    const overrides = LOOK_HARNESS ? urlOverrides() : {};
+    const overrides = urlOverrides();
     const looks = {} as Record<LookScreen, Look>;
     for (const screen of LOOK_SCREENS) {
         const fromUrl = overridden.has(screen) ? undefined : overrides[screen];
-        looks[screen] = LOOK_HARNESS ? (fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK) : "new";
+        looks[screen] = fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK;
     }
     return looks;
 }
 
-let looks = resolve();
+let looks = LOOK_HARNESS ? resolve() : undefined;
 const subscribers = new Set<() => void>();
 
 // Publish the resolved shell look before rendering (including sign-in). Theme reads
 // this document state without pulling the look module into its dependency graph.
 function publishShellLook(): void {
     if (typeof document === "undefined") return;
-    document.documentElement.dataset.shellLook = looks.shell;
+    document.documentElement.dataset.shellLook = getLook("shell");
     document.dispatchEvent(new Event("matron-shell-look"));
 }
 
@@ -113,7 +113,7 @@ function notify(): void {
 }
 
 export function getLook(screen: LookScreen): Look {
-    return looks[screen];
+    return LOOK_HARNESS && looks ? looks[screen] : DEFAULT_LOOK;
 }
 
 function saveLook(screen: LookScreen, look: Look): void {
@@ -128,7 +128,7 @@ function saveLook(screen: LookScreen, look: Look): void {
 
 /** Saves the choice for a screen. A URL override for the same screen stops applying. */
 export function setLook(screen: LookScreen, look: Look): void {
-    if (!LOOK_HARNESS) return;
+    if (!LOOK_HARNESS || !looks) return;
     saveLook(screen, look);
     if (looks[screen] === look) return;
     looks = { ...looks, [screen]: look };
@@ -137,7 +137,7 @@ export function setLook(screen: LookScreen, look: Look): void {
 
 /** Sets the browser-wide appearance, replacing every screen's saved choice at once. */
 export function setAllLooks(look: Look): void {
-    if (!LOOK_HARNESS) return;
+    if (!LOOK_HARNESS || !looks) return;
     const next = { ...looks };
     let changed = false;
     for (const screen of LOOK_SCREENS) {
@@ -156,6 +156,7 @@ export function setAllLooks(look: Look): void {
  * forgets which URL overrides a setLook replaced, as a new page load would.
  */
 export function reloadLooks({ fresh = false }: { fresh?: boolean } = {}): void {
+    if (!LOOK_HARNESS) return;
     if (fresh) overridden.clear();
     looks = resolve();
     notify();
@@ -171,13 +172,15 @@ export function lookAttribute(look: Look): { "data-look": Look } {
     return { "data-look": look };
 }
 
-export function useLook(screen: LookScreen): Look {
-    return useSyncExternalStore(
-        subscribeLooks,
-        () => looks[screen],
-        () => DEFAULT_LOOK,
-    );
-}
+export const useLook: (screen: LookScreen) => Look = LOOK_HARNESS
+    ? function useHarnessLook(screen) {
+          return useSyncExternalStore(
+              subscribeLooks,
+              () => getLook(screen),
+              () => DEFAULT_LOOK,
+          );
+      }
+    : () => DEFAULT_LOOK;
 
 // No window outside a browser (a server render, a node test): nothing to listen to there.
 if (LOOK_HARNESS && typeof window !== "undefined") {

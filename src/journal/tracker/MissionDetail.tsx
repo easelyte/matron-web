@@ -48,7 +48,10 @@ import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 import { MissionLoadError } from "./MissionLoadError";
 
 // The released app never shows this page (TrackerPane), so it leaves its styles out too.
-if (process.env.MATRON_FIXTURES !== "false") require("./mission-detail.pcss");
+if (process.env.MATRON_FIXTURES !== "false") {
+    require("./mission-detail.pcss");
+    require("./projects.pcss");
+}
 
 function MilestoneRow({
     milestone,
@@ -184,7 +187,7 @@ function ClosedItems({
                     disabled={loading}
                     onClick={() => void load(items === null ? null : cursor)}
                 >
-                    {loading ? "Loading…" : items !== null ? "Show more" : failed ? "Try again" : "Show closed items"}
+                    {loading ? "Loading…" : items !== null ? "Show more" : failed ? "Retry" : "Show closed items"}
                 </button>
             ) : null}
         </section>

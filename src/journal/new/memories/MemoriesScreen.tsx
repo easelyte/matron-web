@@ -34,7 +34,7 @@ import { ChevronLeftIcon, ComposeIcon, Icon, SearchIcon, TrashIcon } from "../..
 import { lookAttribute } from "../../look";
 import { MarkdownBody, RichTextContext } from "../../markdown";
 import { formatRelativeTime } from "../../tracker/format";
-import { memoryTypeLabel } from "../../tracker/MemoriesList";
+import { memoryTypeLabel } from "../../tracker/memory-label";
 import {
     CHANGED_SINCE_OPENED,
     DELETED_ELSEWHERE,
@@ -398,8 +398,12 @@ export function MemoriesScreen({
                                         {notice.retry && (
                                             <>
                                                 {" "}
-                                                <button type="button" className="mn_MemLink" onClick={notice.retry}>
-                                                    Try again
+                                                <button
+                                                    type="button"
+                                                    className="mn_MemLink mj_RetryButton"
+                                                    onClick={notice.retry}
+                                                >
+                                                    Retry
                                                 </button>
                                             </>
                                         )}

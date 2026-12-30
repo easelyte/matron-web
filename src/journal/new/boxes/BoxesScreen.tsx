@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * whose account has the most weekly allowance left per remaining day.
  */
 
+import { WAKING, WAKE_FAILED, wakeAction } from "./wake-copy";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DetailBack } from "../shell/BackHistory";
@@ -46,7 +47,7 @@ import "./boxes.pcss";
 export interface BoxesScreenProps {
     rows: BoxRow[];
     /** Shown instead of the rows: loading, a load failure, or no boxes. */
-    notice?: { text: string; tone?: "quiet" | "error" };
+    notice?: { text: string; tone?: "quiet" | "error"; retry?: () => void };
     /** Open this box's detail first (fixtures, tests). */
     initialSelectedId?: number | null;
     /**
@@ -363,16 +364,20 @@ function WakeControl({
         <span className="mn_BxWake">
             {phase === "waking" ? (
                 <span className="mn_BxSub" role="status">
-                    Waking… (up to 5 min)
+                    {WAKING} (up to 5 min)
                 </span>
             ) : (
                 <>
                     {phase === "failed" ? (
                         <span className="mn_BxSub mn_BxWake_failed" role="status">
-                            Didn't wake
+                            {WAKE_FAILED}
                         </span>
                     ) : null}
-                    <PillButton variant={variant} aria-label={`Wake ${row.name}`} onClick={() => onWake(row.id)}>
+                    <PillButton
+                        variant={variant}
+                        aria-label={wakeAction(row.name, phase === "failed")}
+                        onClick={() => onWake(row.id)}
+                    >
                         {phase === "failed" ? "Try again" : "Wake"}
                     </PillButton>
                 </>
@@ -931,10 +936,18 @@ export function BoxesScreen({
                 </header>
                 {notice ? (
                     <p
-                        className={`mn_BxNote mn_BxNote_${notice.tone ?? "quiet"}`}
+                        className={`mn_BxNote mn_BxNote_${notice.tone ?? "quiet"}${notice.retry ? " mj_RecoveryNotice" : ""}`}
                         role={notice.tone === "error" ? "alert" : undefined}
                     >
                         {notice.text}
+                        {notice.retry && (
+                            <>
+                                {" "}
+                                <button type="button" className="mj_TrackerTextButton" onClick={notice.retry}>
+                                    Retry
+                                </button>
+                            </>
+                        )}
                     </p>
                 ) : null}
                 {narrow && !selected && tab === "now" ? <SpareBanner rows={rows} /> : null}

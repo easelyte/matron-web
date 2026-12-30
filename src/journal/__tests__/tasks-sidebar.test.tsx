@@ -931,7 +931,7 @@ describe("new Tasks empty treatment", () => {
             />,
         );
         expect(element.querySelector(".mn_TaskEmpty")).toBeNull();
-        expect(element.querySelector(".mj_TrackerEmpty button")!.textContent).toBe("Try again");
+        expect(element.querySelector(".mj_TrackerEmpty button")!.textContent).toBe("Retry");
     });
 
     it("shows loading, failure and retry in item detail", async () => {

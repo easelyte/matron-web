@@ -20,27 +20,10 @@ import { SearchField } from "../search-field";
 import type { Mission, Project } from "../types";
 import { formatRelativeTime, oneLine, plural } from "./format";
 import { NewProjectSheet, useRowMove } from "./ProjectFiling";
+import { isQuietMission, missionLastActivity, openMissionCount } from "./project-summary";
 import { filterProjects, filterTerms, missionMatches } from "./projectsFilter";
 
-/** "Quiet for over a week": the journal's own threshold, quiet from exactly seven days. */
-export const QUIET_AFTER_MS = 7 * 86_400_000;
-
-/** When anything last happened on a mission: the journal's `last_activity_at` when it sends one,
- *  else the newest of its last milestone, status and update. */
-export function missionLastActivity(mission: Mission): number {
-    return (
-        mission.last_activity_at ??
-        Math.max(mission.last_milestone_at ?? 0, mission.status_updated_at ?? 0, mission.updated_at, mission.created_at)
-    );
-}
-
-/** Quiet: the journal's rollup when it sends one, else a week without activity. Anything asking
- *  the user is never quiet, so the fold can never hide a question. */
-export function isQuietMission(mission: Mission, now: number): boolean {
-    if (mission.needs_you > 0) return false;
-    if (mission.activity) return mission.activity === "quiet";
-    return now - missionLastActivity(mission) >= QUIET_AFTER_MS;
-}
+if (process.env.MATRON_FIXTURES !== "false") require("./projects.pcss");
 
 /** The row dot both project views use: running, waiting (a waiting rollup or anything needing you), or idle. */
 export function activityClass(activity: string | undefined, needsYou: number, open: boolean): string {
@@ -53,11 +36,6 @@ export function activityClass(activity: string | undefined, needsYou: number, op
 export function NeedsYouPill({ count }: { count: number }): React.ReactElement | null {
     if (count <= 0) return null;
     return <span className="mj_NeedsYouPill">Needs you · {count}</span>;
-}
-
-export function openMissionCount(project: Project): number {
-    const { running, waiting, idle, quiet } = project.missions;
-    return running + waiting + idle + quiet;
 }
 
 function ProjectCard({

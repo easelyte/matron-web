@@ -103,6 +103,7 @@ jobs:
             - run: pnpm design:preview-narrow
             - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
+            - run: pnpm design:status-states
             - run: pnpm design:chat-shadows
             - run: pnpm design:chat-find
             - run: pnpm design:coordinator-requests

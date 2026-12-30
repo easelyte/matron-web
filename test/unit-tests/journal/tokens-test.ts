@@ -22,17 +22,14 @@ const SHEETS = [
     [
         "src/journal/tracker.pcss",
         "src/journal/tracker/item-detail-body.pcss",
+        "src/journal/tracker/legacy-tracker.pcss",
         "src/journal/tracker/memories-list.pcss",
         "src/journal/tracker/memory-detail.pcss",
         "src/journal/tracker/mission-detail.pcss",
         "src/journal/tracker/missions-list.pcss",
         "src/journal/tracker/tracker-pane.pcss",
     ],
-    [
-        "src/journal/tracker/projects.pcss",
-        "src/journal/tracker/old-pages.pcss",
-        "src/journal/tracker/project-page.pcss",
-    ],
+    ["src/journal/tracker/projects.pcss", "src/journal/tracker/project-page.pcss"],
 ].map((paths) => [paths[0], paths.map((p) => readFileSync(p, "utf8")).join("\n")] as const);
 
 /** Comments stripped, so a selector mentioned in a comment can never anchor a block. */

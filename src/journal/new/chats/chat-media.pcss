@@ -212,7 +212,65 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container (width < 120px) {
-    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview span {
+    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview > span:not(.mn_MediaRecovery_row) {
+        display: none;
+    }
+}
+
+[data-look="new"]
+    .mn_MediaGrid
+    .mn_MediaNoPreview[data-media-failed]
+    :is(.mn_MediaNoPreview_name, .mn_MediaNoPreview_reason) {
+    display: block;
+}
+
+[data-look="new"] .mn_MediaTile[data-media-recovery] {
+    container-type: size;
+}
+
+[data-look="new"] .mn_MediaTile[data-media-recovery] .mn_MediaMore {
+    inset: 0 auto auto 0;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+}
+
+@container (height < 132px) and (width < 288px) {
+    [data-look="new"] .mn_MediaTile[data-media-recovery] .mn_MediaActions {
+        display: none;
+    }
+}
+
+[data-look="new"] .mn_MediaRecovery_row {
+    display: grid;
+    place-items: center;
+    max-width: 100%;
+    flex: none;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_MediaRecovery_row {
+        min-height: var(--mj-control-h-touch);
+    }
+}
+
+[data-look="new"] .mn_MediaRecovery {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    max-width: 100%;
+    min-height: var(--matron-height-pill);
+    padding-inline: var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--matron-weight-medium);
+    cursor: pointer;
+}
+
+@container (width < 120px) {
+    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview[data-media-failed] .mn_MediaNoPreview_reason {
         display: none;
     }
 }
@@ -407,4 +465,9 @@ Please see LICENSE files in the repository root for full details.
     aspect-ratio: var(--mn-media-ratio);
     min-height: 44px;
     max-height: var(--mn-media-cap);
+}
+
+/* A failed preview needs room for its name, its reason and the Retry row. */
+[data-look="new"] .mn_MediaSingle:has([data-media-failed]) {
+    min-height: calc(var(--mj-control-h-touch) + 2 * var(--matron-height-control));
 }

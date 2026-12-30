@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { viewerRetypeMime } from "../media-playback";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -17,7 +18,6 @@ import {
     type MediaItem,
     MediaViewer,
     mediaRenderKind,
-    viewerRetypeMime,
 } from "../media-viewer";
 import type { JournalEvent } from "../types";
 

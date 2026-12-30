@@ -29,16 +29,12 @@ export function mainSurfaceOpen(state: ClientState): boolean {
     return Boolean(state.trackerView?.open || state.opsView?.open || state.selectedConversationId);
 }
 
-export function connectionLabel(connection: ConnectionState): string {
-    return connection === "online" ? "Connected" : connection === "connecting" ? "Reconnecting…" : "Offline";
-}
-
 /** How long the connection must stay down before the banner shows. A normal reconnect or resync
  *  blips through "connecting" for well under this, and sign-in passes through "offline" before the
  *  socket starts; neither should flash a warning. */
 export const CONNECTION_BANNER_DELAY_MS = 2_500;
 
-export function useConnectionWarning(connection: ClientState["connection"]): boolean {
+export function useConnectionWarning(connection: ConnectionState): "offline" | "connecting" | undefined {
     const down = connection !== "online";
     const [downLong, setDownLong] = useState(false);
     useEffect(() => {
@@ -49,40 +45,29 @@ export function useConnectionWarning(connection: ClientState["connection"]): boo
         const timer = window.setTimeout(() => setDownLong(true), CONNECTION_BANNER_DELAY_MS);
         return () => window.clearTimeout(timer);
     }, [down]);
-    return down && downLong;
+    return down && downLong ? connection : undefined;
 }
 
 export function ConnectionBanner({
     client,
-    state,
+    connection,
     skin,
 }: {
     client: MatronJournalClient;
-    state: ClientState;
-    /** The new Chats look's chunk, when that look is on: the warning shows as its strip. */
+    connection: "offline" | "connecting";
     skin?: ChatsSkin;
-}): React.ReactElement | null {
-    if (!useConnectionWarning(state.connection)) return null;
-    if (skin)
-        return (
-            <skin.ConnectionToast
-                connection={state.connection === "offline" ? "offline" : "connecting"}
-                error={state.connectionError}
-            />
-        );
+}): React.ReactElement {
+    const offline = connection === "offline";
+    if (skin) return <skin.ConnectionToast connection={offline ? "offline" : "connecting"} />;
     return (
-        <div
-            className={`mj_ConnectionBanner mj_ConnectionBanner_${state.connection}`}
-            role="status"
-            title={state.connectionError}
-        >
+        <div className={`mj_ConnectionBanner mj_ConnectionBanner_${connection}`}>
             <span className="mj_ConnectionBanner_dot" aria-hidden="true" />
-            <span className="mj_ConnectionBanner_text">
-                {state.connection === "offline" ? "Offline" : "Reconnecting…"}
-            </span>
-            <button type="button" className="mj_ConnectionBanner_action" onClick={() => client.reconnect()}>
-                Reconnect
-            </button>
+            <span className="mj_ConnectionBanner_text">{offline ? "Offline" : "Reconnecting…"}</span>
+            {!offline && (
+                <button type="button" className="mj_ConnectionBanner_action" onClick={() => client.reconnect()}>
+                    Reconnect
+                </button>
+            )}
         </div>
     );
 }

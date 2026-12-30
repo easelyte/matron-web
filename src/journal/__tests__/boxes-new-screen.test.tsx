@@ -304,7 +304,7 @@ describe("wake", () => {
         act(() => root.render(<BoxesScreen rows={rows} onWake={failing} now={Date.now()} />));
         await act(async () => button("Wake")!.click());
         expect(container.textContent).toContain("Didn't wake");
-        expect(button("Try again")).toBeDefined();
+        expect(button("Try again")?.getAttribute("aria-label")).toBe("Try again to wake box-b");
 
         const booting = jest.fn().mockResolvedValue("booting");
         act(() => root.render(<BoxesScreen rows={rows} onWake={booting} now={Date.now()} />));

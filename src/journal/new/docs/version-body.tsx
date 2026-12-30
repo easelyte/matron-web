@@ -82,7 +82,11 @@ export default function VersionBody({
                     {version === null ? (
                         <>
                             Document unavailable{" "}
-                            <button type="button" onClick={() => retry(attempt + 1)}>
+                            <button
+                                type="button"
+                                className="mn_DocsAction mj_RetryButton"
+                                onClick={() => retry(attempt + 1)}
+                            >
                                 Retry
                             </button>
                         </>

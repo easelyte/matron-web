@@ -156,7 +156,7 @@ export default function SharedDocument({
             ) : view.state.paused ? (
                 <p className="mn_DocsLoading" role="status">
                     Sharing is paused.{" "}
-                    <button type="button" className="mn_DocsAction" onClick={view.refresh}>
+                    <button type="button" className="mn_DocsAction mj_RetryButton" onClick={view.refresh}>
                         Retry
                     </button>
                 </p>
@@ -165,7 +165,11 @@ export default function SharedDocument({
                     {view.state.failed ? (
                         <>
                             Document unavailable{" "}
-                            <button type="button" onClick={view.refresh}>
+                            <button
+                                type="button"
+                                className="mn_DocsAction mn_DocsRetry mj_RetryButton"
+                                onClick={view.refresh}
+                            >
                                 Retry
                             </button>
                         </>

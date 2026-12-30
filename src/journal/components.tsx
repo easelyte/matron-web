@@ -81,7 +81,7 @@ import {
     projectsNeedsYou,
     effectiveUnread,
 } from "./client";
-import { type DraftStore, makeDraftStore } from "./composer-drafts";
+import { type DraftStore, type DraftDurability, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { holdComposerFont, isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
@@ -263,7 +263,7 @@ import { createLongPressController, type LongPressController } from "./longPress
 import { MarkdownBody, RichTextContext } from "./markdown";
 import { quoteDraftKey, quotedSend, removeLastQuote, replyFromMenu, syncQuoteAccount } from "./quote-reply";
 import { snippetText } from "./plain-text";
-import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
+import { ConnectionBanner, mainSurfaceOpen, useConnectionWarning } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
 import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
@@ -308,7 +308,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { DocsController, DocShareAskWindow } from "./deferred-ui";
+import { DeferredLoadFailure, DocsController, DocShareAskWindow } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -316,10 +316,10 @@ import { paneCoversChat, useChatArea } from "./subchat-area";
 import type { SubChatRow } from "./subchat-pane";
 const SubChatPane = deferred(
     () => import("./subchat-pane").then((m) => m.SubChatPane),
-    ({ client }, failed) => (
+    ({ client }, failed, retry) => (
         <aside className="mj_SubChatPane" role="status">
             <button onClick={() => client.closeSubChat()}>Close subagent</button>
-            {failed ? "Could not load subagent" : "Loading…"}
+            {failed ? <DeferredLoadFailure retry={retry}>Could not load subagent</DeferredLoadFailure> : "Loading…"}
         </aside>
     ),
     false,
@@ -338,7 +338,6 @@ import {
     type MediaUrlSource,
     MediaViewer,
     useMediaViewer,
-    useRenderableObjectUrl,
 } from "./media-viewer";
 import {
     applyArgument,
@@ -5258,9 +5257,13 @@ function ReadOnlyHint(): React.ReactElement {
 
 const DeferredQueuedReleaseCard = deferred(
     () => import("./QueuedReleaseCard").then((module) => module.QueuedReleaseCard),
-    (_props, failed) => (
+    (_props, failed, retry) => (
         <div className="mj_PromptCard" role="status">
-            {failed ? "Queued message controls could not load." : "Queued message"}
+            {failed ? (
+                <DeferredLoadFailure retry={retry}>Queued message controls could not load.</DeferredLoadFailure>
+            ) : (
+                "Queued message"
+            )}
         </div>
     ),
     false,
@@ -5954,79 +5957,16 @@ function InlineAudio({
     );
 }
 
-function InlineAudioPlayer({
-    client,
-    mediaId,
-    filename,
-    title,
-    contentType,
-    sizeLabel,
-    autoPlay,
-}: {
-    client: MatronJournalClient;
-    mediaId: string;
-    filename?: string;
-    title?: string;
-    contentType?: string;
-    sizeLabel?: string;
-    autoPlay: boolean;
-}): React.ReactElement {
-    // Same authenticated blob as every other attachment, re-typed so an octet-stream blob still
-    // plays.
-    const { url, error, expired, retry } = useRenderableObjectUrl(client, {
-        mediaId,
-        kind: "audio",
-        filename,
-        contentType,
-    });
-    const skin = useContext(ChatsLookContext);
-    const audioRef = useRef<HTMLAudioElement>(null);
-    // A click on Play starts playback once the blob arrives. The fetch outlives the click's
-    // user-activation window, so a browser with a strict autoplay policy may refuse: the player
-    // is on screen with its own controls by then, so a refusal just leaves it paused.
-    useEffect(() => {
-        if (!autoPlay || !url) return;
-        const played = audioRef.current?.play();
-        played?.catch(() => undefined);
-    }, [autoPlay, url]);
-    if (expired) return <ExpiredFile filename={title || filename} contentType={contentType} />;
-    const name = title || filename || "audio";
-    if (skin && url && !error) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
-    return (
-        <div className="mj_Audio">
-            <div className="mj_Audio_head">
-                <AudioFileIcon className="mj_FileIcon" aria-hidden />
-                <span className="mj_FileName">{name}</span>
-                {!error && sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
-            </div>
-            {error ? (
-                <div className="mj_Error">
-                    {error}{" "}
-                    <button
-                        type="button"
-                        className="mj_Audio_retry"
-                        onClick={retry}
-                        aria-label={`Retry loading ${name}`}
-                    >
-                        Retry
-                    </button>
-                </div>
-            ) : url ? (
-                // eslint-disable-next-line jsx-a11y/media-has-caption
-                <audio
-                    ref={audioRef}
-                    className="mj_Audio_player"
-                    src={url}
-                    controls
-                    preload="metadata"
-                    aria-label={`Play ${name}`}
-                />
-            ) : (
-                <div className="mj_MediaLoading">Loading audio…</div>
-            )}
-        </div>
-    );
-}
+const InlineAudioPlayer = deferred<React.ComponentProps<typeof import("./media-playback").InlineAudioPlayer>>(
+    () => import("./media-playback").then((module) => module.InlineAudioPlayer),
+    (_props, failed, retry) =>
+        failed ? (
+            <DeferredLoadFailure retry={retry}>Couldn't load audio.</DeferredLoadFailure>
+        ) : (
+            <div className="mj_MediaLoading">Loading audio…</div>
+        ),
+    false,
+);
 
 function AuthenticatedMedia({
     client,
@@ -7848,7 +7788,7 @@ function PendingText({
     const failed = message.attachState === "error";
     return (
         <li
-            className={`mj_EventTile mj_EventTile_sending mj_EventTile_lastInSection${failed ? " mj_EventTile_sendFailed" : ""}`}
+            className={`mj_EventTile mj_EventTile_pending mj_EventTile_sending mj_EventTile_lastInSection${failed ? " mj_EventTile_sendFailed" : ""}`}
             data-layout="bubble"
             data-self="true"
         >
@@ -7861,7 +7801,10 @@ function PendingText({
             </div>
             {failed ? (
                 <div className="mj_AttachmentChip_error" role="alert">
-                    <span>Failed. {attachmentErrorMessage(message)}</span>
+                    <span className="mj_SendFailure">
+                        <FailedIcon aria-hidden="true" />
+                        <span>Failed. {attachmentErrorMessage(message)}</span>
+                    </span>
                     {recoveryError && <span>{recoveryError}</span>}
                     <div className="mj_AttachmentChip_actions">
                         <button
@@ -7918,11 +7861,11 @@ function PendingAttachment({
 
     return (
         <li
-            className={`mj_EventTile mj_EventTile_lastInSection mj_AttachmentChip mj_AttachmentChip_${message.attachState ?? "sending"}`}
+            className={`mj_EventTile mj_EventTile_pending mj_EventTile_lastInSection mj_AttachmentChip_${message.attachState ?? "sending"}`}
             data-layout="bubble"
             data-self="true"
         >
-            <div className="mj_AttachmentChip_content">
+            <div className="mj_AttachmentChip">
                 <span className="mj_AttachmentChip_name">{filename}</span>
                 {message.caption && <span className="mj_AttachmentChip_caption">{message.caption}</span>}
                 {detail && <span className="mj_AttachmentChip_size">{detail}</span>}
@@ -7940,20 +7883,23 @@ function PendingAttachment({
                     </button>
                 </span>
             )}
-            {message.attachState === "uploading" && online && (
+            {message.attachState === "uploading" && online && !recoveryError && (
                 <span className="mj_AttachmentChip_status" role="status">
                     <span className="mj_AttachmentChip_spinner" aria-hidden="true" />
                     Uploading…
                 </span>
             )}
-            {message.attachState === "sending" && online && (
+            {message.attachState === "sending" && online && !recoveryError && (
                 <span className="mj_AttachmentChip_status" role="status">
                     Sending…
                 </span>
             )}
             {message.attachState === "error" && (
                 <div className="mj_AttachmentChip_error" role="alert">
-                    <span>Failed. {attachmentErrorMessage(message)}</span>
+                    <span className="mj_SendFailure">
+                        <FailedIcon aria-hidden="true" />
+                        <span>Failed. {attachmentErrorMessage(message)}</span>
+                    </span>
                     {recoveryError && <span>{recoveryError}</span>}
                     {recoveryResult && <span role="status">{recoveryResult}</span>}
                     <div className="mj_AttachmentChip_actions">
@@ -8780,17 +8726,26 @@ function Timeline({
         const node = scrollRef.current;
         if (!node || typeof ResizeObserver === "undefined") return;
         let height = node.clientHeight;
+        let top = node.getBoundingClientRect().top;
         const observer = new ResizeObserver(() => {
             const { clientHeight, scrollHeight, scrollTop } = node;
-            if (clientHeight === height) return;
+            const nextTop = node.getBoundingClientRect().top;
+            const shift = nextTop - top;
+            top = nextTop;
+            if (clientHeight === height && !shift) return;
             // WebKit can resize the timeline before delivering its scroll event at the tail.
             const wasAtTail = chatsSkin && isNearBottom(scrollTop, scrollHeight, height, 1);
             height = clientHeight;
             if (
                 (followingTail.current || wasAtTail) &&
                 (!chatsSkin || !isNearBottom(scrollTop, scrollHeight, height, 1))
-            )
+            ) {
                 node.scrollTop = scrollHeight;
+            } else if (shift && !followingTail.current && !wasAtTail) {
+                // A strip above the timeline changes its origin. Keep the same text in view.
+                node.scrollTop += shift;
+                lastScrollTop.current = node.scrollTop;
+            }
         });
         observer.observe(node);
         return () => observer.disconnect();
@@ -9622,6 +9577,7 @@ function Composer({
     draftRevisions,
     sentHistory,
     people,
+    dismissError,
 }: {
     client: MatronJournalClient;
     state: ClientState;
@@ -9631,6 +9587,7 @@ function Composer({
     sendingConvos: React.RefObject<Set<string>>;
     draftRevisions: React.RefObject<Map<string, number>>;
     sentHistory: SentMessageHistory;
+    dismissError?: () => void;
     people?: import("./people-chat").PeopleComposer;
 }): React.ReactElement {
     const [body, setBody] = useState("");
@@ -9640,9 +9597,8 @@ function Composer({
     bodyRef.current = body;
     const [highlighted, setHighlighted] = useState<number | null>(null);
     const [dismissed, setDismissed] = useState<string | null>(null);
-    const [nonDurable, setNonDurable] = useState(false);
+    const [durability, setDurability] = useState<DraftDurability>("ok");
     const store = useMemo(() => makeRecentFoldersStore(state.session), [state.session]);
-    const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const convoId = state.selectedConversationId;
     const feedback = useFeedback();
@@ -9713,7 +9669,7 @@ function Composer({
     // currently-selected conversation — a late async persist/clear for A must not clobber B's badge.
     const syncDurability = useCallback(
         (cid: string) => {
-            if (convoIdRef.current === cid) setNonDurable(drafts.durability(cid) === "non-durable");
+            if (convoIdRef.current === cid) setDurability(drafts.durability(cid));
         },
         [drafts],
     );
@@ -9795,7 +9751,7 @@ function Composer({
         sentHistory.endRecall();
         // Sync the badge FROM the store for the newly-selected convo — never a blind reset, so a
         // still-non-durable convo keeps its warning across switch-away/back (and a clear-failure flag surfaces).
-        setNonDurable(convoId ? drafts.durability(convoId) === "non-durable" : false);
+        setDurability(convoId ? drafts.durability(convoId) : "ok");
         prevConvoIdRef.current = convoId;
     }, [convoId, draftReloadTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -9967,31 +9923,20 @@ function Composer({
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
-                {(people ? state.connection === "online" : !chatsSkin || state.connection !== "online") &&
-                    state.connectionError &&
-                    state.connectionErrorSeq !== dismissedSeq && (
-                        <div className="mj_ConnectionError">
-                            <span role="status">{state.connectionError}</span>
-                            {state.connection !== "online" && (
-                                <button
-                                    className="mj_ConnectionError_reconnect"
-                                    type="button"
-                                    onClick={() => client.reconnect()}
-                                >
-                                    Reconnect
-                                </button>
-                            )}
-                            <button
-                                className="mj_ConnectionError_dismiss"
-                                type="button"
-                                aria-label="Dismiss error"
-                                title="Dismiss error"
-                                onClick={() => setDismissedSeq(state.connectionErrorSeq)}
-                            >
-                                <CloseIcon />
-                            </button>
-                        </div>
-                    )}
+                {dismissError && (
+                    <div className="mj_ConnectionError">
+                        <span role="status">{state.connectionError}</span>
+                        <button
+                            className="mj_ConnectionError_dismiss"
+                            type="button"
+                            aria-label="Dismiss error"
+                            title="Dismiss error"
+                            onClick={dismissError}
+                        >
+                            <CloseIcon />
+                        </button>
+                    </div>
+                )}
                 {people && (
                     <people.Picker
                         {...people.picker}
@@ -10003,9 +9948,11 @@ function Composer({
                     />
                 )}
                 {!people && <VoiceErrorBanner recorder={voice} />}
-                {nonDurable && (
+                {durability !== "ok" && (
                     <div className="mj_DraftNonDurable" role="status">
-                        Draft won't be saved — storage full
+                        {durability === "quota"
+                            ? "Draft won't be saved — storage full"
+                            : "Draft won’t be saved on this device"}
                     </div>
                 )}
                 {open && (
@@ -10163,13 +10110,7 @@ function Composer({
                                             client.stageFiles(files);
                                         }
                                     }}
-                                    placeholder={
-                                        people
-                                            ? people.hint
-                                            : state.connection === "online"
-                                              ? "Message…"
-                                              : "Reconnecting…"
-                                    }
+                                    placeholder={people?.hint ?? "Message…"}
                                     disabled={!!people?.disabledReason}
                                     aria-label={people?.label ?? "Message your agent"}
                                     aria-describedby="mj-composer-hint"
@@ -10825,6 +10766,8 @@ const DeferredFeedbackToast = deferred(
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
     const docAsk = state.docShareAsk;
     const [feedback, showFeedback] = useState<Feedback>();
+    const [dismissedErrorSeq, setDismissedErrorSeq] = useState(0);
+    const connectionWarning = useConnectionWarning(state.connection);
     const shellVariant = useLook("shell");
     const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const chatsLook = useLook("chats");
@@ -11257,7 +11200,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
 
-    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound);
+    const connectionInChat = chatOnScreen && !addressNotFound;
+    const connectionBanner = connectionWarning && (
+        <ConnectionBanner client={client} connection={connectionWarning} skin={chatsSkin} />
+    );
+    const composerVisible = connectionInChat && !childMode && !(narrowDocs && docs?.reading);
+    const operationError = dismissedErrorSeq !== state.connectionErrorSeq ? state.connectionError : undefined;
+    const dismissError = operationError ? () => setDismissedErrorSeq(state.connectionErrorSeq) : undefined;
     const dropAllowed = !peopleChat && (!chatsSkin || (!shellSteps.phone && !childMode));
     const drop = useFileDrop(
         dropAllowed,
@@ -11304,11 +11253,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         render={(header, timeline, composer) => (
                             <>
                                 <ChatHeader client={client} state={state} peopleHeader={header} />
+                                {connectionInChat && connectionBanner}
                                 <Timeline client={client} state={state} people={timeline} />
                                 <Composer
                                     client={client}
                                     state={state}
                                     people={composer}
+                                    dismissError={dismissError}
                                     drafts={drafts}
                                     draftReloadTick={draftReloadTicks[state.selectedConversationId ?? ""] ?? 0}
                                     reloadDraft={reloadDraft}
@@ -11333,6 +11284,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 }
                             />
                         )}
+                        {connectionInChat && narrowDocs && docs?.reading && connectionBanner}
                         {narrowDocs && docs?.selected && (
                             <>
                                 <docs.ui.DocsPhoneSwitch docs={docs} />
@@ -11354,7 +11306,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {!chatsSkin && subagentStrip}
                         {!chatsSkin && pinnedSummary}
                         {!chatsSkin && findInChat}
-                        {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
+                        {connectionInChat && !(narrowDocs && docs?.reading) && connectionBanner}
                         <RichTextContext.Provider value={Boolean(chatsSkin)}>
                             <Timeline client={client} state={state} isReadOnly={childMode} />
                         </RichTextContext.Provider>
@@ -11370,6 +11322,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 sendingConvos={sendingConvos}
                                 draftRevisions={draftRevisions}
                                 sentHistory={sentHistory}
+                                dismissError={dismissError}
                             />
                         )}
                     </>
@@ -11399,9 +11352,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    {!(connectionInChat || (peopleChat && chatOnScreen && !addressNotFound)) && (
-                        <ConnectionBanner client={client} state={state} skin={chatsSkin} />
-                    )}
+                    <div className="mj_ScreenReaderOnly mj_ConnectionAnnouncement" role="status">
+                        {connectionWarning === "offline" ? "Offline" : connectionWarning && "Reconnecting…"}
+                    </div>
+                    {!connectionInChat && connectionBanner}
                     <UpdatePrompt skin={chatsSkin} />
                     {state.session &&
                         state.passkey?.key &&
@@ -11563,6 +11517,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                     client={client}
                                     state={state}
                                     feedback={feedback}
+                                    operationError={composerVisible ? undefined : operationError}
+                                    online={state.connection === "online"}
                                     show={showFeedback}
                                 />
                             ) : feedback ? (

@@ -42,7 +42,7 @@ import {
     scopeSummary,
     type ScopeSuggestions,
 } from "./memory-scope";
-import { memoryTypeLabel } from "./MemoriesList";
+import { memoryTypeLabel } from "./memory-label";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
 export {

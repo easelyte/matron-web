@@ -113,7 +113,7 @@ try {
                         equal(
                             `${name} composer placeholder`,
                             await page.locator(".mj_ComposerRow textarea").getAttribute("placeholder"),
-                            "Reconnecting…",
+                            "Message…",
                         );
                         const strip = page.locator(".mn_ConnectionStrip");
                         await strip.waitFor({ timeout: 6000 });
@@ -143,7 +143,7 @@ try {
                             border: 0,
                             shadow: "none",
                             filter: "none",
-                            text: state === "offline" ? "Offline. Reconnecting…" : "Reconnecting…",
+                            text: state === "offline" ? "Offline" : "Reconnecting…",
                         });
                         equal(name + " strip width", pane.w, width === 390 ? 390 : 763);
                         equal(name + " old warning", await page.locator(".mn_Toast, .mj_ConnectionBanner").count(), 0);

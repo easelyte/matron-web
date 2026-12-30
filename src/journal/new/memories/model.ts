@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { formatRelativeTime, oneLine } from "../../tracker/format";
-import { memoryTypeLabel } from "../../tracker/MemoriesList";
+import { memoryTypeLabel } from "../../tracker/memory-label";
 import { memoryScope, SCOPE_COORDINATOR, SCOPE_GLOBAL, scopeKindAndName, scopeParts } from "../../tracker/memory-scope";
 import type { Memory, MemoryType } from "../../types";
 

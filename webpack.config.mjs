@@ -225,11 +225,11 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 26,
                     },
-                    // How they read and write what is shared: one small chunk rather than four.
+                    // Share the document-sharing data helpers and picker entry across their deferred consumers.
                     docsShareData: {
                         name: "docs-share",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/]share-(?:api|list|read|view|write)\.ts$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:share-(?:api|list|read|view|write)|doc-asks|deferred-picker)\.ts$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 25,
@@ -314,7 +314,7 @@ export default (_environment, arguments_) => {
                     // also share the box wake and usage helpers that used to live in main.
                     deferredDialogHelpers: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:sheet-parts\.tsx|use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:sheet-parts\.tsx|use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx|new[\\/]boxes[\\/]wake-copy\.ts)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
@@ -324,7 +324,15 @@ export default (_environment, arguments_) => {
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:ImageCardInfo\.tsx|image-card-info\.pcss|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:ImageCardInfo\.tsx|image-card-info\.pcss|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/](?:NewVoiceRecordingBar\.tsx|voice-wave\.(?:tsx|pcss))))$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // A shared item and every attachment preview must use the same scope registry.
+                    sharedAttachmentScope: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]file-preview[\/]shared-scope\.ts$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -382,23 +390,21 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // The preview placement helper already serves all these consumers. So does the
-                    // small module that ties a preview to the shared item it was opened from.
+                    // The preview placement helper already serves all these consumers.
                     // Keep the scoped preview styles with it instead of adding another
                     // independent runtime chunk mapping.
                     previewStylesShared: {
                         name: "preview",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:(?:place|shared-scope)\.ts|(?:preview-chrome|file-card)\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:place\.ts|(?:preview-chrome|file-card)\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
                     },
-                    // The chat file card is also lazy-loaded by item details. Share its media
-                    // styles between those paths rather than shipping a second copy.
-                    chatMediaStyles: {
+                    // Share playback code and media styles across the viewers and the chat.
+                    chatMediaShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:media-actions|chats[\\/](?:audio-card|file-card))\.pcss$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:media-playback\.tsx|new[\\/](?:media-actions|chats[\\/](?:audio-card|file-card))\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -409,7 +415,7 @@ export default (_environment, arguments_) => {
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:page[\\/]segment\.pcss|prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|legacy-palette\.pcss))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|page[\\/]segment\.pcss|legacy-palette\.pcss))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
