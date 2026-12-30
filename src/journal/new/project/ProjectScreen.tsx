@@ -36,6 +36,7 @@ import type { Feedback } from "../../feedback";
 import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { filingNotice, filingShare } from "../sharing/filing";
+import { FilingWarning } from "../sharing/FilingWarning";
 import { addableMissions } from "./model";
 import "../legacy-palette.pcss";
 import "./project.pcss";
@@ -50,7 +51,7 @@ export interface ProjectScreenProps extends Omit<
     returnFocus?: ProjectSection;
     onTransfer?: () => void;
     onShare?: () => void;
-    missionChats?: { id: string; title: string; origin_private?: boolean }[];
+    missionChats?: { id: string; title: string }[];
     onRefreshProjects?: () => void;
     onCreateMission?: (title: string, chat: string, key: string, share?: FilingShare) => Promise<string | null>;
     transferStatus?: DeferredStatus;
@@ -67,7 +68,7 @@ export interface ProjectScreenProps extends Omit<
     onEditFacts?: SaveFacts;
     onEditStatus?: (status: string) => Promise<string | null>;
     onRename?: (title: string) => Promise<string | null>;
-    onMerge?: (intoId: string, confirmShared?: boolean) => Promise<string | null>;
+    onMerge?: (intoId: string, confirmShared?: boolean, share?: FilingShare) => Promise<string | null>;
     onCloseProject?: (summary: string) => Promise<string | null>;
     /** Resolves false when the request could not be sent. */
     onAskCoordinator?: () => Promise<boolean>;
@@ -144,9 +145,8 @@ function ActionSheet({
     if (kind === "new") {
         const create = props.onCreateMission;
         if (!create) return null;
-        const origin = props.missionChats?.find((row) => row.id === chat);
         const rows = conflict ?? project.shared_with;
-        const notice = filingNotice(rows, origin, !!conflict);
+        const notice = chat ? filingNotice(rows, undefined, !!conflict) : undefined;
         return (
             <Sheet
                 busy={busy}
@@ -163,14 +163,7 @@ function ActionSheet({
                                 if (request.current?.title !== title || request.current.chat !== chat)
                                     request.current = { title, chat, key: crypto.randomUUID() };
                                 const { key } = request.current;
-                                void run(() =>
-                                    create(
-                                        title,
-                                        chat,
-                                        key,
-                                        filingShare(rows, setConflict, conflict ? undefined : origin),
-                                    ),
-                                );
+                                void run(() => create(title, chat, key, filingShare(rows, setConflict)));
                             }}
                         >
                             Create mission
@@ -207,7 +200,7 @@ function ActionSheet({
                     </select>
                 </label>
                 {!props.missionChats?.length && <p className="mn_SheetText">Start a chat before creating a mission.</p>}
-                {notice && <p className="mn_SheetText">{notice}</p>}
+                <FilingWarning notice={notice} />
                 {errorLine}
             </Sheet>
         );
@@ -216,7 +209,7 @@ function ActionSheet({
         const add = props.onAddMission;
         const choices = addableMissions(missions ?? [], detail);
         const selected = choices.find((mission) => mission.id === missionId);
-        const notice = filingNotice(conflict ?? project.shared_with, selected, !!conflict);
+        const notice = selected && filingNotice(conflict ?? project.shared_with, selected, !!conflict);
         const file = (id: string) =>
             run(() =>
                 add(id, filingShare(conflict ?? project.shared_with, setConflict, conflict ? undefined : selected)),
@@ -242,7 +235,7 @@ function ActionSheet({
                         New mission
                     </PillButton>
                 )}
-                {notice && <p className="mn_SheetText">{notice}</p>}
+                <FilingWarning notice={notice} />
                 <div className="mn_Choices" role="list" aria-label="Missions">
                     {props.missionsError && missions === undefined ? (
                         <>
@@ -286,11 +279,13 @@ function ActionSheet({
         const merge = props.onMerge;
         if (!merge) return null;
         if (target) {
-            const targetPeople = (projects?.find((row) => row.id === target.id) ?? target).shared_with
-                ?.map(({ name }) => name)
-                .join(", ");
-            const sharedConflict = error?.startsWith("This project has a share.");
-            const confirm = !!targetPeople || sharedConflict;
+            const rows = conflict ?? (projects?.find((row) => row.id === target.id) ?? target).shared_with;
+            const targetPeople = rows?.map(({ name }) => name).join(", ");
+            const notice = targetPeople
+                ? `${targetPeople} can see eligible missions moved here and their shareable content.`
+                : conflict && "Sharing changed. Review who can see the moved missions.";
+            const sharedConflict = !!error?.startsWith("This project has a share.");
+            const confirm = !!targetPeople || !!conflict || sharedConflict;
             return (
                 <Sheet
                     confirmation
@@ -304,6 +299,7 @@ function ActionSheet({
                                 disabled={busy}
                                 onClick={() => {
                                     setTarget(null);
+                                    setConflict(undefined);
                                     setError(null);
                                 }}
                             >
@@ -312,7 +308,9 @@ function ActionSheet({
                             <PillButton
                                 className="mn_PillButton_danger"
                                 disabled={busy}
-                                onClick={() => void run(() => (confirm ? merge(target.id, true) : merge(target.id)))}
+                                onClick={() =>
+                                    void run(() => merge(target.id, confirm, filingShare(rows, setConflict)))
+                                }
                             >
                                 {busy ? "Merging…" : "Merge"}
                             </PillButton>
@@ -322,11 +320,7 @@ function ActionSheet({
                     <p className="mn_SheetText">
                         Merge “{project.title}” into “{target.title}”? Its missions move and {project.title} closes.
                     </p>
-                    {targetPeople && (
-                        <p className="mn_SheetText">
-                            {targetPeople} can see eligible missions moved here and their shareable content.
-                        </p>
-                    )}
+                    <FilingWarning notice={notice} />
                     {recipients && <p className="mn_SheetText">{recipients} will stop seeing this project.</p>}
                     {errorLine}
                 </Sheet>

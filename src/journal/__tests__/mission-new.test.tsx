@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { JournalApiError } from "../api";
 import * as clipboard from "../clipboard";
 import { MissionMount } from "../new/mission/MissionMount";
 import { MatronJournalClient } from "../client";
@@ -498,4 +499,73 @@ describe("TrackerPane with look.mission", () => {
         expect(container.querySelector(".mj_TrackerPane_body")!.hasAttribute("data-look")).toBe(false);
         expect(container.querySelector(".mj_TrackerPane")!.hasAttribute("data-head")).toBe(false);
     });
+});
+
+it("asks before including a mission and confirms any new recipient separately", async () => {
+    const bob = { name: "bob", contact_id: "ct_bob", level: "read" } as const;
+    const priya = { name: "Priya", contact_id: "ct_priya", level: "read" } as const;
+    const client = new MatronJournalClient();
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "loadProjects").mockResolvedValue(undefined);
+    const patchMission = jest
+        .fn()
+        .mockRejectedValueOnce(
+            new JournalApiError("Sharing changed", 409, "shared_project", undefined, {
+                shared_with: [bob, priya],
+            }),
+        )
+        .mockResolvedValue({});
+    Object.assign(client, { api: { patchMission } });
+    const shown = detail();
+    shown.mission.kept_out = true;
+    const projects = [trackerProject({ id: shown.mission.project_id!, shared_with: [bob] })];
+    await act(async () =>
+        root.render(<MissionMount client={client} detail={shown} projects={projects} onBack={jest.fn()} />),
+    );
+    const open = () => {
+        click(container.querySelector('[aria-label="Mission actions"]'));
+        click(
+            [...document.querySelectorAll('[role="menuitem"]')].find(
+                (item) => item.textContent === "Include in project sharing",
+            ) ?? null,
+        );
+    };
+    open();
+    expect(patchMission).not.toHaveBeenCalled();
+    const dialog = () => document.querySelector('[role="dialog"]');
+    expect(dialog()?.textContent).toContain("bob will see this mission.");
+    click(button("Cancel"));
+    expect(patchMission).not.toHaveBeenCalled();
+    open();
+    await act(async () => button("Include").click());
+    expect(patchMission).toHaveBeenCalledTimes(1);
+    expect(patchMission).toHaveBeenLastCalledWith(
+        shown.mission.id,
+        { kept_out: false, shared_seen: ["ct_bob"] },
+        expect.any(String),
+    );
+    expect(dialog()?.textContent).toContain("bob, Priya will see this mission.");
+    await act(async () => button("Include").click());
+    expect(patchMission).toHaveBeenLastCalledWith(
+        shown.mission.id,
+        { kept_out: false, shared_seen: ["ct_bob", "ct_priya"] },
+        expect.any(String),
+    );
+    expect(dialog()).toBeNull();
+});
+
+it("uses the recipient list when filing even if a mission carries an obsolete origin marker", async () => {
+    const mission = { ...detail().mission, origin_private: true };
+    const onMove = jest.fn().mockResolvedValue(null);
+    const target = trackerProject({
+        id: "pj_sample",
+        shared_with: [{ name: "Sam", contact_id: "ct_sam", level: "read" }],
+    });
+    render({ detail: detail({ mission }), onMove, moveTargets: [target] });
+    click(container.querySelector('[aria-label="Mission actions"]'));
+    click(document.querySelector('[role="menuitem"]'));
+    click(document.querySelector(".mn_Choice"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sam may see this mission");
+    await act(async () => button("Move").click());
+    expect(onMove).toHaveBeenCalledWith(target.id, expect.objectContaining({ seen: ["ct_sam"] }));
 });

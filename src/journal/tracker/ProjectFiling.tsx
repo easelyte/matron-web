@@ -23,6 +23,8 @@ import { SheetHead, useSheetLifecycle } from "../sheet-parts";
 import type { Project } from "../types";
 import { useFocusTrap } from "../use-focus-trap";
 
+if (process.env.MATRON_FIXTURES !== "false") require("./projects-legacy.pcss");
+
 /** The journal's cap on a project title, counted as the Mac counts it (UTF-16 code units). */
 export const PROJECT_TITLE_LIMIT = 200;
 

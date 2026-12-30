@@ -84,17 +84,16 @@ export function TrackerPane({
     // Memories and Search, so the new For you, Memories and Search have no tracker bar above them:
     // each screen's own header carries its title and, in the installed window, Back and Forward (SH-8).
     const newShell = useLook("shell") === "new";
+    // A selected item can keep its project as the Back destination.
+    const forYouHostsDetail =
+        forYouLook === "new" && view === "inbox" && (selectedProjectId == null || selectedItemId == null);
     const screenOwnsTop =
-        newShell &&
-        ((forYouLook === "new" && view === "inbox" && selectedProjectId == null) ||
-            (memoriesLook === "new" && view === "memories") ||
-            newSearch);
+        newShell && (forYouHostsDetail || (memoriesLook === "new" && view === "memories") || newSearch);
     // The fixture look switch can still show the legacy mission or project page.
     const missionLook = useLook("mission");
     const projectsLook = useLook("projects");
     // The new tasks look (the app provides the `new` variant while it is on): the item detail and
     // the briefing wear the item skin here, except inside the new For you, which wraps its own.
-    const forYouHostsDetail = forYouLook === "new" && view === "inbox" && selectedProjectId == null;
     const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
     const phoneForYou = phone && forYouHostsDetail;
     const tasksLook = useTasksLook();
@@ -240,7 +239,7 @@ export function TrackerPane({
         state.trackerProject?.project.num === selectedProjectId;
 
     const newProjectsShown =
-        projectsLook === "new" &&
+        (process.env.MATRON_FIXTURES === "false" || projectsLook === "new") &&
         view === "missions" &&
         selectedMissionId == null &&
         selectedProjectId == null &&
@@ -424,9 +423,11 @@ export function TrackerPane({
         // Until a list's first load lands there is nothing to reason over: an empty list would read
         // as a false "No missions yet" / "Nothing needs you". A failed load says so and offers a retry;
         // each list has its own error for this, since any other tracker load clears the shared banner.
-        // A mission is selected but its detail has not landed yet (no failure either): say so, rather
-        // than leaving the list or project page it was opened from on screen as if the tap did nothing.
-        if (view === "missions" && selectedMissionId != null) {
+        // Keep the list out of the way while the selected mission or project item loads.
+        if (
+            (view === "missions" && selectedMissionId != null) ||
+            (view === "inbox" && forYouLook === "new" && !forYouHostsDetail && selectedItemId != null)
+        ) {
             return (
                 <div className="mj_TrackerEmpty" role="status">
                     <p className="mj_TrackerEmpty_title">Loading…</p>
@@ -591,7 +592,7 @@ export function TrackerPane({
             </div>
         ) : null;
         if (view === "missions") {
-            return projectsMode ? (
+            return process.env.MATRON_FIXTURES !== "false" && projectsMode ? (
                 <>
                     {state.projectsError ? (
                         <div className="mj_TrackerStaleNotice" role="status">
@@ -679,7 +680,7 @@ export function TrackerPane({
     const pageHead =
         newMissionShown || newProjectShown || newProjectsShown || (memoriesLook === "new" && view === "memories");
     const screenLook =
-        view === "inbox" && selectedProjectId == null
+        view === "inbox" && (selectedProjectId == null || forYouHostsDetail)
             ? forYouLook
             : view === "memories"
               ? memoriesLook

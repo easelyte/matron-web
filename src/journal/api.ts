@@ -1146,10 +1146,15 @@ export class JournalApi {
         id: string | number,
         into: string | number,
         confirmShared?: boolean,
+        sharedSeen?: (string | number)[],
     ): Promise<{ project: Project; merged: Project }> {
         return this.json<{ project: Project; merged: Project }>(`/projects/${encodeTrackerId(id)}/merge`, {
             method: "POST",
-            body: { into, ...(confirmShared && { confirm_shared: true }) },
+            body: {
+                into,
+                ...(confirmShared && { confirm_shared: true }),
+                ...(sharedSeen && { shared_seen: sharedSeen }),
+            },
         });
     }
 

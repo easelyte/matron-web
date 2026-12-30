@@ -34,6 +34,7 @@ import type { MatronJournalClient } from "../../client";
 import { MissionFiles } from "./MissionFiles";
 import { MarkdownBody } from "../../markdown";
 import { filingNotice, filingShare } from "../sharing/filing";
+import { FilingWarning } from "../sharing/FilingWarning";
 import type { FilingShare, Mission, ProjectRecipient } from "../../types";
 import type {
     MissionConversation,
@@ -91,8 +92,8 @@ export interface MissionScreenProps {
     onTrackerLink?: TrackerLinkHandler;
     /** Open projects the mission could move to. Without any besides its own, no move. */
     moveTargets?: Project[];
-    projectShare?: boolean;
-    onKeepOut?: () => Promise<void>;
+    projectRecipients?: ProjectRecipient[];
+    onKeepOut?: (keptOut: boolean, share?: FilingShare) => Promise<string | null>;
     /** Resolves to why it did not move, or null once moved. */
     onEditFacts?: SaveFacts;
     onRefreshProjects?: () => void;
@@ -198,6 +199,63 @@ function CloseMissionSheet({
     );
 }
 
+function IncludeMissionSheet({
+    recipients,
+    onInclude,
+    onDone,
+}: {
+    recipients?: ProjectRecipient[];
+    onInclude: (share: FilingShare) => Promise<string | null>;
+    onDone: () => void;
+}): React.ReactElement {
+    const [conflict, setConflict] = useState<ProjectRecipient[]>();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const rows = conflict ?? recipients;
+    const include = async () => {
+        setBusy(true);
+        setError(null);
+        const failure = await onInclude(filingShare(rows, setConflict));
+        if (failure === null) onDone();
+        else {
+            setError(failure);
+            setBusy(false);
+        }
+    };
+    return (
+        <Sheet
+            confirmation
+            busy={busy}
+            title="Include in project sharing?"
+            onClose={onDone}
+            footer={
+                <>
+                    <PillButton variant="outline" onClick={onDone} disabled={busy}>
+                        Cancel
+                    </PillButton>
+                    <PillButton onClick={() => void include()} disabled={busy}>
+                        {busy ? "Including…" : "Include"}
+                    </PillButton>
+                </>
+            }
+        >
+            <FilingWarning
+                notice={
+                    rows?.length || conflict
+                        ? filingNotice(rows, undefined, true)
+                        : "People with access to this project may see this mission and its shareable content."
+                }
+                note
+            />
+            {error && (
+                <p className="mn_SheetError" role="alert">
+                    {error}
+                </p>
+            )}
+        </Sheet>
+    );
+}
+
 function MoveSheet({
     currentProjectId,
     mission,
@@ -273,7 +331,7 @@ function MoveSheet({
                         </button>
                     ))}
             </div>
-            {notice && <p className="mn_SheetNote">{notice}</p>}
+            <FilingWarning notice={notice} note />
             {error ? (
                 <p className="mn_SheetError" role="alert">
                     {error}
@@ -461,7 +519,7 @@ export function MissionScreen({
     onJump,
     onTrackerLink,
     moveTargets = [],
-    projectShare,
+    projectRecipients,
     onKeepOut,
     onMove,
     onRefreshProjects,
@@ -486,7 +544,7 @@ export function MissionScreen({
         onTab?.(next);
     };
     const host = useRef<HTMLDivElement>(null);
-    const [sheet, setSheet] = useState<"close" | "move" | "facts" | null>(null);
+    const [sheet, setSheet] = useState<"close" | "move" | "facts" | "include" | null>(null);
     const [panel, setPanel] = useState<FootPanel | null>(null);
     const [fileCount, setFileCount] = useState<number | null>();
     const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -532,7 +590,12 @@ export function MissionScreen({
                   {
                       label: mission.kept_out ? "Include in project sharing" : "Keep out of sharing",
                       icon: mission.kept_out ? <PersonCheckIcon /> : <ShieldXIcon />,
-                      onSelect: () => void onKeepOut(),
+                      onSelect: () => {
+                          if (mission.kept_out) {
+                              onRefreshProjects?.();
+                              setSheet("include");
+                          } else void onKeepOut(true);
+                      },
                   },
               ]
             : []),
@@ -840,6 +903,13 @@ export function MissionScreen({
             {sheet === "close" && onClose ? (
                 <CloseMissionSheet openItems={mission.open_items} onClose={onClose} onDone={() => setSheet(null)} />
             ) : null}
+            {sheet === "include" && onKeepOut && (
+                <IncludeMissionSheet
+                    recipients={projectRecipients}
+                    onInclude={(share) => onKeepOut(false, share)}
+                    onDone={() => setSheet(null)}
+                />
+            )}
             {sheet === "move" && onMove ? (
                 <MoveSheet
                     currentProjectId={mission.project_id}

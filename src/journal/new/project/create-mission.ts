@@ -2,9 +2,10 @@
 Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 */
-import { JournalApiError, type JournalApi } from "../../api";
+import type { JournalApi } from "../../api";
 import { errorMessage, type MatronJournalClient } from "../../client";
 import type { FilingShare, Project } from "../../types";
+import { filingConflict } from "./filing-error";
 
 export async function createProjectMission(
     client: MatronJournalClient,
@@ -30,11 +31,7 @@ export async function createProjectMission(
             headers: { "Idempotency-Key": key },
         });
     } catch (error) {
-        if (share && error instanceof JournalApiError && error.status === 409 && error.code === "shared_project") {
-            share.changed((error.body?.shared_with as Project["shared_with"]) ?? []);
-            return "";
-        }
-        return errorMessage(error);
+        return filingConflict(error, share) ? "" : errorMessage(error);
     }
     const state = client.getSnapshot();
     if (state.session !== session) return null;

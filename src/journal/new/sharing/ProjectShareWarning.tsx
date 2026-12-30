@@ -32,9 +32,6 @@ export function ProjectShareWarning({
                 {preview.kept_out
                     ? `, and ${preview.kept_out} ${preview.kept_out === 1 ? "mission that is" : "missions that are"} kept out`
                     : ""}
-                {preview.private_items
-                    ? `, and ${preview.private_items} private ${preview.private_items === 1 ? "item" : "items"}`
-                    : ""}
                 .
             </p>
             <p>

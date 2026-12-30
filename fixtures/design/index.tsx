@@ -930,7 +930,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    // The Projects sidebar stands beside the mission and project pages too.
+    // The Projects sidebar reads fixture data without a journal API.
+    Object.defineProperty(client, "canReadTimeline", { get: () => client.getSnapshot().phase === "signed-in" });
     const timeline = timelineFixture(now);
     const timelineStub = client as unknown as Record<string, unknown>;
     // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
@@ -1183,6 +1184,15 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
+        if (params.get("project-sharing") === "kept-out") {
+            detail.mission.kept_out = true;
+            const source = others.find((row) => row.id === detail.mission.project_id);
+            if (source)
+                source.shared_with = [
+                    { name: "Sam", contact_id: "ct_sam", level: "read" },
+                    { name: "Priya", contact_id: "ct_priya", level: "contribute" },
+                ];
+        }
         if (params.has("missionDocs")) {
             state.docsEnabled = true;
             state.session = { ...SESSION, serverUrl: window.location.origin };

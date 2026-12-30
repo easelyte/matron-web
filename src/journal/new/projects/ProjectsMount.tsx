@@ -22,7 +22,6 @@ import type {
     Mission,
     Project,
     SharedMission,
-    Session,
     TimelineFinishedPage,
     TimelineListRow,
     TimelineWeek,
@@ -216,16 +215,17 @@ class ProjectsCache {
                 this.sharedStarted = Date.now();
                 return Promise.allSettled([
                     this.client.fetchSharedMissions(),
-                    this.client.getSnapshot().projectShareEnabled ? this.client.listGrants("in") : undefined,
+                    Promise.resolve()
+                        .then(() => this.client.listGrants("in"))
+                        .catch((error: unknown) => {
+                            if (error instanceof JournalApiError && error.status === 404) return [];
+                            throw error;
+                        }),
                 ]);
             },
             ([missions, grants]) => {
                 this.missionsError = missions.status === "rejected";
                 this.grantsError = grants.status === "rejected";
-                const open = this.sharedOpen;
-                if (open?.kind === "mission" && Array.isArray(this.shared)) {
-                    this.lastShared = this.shared.find((row) => row.id === open.id) ?? this.lastShared;
-                }
                 if (missions.status === "fulfilled") this.shared = missions.value;
                 else if (!Array.isArray(this.shared)) this.shared = "error";
                 this.sharedGrants =
@@ -271,7 +271,7 @@ class ProjectsCache {
                 if (sharingChanged(frame)) schedule();
             },
         });
-        // The first shared read may have started before hello advertised project sharing.
+        // A previous read may have started before this subscription.
         if (this.sharedStarted !== -Infinity && this.sharedGrants === undefined) schedule();
         return () => {
             watching = false;
@@ -300,7 +300,7 @@ class ProjectsCache {
         if (afterPending) await this.inFlight.get("shared");
         await this.loadShared();
         const mission = Array.isArray(this.shared) && this.shared.find((row) => row.id === missionId);
-        return this.current() && this.fresh("shared") && !!mission && mayWrite(mission);
+        return this.current() && !this.missionsError && !!mission && mayWrite(mission);
     };
 
     /**
@@ -355,6 +355,8 @@ class ProjectsCache {
 
     openShared = (open: SharedOpen | null, returnTo?: string): void => {
         this.sharedOpen = open;
+        if (open?.kind === "mission" && Array.isArray(this.shared))
+            this.lastShared = this.shared.find((row) => row.id === open.id) ?? this.lastShared;
         this.returnToSharedMission = returnTo;
         this.changed();
     };
@@ -493,10 +495,9 @@ export function ProjectsMount({
     const [clock, setClock] = useState(Date.now);
     const now = fixedNow ?? clock;
     const [creating, setCreating] = useState(false);
-    const projectSharing = client.getSnapshot().projectShareEnabled;
     useEffect(() => {
-        if (projectSharing) return cache.watchShares();
-    }, [cache, projectSharing]);
+        if (canRead) return cache.watchShares();
+    }, [cache, canRead]);
 
     useEffect(() => {
         if (!canRead) return;
@@ -538,7 +539,7 @@ export function ProjectsMount({
         if (detail != null && cache.sharedOpen) cache.openShared(null);
     }, [cache, detail]);
     const sharedRows = Array.isArray(cache.shared) ? cache.shared : [];
-    const grants = projectSharing ? cache.sharedGrants : undefined;
+    const grants = cache.sharedGrants;
     const open = detail == null ? cache.sharedOpen : null;
     const tabLabel =
         cache.sharedView.tab === "all"
@@ -585,7 +586,7 @@ export function ProjectsMount({
                     }}
                     refreshAccess={cache.refreshAccess}
                     onBack={(gone) => {
-                        const from = open.from && sharedProjects(sharedRows).has(open.from) ? open.from : null;
+                        const from = open.from && sharedProjects(sharedRows, grants).has(open.from) ? open.from : null;
                         cache.openShared(from ? { kind: "project", key: from } : null, gone ? open.id : undefined);
                         if (gone) void cache.loadShared();
                     }}
@@ -638,7 +639,11 @@ export function ProjectsMount({
                 detail={detail ?? sharedDetail}
                 shared={cache.shared}
                 sharedGrants={grants}
-                retryShares={projectSharing && cache.sharedError ? cache.loadShared : undefined}
+                retryShares={
+                    cache.sharedError && (client.getSnapshot().projectShareEnabled || grants?.length)
+                        ? cache.loadShared
+                        : undefined
+                }
                 sharedView={cache.sharedView}
                 sharedSelected={sharedSelected}
                 returnToSharedMission={detail == null ? cache.returnToSharedMission : undefined}

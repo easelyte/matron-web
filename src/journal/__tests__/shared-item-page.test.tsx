@@ -66,6 +66,7 @@ beforeEach(() => {
         fetchTimelineList: async (kind: "quiet" | "long") => timeline[kind],
         fetchTimelineFinished: async () => timeline.finished,
         fetchSharedMissions: list,
+        listGrants: async () => [],
         fetchSharedMission: async (id: string) =>
             sharedDetailFixture(
                 sharedFixture(NOW).find((row) => row.id === id)!,

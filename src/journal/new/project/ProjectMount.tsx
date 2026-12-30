@@ -76,6 +76,8 @@ export function ProjectMount({
     const [transfer, setTransfer] = useState<string>();
     const [share, setShare] = useState<{ id: string; mode: "manage" | "pick" }>();
     const { projectShareEnabled, conversations } = client.getSnapshot();
+    const projectSharing =
+        !!projectShareEnabled || !!project.shared_with?.length || (share?.id === id && share.mode === "manage");
     const shareStatus = useDeferredStatus(ShareSurface);
     const previousSection = useRef<ProjectSection | undefined>(section);
     const [attempt, retry] = useState(0);
@@ -130,7 +132,7 @@ export function ProjectMount({
         return watchSharingReads(client, ownerSharesChanged, reload);
     }, [client, projectShareEnabled, project.shared_with?.length, reload]);
     useEffect(() => {
-        if (!projectShareEnabled) setShare(undefined);
+        if (!projectShareEnabled) setShare((open) => (open?.mode === "pick" ? undefined : open));
     }, [projectShareEnabled]);
     const waiting = useWaitingCard(client, shown, reload);
     const openMission = (missionId: number): void => client.openTrackerView({ view: "missions", missionId });
@@ -166,10 +168,12 @@ export function ProjectMount({
                     client={client}
                     kind="project"
                     id={id}
-                    projectShare={projectShareEnabled ? (share?.id === id ? share.mode : true) : undefined}
+                    projectShare={projectSharing ? (share?.id === id ? share.mode : true) : undefined}
+                    projectOffers={!!projectShareEnabled}
+                    projectClosed={project.state === "closed"}
                     onProjectShareClose={() => setShare(undefined)}
                     onProjectShareChange={reload}
-                    projectMissionIds={projectShareEnabled ? detail.missions.map((mission) => mission.id) : undefined}
+                    projectMissionIds={projectSharing ? detail.missions.map((mission) => mission.id) : undefined}
                     transfer={transfer === id}
                     onTransferClose={() => setTransfer(undefined)}
                 />
@@ -184,14 +188,14 @@ export function ProjectMount({
                 void ShareSurface.preload().catch(() => undefined);
             }}
             onShare={
-                projectShareEnabled
+                projectSharing
                     ? () => {
                           setShare({ id, mode: project.shared_with?.length ? "manage" : "pick" });
                           void ShareSurface.preload().catch(() => undefined);
                       }
                     : undefined
             }
-            transferStatus={transfer === id || (projectShareEnabled && share?.id === id) ? shareStatus : undefined}
+            transferStatus={transfer === id || (projectSharing && share?.id === id) ? shareStatus : undefined}
             missionChats={
                 projectShareEnabled
                     ? conversations
@@ -199,7 +203,6 @@ export function ProjectMount({
                           .map((chat) => ({
                               id: chat.id,
                               title: conversationTitle(chat),
-                              origin_private: chat.origin_private,
                           }))
                     : undefined
             }
@@ -233,7 +236,7 @@ export function ProjectMount({
             onEditFacts={(fields) => client.setProjectFacts(id, fields)}
             onEditStatus={(status) => client.setProjectStatus(id, status)}
             onRename={(title) => client.renameTrackerProject(id, title)}
-            onMerge={(intoId, confirmShared) => client.mergeTrackerProject(id, intoId, confirmShared)}
+            onMerge={(intoId, confirmShared, filing) => client.mergeTrackerProject(id, intoId, confirmShared, filing)}
             onCloseProject={(summary) => client.closeTrackerProject(id, summary)}
             onAskCoordinator={() => client.askCoordinatorAboutProject(project.title)}
         />

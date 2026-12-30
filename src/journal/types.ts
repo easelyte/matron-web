@@ -283,7 +283,6 @@ export interface Conversation {
     parent_convo_id?: string | null; // null/undefined = top-level; set once at child creation, immutable
     /** The agent box that manages this conversation (`GET /snapshot`); null for legacy rows. */
     agent_device_id?: number | null;
-    origin_private?: boolean;
     /** The box name retained even after the device leaves the account. */
     agent_device_name?: string | null;
     last_ts?: number;
@@ -1317,7 +1316,6 @@ export interface Memory {
     scope?: string;
     origin_convo_id: string | null;
     origin_device_id: number | null;
-    origin_private?: boolean;
     created_by: "user" | "agent";
     updated_by: "user" | "agent";
     created_at: number;
@@ -1357,7 +1355,6 @@ export interface ProjectSharePreview {
     missions: number;
     finished: number;
     kept_out?: number;
-    private_items?: number;
     can_share?: boolean;
     reason?: "private_box" | "closed";
     blocked_owner_ids?: (string | number)[];
@@ -1640,7 +1637,6 @@ export interface MissionLastMilestone {
 }
 
 export interface Mission extends TrackerFacts {
-    origin_private?: boolean;
     kept_out?: boolean;
     id: string;
     num: number;

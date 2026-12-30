@@ -184,6 +184,14 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
+                    // Owner sharing and the recipient's leave confirmation use the same dialog.
+                    sharedProjectDialog: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]sharing[\/]ShareModal\.tsx$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // pdf.js and the one module that drives it load together, only when a PDF
                     // opens. One named chunk lets the perf budget count it apart from our code.
                     pdfViewer: {
@@ -383,7 +391,7 @@ export default (_environment, arguments_) => {
                     projectScreens: {
                         name: "project-screens",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission)[\/](?!ProjectSections|FileTile)[^/\\]+\.tsx?$|tracker[\/]projectActivity\.ts$)/,
+                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission|page)[\/](?!ProjectSections|segment\.pcss)[^/\\]+\.(?:tsx?|pcss)|new[\/]sharing[\/](?:filing\.ts|FilingWarning\.tsx)|tracker[\/](?:ProjectFiling\.tsx|projectActivity\.ts|projectsFilter\.ts|projects\.pcss))$/,
                         minChunks: 1,
                         minSize: 0,
                         priority: 12,
@@ -412,6 +420,14 @@ export default (_environment, arguments_) => {
                         name: "preview",
                         chunks: "async",
                         test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:place\.ts|(?:preview-chrome|file-card)\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // Keep the shared file-viewing context in one chunk across preview entry points.
+                    sharedFileScope: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]file-preview[\/]shared-scope\.ts$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

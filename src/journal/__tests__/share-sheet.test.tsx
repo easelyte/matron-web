@@ -547,10 +547,8 @@ it("blocks stale list actions during a live read and after its failure", async (
 });
 
 it("previews future project access and disables contacts on another server", async () => {
-    jest.spyOn(client, "projectShares").mockResolvedValue({
-        grants: [],
-        preview: { missions: 12, finished: 5, kept_out: 2 },
-    });
+    const preview = { missions: 12, finished: 5, kept_out: 2, private_items: 3 };
+    jest.spyOn(client, "projectShares").mockResolvedValue({ grants: [], preview });
     jest.spyOn(client, "listContacts").mockResolvedValue([
         { id: "ct_sam", address: "sam", peer_user: "sam", display_name: "Sam", state: "active" },
         { id: "ct_priya", address: "priya@example.com", peer_user: "priya", state: "active" },
@@ -567,6 +565,7 @@ it("previews future project access and disables contacts on another server", asy
     );
     expect(dialog.textContent).toContain("12 now, 5 of them finished");
     expect(dialog.textContent).toContain("2 missions that are kept out");
+    expect(dialog.textContent).not.toContain("3 private items");
     await click("Editor");
     await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Share")!.click());
     expect(offer).toHaveBeenCalledWith("project", "fixture", { contact: "ct_sam", level: "contribute" });
@@ -673,4 +672,24 @@ it("does not refresh owner reads for incoming shared mission updates", async () 
     await act(async () => receive({ kind: "shared", event: "mission_updated", mission_id: "ms_sample" }));
     expect(projects).not.toHaveBeenCalled();
     expect(contacts).not.toHaveBeenCalled();
+});
+
+it("explains why a closed project cannot offer Editor and still allows lowering access", async () => {
+    const bob = { ...grant, id: "gr_bob", grantee: { name: "bob" }, level: "contribute" } as const;
+    jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [
+            { ...grant, subject_kind: "project" },
+            { ...bob, subject_kind: "project" },
+        ],
+        preview: { missions: 0, finished: 0, can_share: false, reason: "closed" },
+    });
+    const change = jest.spyOn(client, "changeMissionShare").mockResolvedValue(grant);
+    await projectSheet("manage");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This project is closed.");
+    await more();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Editor");
+    await more();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="More for bob"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitemradio"]')!.click());
+    expect(change).toHaveBeenCalledWith("fixture", bob.id, "read", "project");
 });

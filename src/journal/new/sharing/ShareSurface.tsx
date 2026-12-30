@@ -36,6 +36,8 @@ export interface ShareSurfaceProps {
     onClose?: () => void;
     transfer?: boolean;
     projectShare?: "manage" | "pick" | true;
+    projectOffers?: boolean;
+    projectClosed?: boolean;
     onProjectShareClose?: () => void;
     onProjectShareChange?: () => void;
     projectMissionIds?: string[];
@@ -48,8 +50,18 @@ const levelUnavailable = (e: unknown): boolean =>
     e instanceof JournalApiError &&
     e.status === 409 &&
     (e.code === "level_unavailable" || e.body?.blocked_by === "level_unavailable");
-const message = (e: unknown): string =>
-    levelUnavailable(e) ? "This access level is unavailable for that contact." : "Unable to update sharing. Try again.";
+const closedReason = "This project is closed. You can lower or end existing access.";
+const message = (e: unknown): string => {
+    if (
+        e instanceof JournalApiError &&
+        e.status === 409 &&
+        (e.code === "project_closed" || e.body?.blocked_by === "project_closed")
+    )
+        return closedReason;
+    return levelUnavailable(e)
+        ? "This access level is unavailable for that contact."
+        : "Unable to update sharing. Try again.";
+};
 const Avatar = ({ name }: { name: string }): React.ReactElement => (
     <span className="mn_ShareAvatar" aria-hidden="true">
         {name.slice(0, 1).toUpperCase()}
@@ -63,6 +75,7 @@ function ShareRow({
     onRemove,
     onDecline,
     projectShare,
+    canRaise,
 }: {
     row: Row;
     busy: boolean;
@@ -70,11 +83,12 @@ function ShareRow({
     onRemove: () => void;
     onDecline: () => void;
     projectShare?: boolean;
+    canRaise: boolean;
 }): React.ReactElement {
     const trigger = useRef<HTMLButtonElement>(null);
     const [at, setAt] = useState<{ x: number; y: number } | null>(null);
     // The menu primitive handles arrow keys, Escape and outside dismissal.
-    const choices = levelChoices(row);
+    const choices = levelChoices(row).filter((level) => canRaise || level !== "contribute");
     return (
         <div className="mn_ShareRow">
             <Avatar name={row.name} />
@@ -150,6 +164,8 @@ export function ShareSurface({
     transfer,
     onTransferClose,
     projectShare,
+    projectOffers = true,
+    projectClosed = false,
     onProjectShareClose,
     onProjectShareChange,
     projectMissionIds,
@@ -178,6 +194,9 @@ export function ShareSurface({
     const overlapRead = useRef(0);
     const shareScope = useRef(0);
     const wholeProject = kind === "project" && !!projectShare;
+    const offers = wholeProject && projectOffers;
+    const closed = projectClosed || preview?.reason === "closed";
+    const canRaise = !wholeProject || (offers && !closed && preview?.can_share !== false);
     const seq = useRef(0);
     const contactSeq = useRef(0);
     const listSettled = useRef<{ promise: Promise<void>; resolve: () => void } | undefined>(undefined);
@@ -295,6 +314,7 @@ export function ShareSurface({
         [kind, refresh, wholeProject],
     );
     const wasProject = useRef(wholeProject);
+    const hadOffers = useRef(offers);
     useLayoutEffect(() => {
         if (wasProject.current && !wholeProject) {
             shareScope.current++;
@@ -305,19 +325,25 @@ export function ShareSurface({
             setSent("");
             if (mode !== "transfer") setMode(null);
         }
+        if (hadOffers.current && !offers && wholeProject && mode === "pick") {
+            shareScope.current++;
+            setMode(projectShare === "manage" ? "info" : null);
+        }
+        hadOffers.current = offers;
         wasProject.current = wholeProject;
-    }, [wholeProject, mode]);
+    }, [wholeProject, offers, mode, projectShare]);
     useEffect(() => {
         if (transfer && mode !== "transfer") open(true);
         // Keep the transfer form when the offer capability changes.
     }, [transfer, open]);
+    const requestedProjectMode = projectShare === "pick" && !offers ? undefined : projectShare;
     useEffect(() => {
         if (transfer) return;
-        if (projectShare === "manage") {
+        if (requestedProjectMode === "manage") {
             setMode("info");
             if (!listSettled.current) void refresh();
-        } else if (projectShare === "pick") open();
-    }, [open, projectShare, refresh, transfer]);
+        } else if (requestedProjectMode === "pick") open();
+    }, [open, requestedProjectMode, refresh, transfer]);
     const close = (): void => {
         overlapRead.current++;
         setError("");
@@ -360,10 +386,10 @@ export function ShareSurface({
             );
         });
     const shareReason =
-        mode === "pick" && wholeProject && preview?.can_share === false
-            ? preview.reason === "closed"
-                ? "This project is closed."
-                : preview.reason === "private_box"
+        mode === "pick" && wholeProject && (closed || preview?.can_share === false)
+            ? closed
+                ? closedReason
+                : preview?.reason === "private_box"
                   ? "This project started on a private computer."
                   : "This project can’t be shared."
             : "";
@@ -386,6 +412,7 @@ export function ShareSurface({
         chosen &&
         available.includes(chosen) &&
         !shareReason &&
+        (mode === "transfer" || !wholeProject || offers) &&
         !contactReason(chosen) &&
         (mode === "transfer" ? !!brief.trim() : !wholeProject || !!preview);
     const inFlight = useRef(false);
@@ -484,24 +511,27 @@ export function ShareSurface({
         >
             <header>
                 <h4 aria-label="Shared with">Shared with</h4>
-                <ShareButton
-                    ref={shareButton}
-                    type="button"
-                    className={wholeProject && mode === "info" ? "mn_ShareManageButton" : "mn_ShareButton"}
-                    disabled={busy || (!loaded && !loadError)}
-                    onClick={() => {
-                        if (mode === "info") returnFocus.current = "";
-                        open();
-                    }}
-                >
-                    {kind === "project" && !wholeProject ? "Transfer ownership" : "Share"}
-                </ShareButton>
+                {(!wholeProject || offers) && (
+                    <ShareButton
+                        ref={shareButton}
+                        type="button"
+                        className={wholeProject && mode === "info" ? "mn_ShareManageButton" : "mn_ShareButton"}
+                        disabled={busy || (!loaded && !loadError)}
+                        onClick={() => {
+                            if (mode === "info") returnFocus.current = "";
+                            open();
+                        }}
+                    >
+                        {kind === "project" && !wholeProject ? "Transfer ownership" : "Share"}
+                    </ShareButton>
+                )}
                 {wholeProject && mode !== "info" && (
                     <button className="mn_ShareButton" type="button" disabled={busy} onClick={() => open(true)}>
                         Transfer ownership
                     </button>
                 )}
             </header>
+            {wholeProject && closed && <p role="status">{closedReason}</p>}
             {loadError ? (
                 <p role="alert">
                     {loadError}{" "}
@@ -519,6 +549,7 @@ export function ShareSurface({
                         key={row.id}
                         row={row}
                         projectShare={wholeProject}
+                        canRaise={canRaise}
                         busy={busy}
                         onChange={(next) => {
                             setReshare(undefined);
@@ -567,7 +598,7 @@ export function ShareSurface({
     return (
         <>
             {kind !== "session" && mode !== "info" && list}
-            {picker && (
+            {picker && (mode === "transfer" || !wholeProject || offers) && (
                 <ShareModal
                     title={mode === "transfer" ? "Transfer ownership" : `Share ${kind}`}
                     close={close}
@@ -649,7 +680,7 @@ export function ShareSurface({
                         <p className="mn_ShareSessionLine">Their agents can ask to talk to this session</p>
                     ) : (
                         <div className="mn_ShareSegment" role="group" aria-label="Access">
-                            {(["read", "contribute"] as const).map((l) => (
+                            {(canRaise ? (["read", "contribute"] as const) : (["read"] as const)).map((l) => (
                                 <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(l)}>
                                     {levelLabel(l)}
                                 </button>

@@ -32,6 +32,7 @@ function sharedClient(shares: SharedMission[] | "error"): MatronJournalClient {
     stub.fetchTimelineWeek = jest.fn(async (week: string) => timeline.pages[week]);
     stub.fetchTimelineList = jest.fn(async (kind: "quiet" | "long") => timeline[kind]);
     stub.fetchTimelineFinished = jest.fn(async () => timeline.finished);
+    stub.listGrants = jest.fn(async () => []);
     stub.fetchSharedMissions = jest.fn(async () => {
         if (shares === "error") throw new Error("400");
         return shares;
@@ -316,9 +317,9 @@ describe("Shared with you on Projects", () => {
     });
 });
 
-it("shows an empty active project grant and leaves it through the project menu", async () => {
+it.each([true, false])("can leave an empty shared project with offers enabled = %s", async (enabled) => {
     const client = sharedClient([]);
-    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: enabled });
     const read = jest.spyOn(client, "listGrants").mockResolvedValue([
         {
             id: "gr_project",

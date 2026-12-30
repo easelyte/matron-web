@@ -36,7 +36,7 @@ export function MissionMount({
 }: {
     client: MatronJournalClient;
     detail: MissionDetail;
-    project?: Pick<Project, "num" | "title"> | null;
+    project?: Pick<Project, "num" | "title" | "shared_with"> | null;
     /** Every known project: the move choices are its open ones. Undefined without projects. */
     projects?: Project[];
     onBack: () => void;
@@ -44,7 +44,8 @@ export function MissionMount({
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
-    const { projectShareEnabled, conversations } = client.getSnapshot();
+    const { projectShareEnabled } = client.getSnapshot();
+    const recipients = projects?.find((row) => row.id === mission.project_id)?.shared_with ?? project?.shared_with;
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],
@@ -73,11 +74,7 @@ export function MissionMount({
             <MissionScreen
                 key={mission.id}
                 sharedWith={<ShareSurface key={mission.id} client={client} kind="mission" id={mission.id} />}
-                detail={
-                    conversations.find((chat) => chat.id === mission.origin_convo_id)?.origin_private
-                        ? { ...detail, mission: { ...mission, origin_private: true } }
-                        : detail
-                }
+                detail={detail}
                 project={project}
                 now={now}
                 onBack={onBack}
@@ -88,19 +85,19 @@ export function MissionMount({
                 onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
                 moveTargets={projects ? moveTargets(projects) : []}
                 onEditFacts={(fields) => client.setMissionFacts(mission.id, fields)}
-                projectShare={projectShareEnabled}
+                projectRecipients={recipients}
                 onKeepOut={
-                    projectShareEnabled
-                        ? async () => {
-                              const error = await client.keepMissionOut(mission.id, !mission.kept_out);
-                              setNotice({
-                                  failed: !!error,
-                                  message:
-                                      error ??
-                                      (mission.kept_out
-                                          ? "Included in project sharing"
-                                          : "Kept out of project sharing"),
-                              });
+                    projectShareEnabled || mission.kept_out || !!recipients?.length
+                        ? async (keptOut, filing) => {
+                              const error = await client.keepMissionOut(mission.id, keptOut, filing);
+                              if (error === null || (keptOut && error))
+                                  setNotice({
+                                      failed: !!error,
+                                      message:
+                                          error ??
+                                          (keptOut ? "Kept out of project sharing" : "Included in project sharing"),
+                                  });
+                              return error;
                           }
                         : undefined
                 }

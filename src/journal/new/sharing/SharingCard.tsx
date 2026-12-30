@@ -199,7 +199,6 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                             missions: preview.missions ?? 0,
                             finished: preview.finished ?? 0,
                             kept_out: preview.kept_out,
-                            private_items: preview.private_items,
                         }}
                         level={payload.level === "contribute" ? "contribute" : "read"}
                     />

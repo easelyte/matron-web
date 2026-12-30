@@ -7279,8 +7279,8 @@ export class MatronJournalClient {
         return this.patchTrackerMission(id, fields);
     }
 
-    public keepMissionOut(id: string, kept_out: boolean) {
-        return this.patchTrackerMission(id, { kept_out });
+    public keepMissionOut(id: string, kept_out: boolean, share?: import("./types").FilingShare) {
+        return this.patchTrackerMission(id, { kept_out, ...(share && { shared_seen: share.seen }) }, share);
     }
 
     public async createProjectMission(
@@ -7297,13 +7297,18 @@ export class MatronJournalClient {
 
     private async patchTrackerMission(
         id: number | string,
-        fields: FactsPatch & { title?: string; body?: string; kept_out?: boolean },
+        fields: Parameters<JournalApi["patchMission"]>[1],
+        share?: import("./types").FilingShare,
     ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         try {
             await api.patchMission(id, fields, crypto.randomUUID());
         } catch (error) {
+            if (share) {
+                const { filingConflict } = await import("./new/project/filing-error");
+                if (filingConflict(error, share)) return "";
+            }
             return errorMessage(error);
         }
         if (this.api !== api) return null;
@@ -7369,11 +7374,8 @@ export class MatronJournalClient {
                 crypto.randomUUID(),
             );
         } catch (error) {
-            if (share && error instanceof JournalApiError && error.status === 409 && error.code === "shared_project") {
-                share.changed((error.body?.shared_with as Project["shared_with"]) ?? []);
-                return "";
-            }
-            return projectFilingFailure(error, "move");
+            const { filingConflict, projectFilingFailure } = await import("./new/project/filing-error");
+            return filingConflict(error, share) ? "" : projectFilingFailure(error, "move");
         }
         if (this.api !== api) return null;
         await Promise.all([
@@ -7396,15 +7398,17 @@ export class MatronJournalClient {
         sourceId: string,
         intoId: string,
         confirmShared?: boolean,
+        share?: import("./types").FilingShare,
     ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         if (sourceId === intoId) return "A project cannot merge into itself.";
         let into: Project;
         try {
-            ({ project: into } = await api.mergeProject(sourceId, intoId, confirmShared));
+            ({ project: into } = await api.mergeProject(sourceId, intoId, confirmShared, share?.seen));
         } catch (error) {
-            return projectFilingFailure(error, "merge");
+            const { filingConflict, projectFilingFailure } = await import("./new/project/filing-error");
+            return filingConflict(error, share) ? "" : projectFilingFailure(error, "merge");
         }
         if (this.api !== api) return null;
         const shown = this.state.trackerProject?.project;
@@ -9582,31 +9586,6 @@ export function sanitizeBriefingLatest(raw: unknown): BriefingLatest {
         next_refresh_at: finite(value.next_refresh_at) ?? null,
         has_coordinator: value.has_coordinator === true,
     };
-}
-
-/**
- * Why a filing write (move a mission, merge projects) did not happen, in the user's words where
- * the journal says why: a closed project on either end, or a merge only the user or the
- * Coordinator may make. Anything else is the ordinary error message.
- */
-export function projectFilingFailure(error: unknown, write: "move" | "merge"): string {
-    if (error instanceof JournalApiError) {
-        const blockedBy = error.body?.blocked_by;
-        if (error.status === 409) {
-            if (blockedBy === "project_closed" || blockedBy === "into_closed")
-                return "That project is closed, so nothing can move into it.";
-            if (blockedBy === "closed")
-                return write === "move"
-                    ? "This mission is closed, so it stays where it is."
-                    : "This project is already closed.";
-            if (blockedBy === "shared_project" || error.code === "shared_project")
-                return "This project has a share. Recipients can see eligible missions and their shareable content.";
-        }
-        if (error.status === 403 && error.body?.detail === "not_coordinator") {
-            return "Only you or your Coordinator can merge projects.";
-        }
-    }
-    return errorMessage(error);
 }
 
 /** A `/coordinator` body's `convo_id`: the id, null for none, undefined when it says nothing. */
