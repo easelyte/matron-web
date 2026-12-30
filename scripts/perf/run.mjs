@@ -697,9 +697,14 @@ async function tracker(browser, env) {
         const mission = await timed(
             page,
             () => page.evaluate((num) => window.__perfClient.openTrackerLink("mission", num), env.biggestMissionNum),
-            () =>
-                !window.__perfClient.state.trackerLoading &&
-                !!document.querySelector(".mn_MissionHost .mn_MilestoneRow, .mn_MissionHost .mn_ConvoRow"),
+            () => {
+                if (window.__perfClient.state.trackerLoading) return false;
+                const mission = document.querySelector(".mn_MissionHost");
+                return (
+                    !!mission?.querySelector(".mn_DoneRow, .mn_WaitAsk") ||
+                    mission?.querySelector(".mn_DoneSection .mn_BriefEmpty")?.textContent === "Nothing done yet."
+                );
+            },
         );
         // Back to chats and in again: the second open should be served from what is loaded.
         await page.click("[data-nav=conversations]");

@@ -195,6 +195,8 @@ describe("Shared with you on Projects", () => {
         // None of the owner's actions.
         expect(container.querySelector("[aria-label='Mission actions']")).toBeNull();
         expect(texts(".mn_PillButton")).not.toContain("Close mission…");
+        await click("Decisions", ".mn_BriefFoot_pill");
+        expect(texts(".mn_FootPanel .mn_BriefEmpty")).toEqual(["No decisions yet."]);
 
         await click("Back", ".mn_Back");
         expect(container.querySelector(".mn_PjBody h1")?.textContent).toBe("Infra");

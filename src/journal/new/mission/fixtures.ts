@@ -139,11 +139,6 @@ export function missionFixture(now: number): { detail: MissionDetail; project: P
     return { detail, project, others };
 }
 
-/**
- * The brief layout's extras on the same mission (look.mission=next): a status in two paragraphs
- * (the lead, then the rest), the activity rollup and when it last moved. Health and due are not
- * sent by the journal yet; pass them to see the head's marks.
- */
 /** A decision on the mission that was closed: the brief's timeline shows it as "Decided". */
 export function closedDecisionFixture(now: number): TrackerItem {
     return {
@@ -176,6 +171,7 @@ export function closedDecisionFixture(now: number): TrackerItem {
     };
 }
 
+/** Adds the status paragraphs, activity and optional health and due marks to the mission. */
 export function briefMissionFixture(
     detail: MissionDetail,
     now: number,

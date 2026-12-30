@@ -199,7 +199,7 @@ export const PAGES = {
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     coordinator: { params: "screen=chats&coordinator=1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: true },
     room: { params: "screen=chats&chat=r-1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
-    mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
+    mission: { params: "screen=mission", wait: ".mn_MissionHost .mn_DoneRow", tabBar: true },
     // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
     // lazy Projects chunk and its data land, and Projects takes its phone layout once measured.
     projects: {

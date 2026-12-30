@@ -5,7 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -228,32 +227,7 @@ describe("mission model", () => {
 });
 
 describe("MissionScreen", () => {
-    it("uses the two-column page layout starting at 1000px", () => {
-        const css = readFileSync("src/journal/new/page/page.pcss", "utf8");
-        expect(css).toMatch(/@container page \(min-width: 1000px\)/);
-    });
-
-    it("shows the head: project, number, needs-you count and the title", () => {
-        render();
-        expect(text(".mn_ProjectChip")).toEqual(["Reliability"]);
-        expect(text(".mn_PageHead .mn_Num")).toEqual(["#2188"]);
-        expect(text(".mn_NeedPill")).toEqual(["Needs you · 2"]);
-        expect(text(".mn_PageTitle")).toEqual(["Fix hidden-tab battery drain"]);
-        expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Overview");
-    });
-
-    it("lays the head out as one row: Back, the number before the title, then the switch", () => {
-        render();
-        const header = document.querySelector(".mn_PageHead")!;
-        const classes = [...header.children].map((el) => el.className.split(" ").pop()!);
-        expect(classes.indexOf("mn_Back")).toBeLessThan(classes.indexOf("mn_MissionNum"));
-        expect(classes.indexOf("mn_MissionNum")).toBeLessThan(classes.indexOf("mn_Heading"));
-        expect(classes.indexOf("mn_Heading")).toBeLessThan(classes.indexOf("mn_NeedPill"));
-        expect(classes.indexOf("mn_NeedPill")).toBeLessThan(classes.indexOf("mn_Seg"));
-        expect(header.querySelector(".mn_Back .mn_Back_label")!.textContent).toBe("Back");
-    });
-
-    it("puts the project breadcrumb above the title and keeps only the number and Needs you in the meta", () => {
+    it("puts the project breadcrumb above the title", () => {
         const props = render();
         const crumb = document.querySelector<HTMLButtonElement>(".mn_Heading > .mn_MissionCrumb")!;
         expect(crumb.nextElementSibling!.className).toContain("mn_Break_crumb");
@@ -273,98 +247,17 @@ describe("MissionScreen", () => {
         expect(text(".mn_PageTitle")).toEqual(["Fix hidden-tab battery drain"]);
     });
 
-    it("hides Back where the Projects column shows, and puts Chats before Needs you on a phone", () => {
-        const css = readFileSync("src/journal/new/mission/mission.pcss", "utf8");
-        expect(css).toMatch(/\[data-side="on"\] \.mn_MissionHost \.mn_Back/);
-        expect(css).toMatch(/@container page \(max-width: 599px\)[^}]*\.mn_ChatsCard \{\s*order: 1;/);
-    });
-
-    it("shows the status card with its byline, or says there is none", () => {
-        render();
-        const status = document.querySelector(".mn_StatusCard")!;
-        expect(status.querySelector(".mn_Card_by")!.textContent).toBe("Updated 12m ago by an agent");
-        expect(status.textContent).toContain("The poll loop backs off while the tab is hidden.");
-        act(() => root.unmount());
-        root = createRoot(container);
-        render({ detail: detail({ mission: trackerMission({ status: null }) }) });
-        expect(document.querySelector(".mn_StatusCard")!.textContent).toContain("No status yet.");
-    });
-
-    it("groups chats and opens one on tap", () => {
+    it("splits Board items into Needs you and With the agent, and opens one on tap", () => {
         const props = render();
-        const chats = document.querySelector(".mn_ChatsCard")!;
-        expect(text(".mn_ChatsCard .mn_Section")).toEqual(["On it now", "Earlier"]);
-        expect([...chats.querySelectorAll(".mn_ConvoRow_title")].map((el) => el.textContent)).toEqual([
-            "Hidden-tab trace",
-            "Battery drain",
-        ]);
-        expect(chats.querySelector(".mn_ConvoRow_meta")!.textContent).toBe("box-a · running");
-        click(chats.querySelector(".mn_ConvoRow"));
-        expect(props.onOpenConversation).toHaveBeenCalledWith("c1");
-    });
-
-    it("lists milestones newest first, filters to your inputs, and jumps on tap", () => {
-        const props = render();
-        expect(text(".mn_MilestoneRow_title")).toEqual([
-            "You: external group after Monday",
-            "Poll backoff merged",
-            "Trace shows 12 wakeups a minute",
-        ]);
-        expect(text(".mn_MilestoneRow_age")).toEqual(["16m", "7h", "9h"]);
-        click(document.querySelector('.mn_MilestonesCard [role="switch"]'));
-        expect(text(".mn_MilestoneRow_title")).toEqual(["You: external group after Monday"]);
-        click(document.querySelector(".mn_MilestoneRow"));
-        expect(props.onJump).toHaveBeenCalledWith(expect.objectContaining({ num: 13 }));
-    });
-
-    it("keeps the inputs switch available when the last input disappears", () => {
-        render();
-        click(document.querySelector('[role="switch"]'));
-        render({ detail: detail({ milestones: [milestone()] }) });
-        click(document.querySelector('[role="switch"]'));
-        expect(text(".mn_MilestoneRow_title")).toEqual(["Poll backoff merged"]);
-        expect(document.querySelector('[role="switch"]')).toBeNull();
-    });
-
-    it("shows a milestone empty state with its flag", () => {
-        render({ detail: detail({ milestones: [] }) });
-        expect(text(".mn_MilestonesCard .mn_ScreenEmpty > span")).toEqual(["No milestones yet."]);
-        expect(document.querySelector(".mn_MilestonesCard .mn_ScreenEmpty > svg")).not.toBeNull();
-        expect(text(".mn_MilestonesCard .mn_Card_count")).toEqual([]);
-    });
-
-    it("pages milestones five at a time", () => {
-        const many = Array.from({ length: 7 }, (_, i) => milestone({ num: i + 1, created_at: NOW - i * MIN }));
-        render({ detail: detail({ milestones: many }) });
-        expect(document.querySelectorAll(".mn_MilestoneRow")).toHaveLength(5);
-        click(
-            [...document.querySelectorAll(".mn_MilestonesCard .mn_TextButton")].find(
-                (b) => b.textContent === "Show more (2)",
-            )!,
-        );
-        expect(document.querySelectorAll(".mn_MilestoneRow")).toHaveLength(7);
-        expect(text(".mn_MilestonesCard .mn_TextButton")).toEqual(["Show less"]);
-    });
-
-    it("uses a plain Needs you card without a count when nothing waits", () => {
-        render({ detail: detail({ items: [] }) });
-        expect(document.querySelector(".mn_NeedsCard")!.classList.contains("mn_Card_need")).toBe(false);
-        expect(text(".mn_NeedsCard .mn_Card_count")).toEqual([]);
-    });
-
-    it("splits items into Needs you and the open tasks, and opens one on tap", () => {
-        const props = render();
-        expect(document.querySelector(".mn_NeedsCard")!.classList.contains("mn_Card_need")).toBe(true);
-        expect(text(".mn_NeedsCard .mn_Card_count")).toEqual(["2"]);
-        expect(text(".mn_NeedsCard .mn_Num")).toEqual(["#101", "#103"]);
-        expect(text(".mn_NeedsCard .mn_NeedRow_age")).toEqual(["1h", "1h"]);
-        expect(text(".mn_TasksCard .mn_MiniRow_text")).toEqual(["#102 Stop the spinner animation"]);
-        click(document.querySelector(".mn_TasksCard .mn_MiniRow"));
+        click(button("Board"));
+        expect(text(".mn_BoardColumn:first-child .mn_Num")).toEqual(["#101", "#103"]);
+        expect(text(".mn_BoardColumn:first-child .mn_NeedRow_age")).toEqual(["1h", "1h"]);
+        expect(text(".mn_BoardColumn:nth-child(2) .mn_MiniRow_text")).toEqual(["#102 Stop the spinner animation"]);
+        click(document.querySelector(".mn_BoardColumn:nth-child(2) .mn_MiniRow"));
         expect(props.onOpenItem).toHaveBeenCalledWith(102);
     });
 
-    it("renders the same Needs you and open task rows when the items have images", () => {
-        const client = new MatronJournalClient();
+    it("renders the same Board rows when the items have images", () => {
         const plain = detail();
         const withImages = {
             ...plain,
@@ -374,14 +267,11 @@ describe("MissionScreen", () => {
                 attachments: [{ blob_ref: "image", mime: "image/png", name: "photo.png", size: 42 }],
             })),
         };
-        const mount = (shown: MissionDetail): void => {
-            act(() => root.render(<MissionMount client={client} detail={shown} onBack={jest.fn()} />));
-        };
-        const itemRows = () => [...container.querySelectorAll(".mn_NeedsCard .mn_NeedRow, .mn_TasksCard .mn_MiniRow")];
-        mount(plain);
+        const itemRows = () => [...container.querySelectorAll(".mn_Board .mn_NeedRow, .mn_Board .mn_MiniRow")];
+        render({ detail: plain, initialTab: "board" });
         const plainRows = itemRows().map((row) => row.cloneNode(true));
         expect(plainRows).toHaveLength(3);
-        mount(withImages);
+        render({ detail: withImages, initialTab: "board" });
         expect(itemRows()).toHaveLength(plainRows.length);
         for (const [index, row] of itemRows().entries()) {
             expect(row.isEqualNode(plainRows[index])).toBe(true);
@@ -408,11 +298,7 @@ describe("MissionScreen", () => {
             )
             .mockResolvedValueOnce(null);
         render({ onClose });
-        click(
-            [...document.querySelectorAll(".mn_TasksCard .mn_PillButton")].find(
-                (b) => b.textContent === "Close mission…",
-            )!,
-        );
+        click(document.querySelector(".mn_BriefFoot_close"));
         const dialog = document.querySelector('[role="dialog"]')!;
         expect(dialog.textContent).toContain("Close with 3 items still open?");
         const confirm = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Close mission")!;
@@ -487,8 +373,7 @@ describe("MissionScreen", () => {
         });
         expect(text(".mn_StateTag")).toEqual(["Handed to bob"]);
         expect(document.querySelector(".mn_ClosedCard")!.textContent).toContain("Done and shipped.");
-        expect(text(".mn_MissionHost .mn_ScreenEmpty > span")).toContain("Closed");
-        expect(document.querySelector(".mn_CardActions")).toBeNull();
+        expect(document.querySelector(".mn_BriefFoot_close")).toBeNull();
         expect(document.querySelector('[aria-label="Mission actions"]')).toBeNull();
     });
 
@@ -525,8 +410,9 @@ describe("MissionScreen", () => {
             )
             .mockResolvedValueOnce({ items: [item], cursor: null });
         render({ loadClosedItems });
-        expect(loadClosedItems).not.toHaveBeenCalled();
-        await act(async () => button("Board").click());
+        await act(async () => {});
+        expect(loadClosedItems).toHaveBeenCalledTimes(1);
+        click(button("Board"));
         expect(text(".mn_BoardColumn .mn_Empty")).toContain("None found yet.");
         click(button("Overview"));
         click(button("Board"));
@@ -554,6 +440,8 @@ describe("MissionScreen", () => {
             ...client.getSnapshot(),
             session: { serverUrl: "https://example.com", username: "alice" },
         } as ClientState);
+        jest.spyOn(client, "readItem").mockResolvedValue(null);
+        jest.spyOn(client, "fetchMissionClosedItems").mockResolvedValue({ items: [], cursor: null });
         const copy = jest.spyOn(clipboard, "copyText").mockResolvedValueOnce(true).mockResolvedValueOnce(false);
         try {
             act(() => root.render(<MissionMount client={client} detail={detail()} onBack={jest.fn()} />));
@@ -585,6 +473,8 @@ describe("TrackerPane with look.mission", () => {
         jest.spyOn(client, "loadMissions").mockResolvedValue(undefined as never);
         jest.spyOn(client, "loadMission").mockResolvedValue(undefined as never);
         jest.spyOn(client, "loadProjects").mockResolvedValue(undefined as never);
+        jest.spyOn(client, "readItem").mockResolvedValue(null);
+        jest.spyOn(client, "fetchMissionClosedItems").mockResolvedValue({ items: [], cursor: null });
         act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
     }
 
@@ -600,6 +490,7 @@ describe("TrackerPane with look.mission", () => {
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
         // The page has its own head, so the tracker's title and tabs give way to it.
         expect(container.querySelector(".mj_TrackerPane")!.getAttribute("data-head")).toBe("page");
+        expect(container.querySelector(".mn_MissionHost")!.getAttribute("data-layout")).toBe("brief");
         expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("Fix hidden-tab battery drain");
         expect(container.querySelector(".mn_ProjectChip")!.textContent).toBe("Reliability");
         act(() => setLook("mission", "current"));

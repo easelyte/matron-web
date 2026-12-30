@@ -142,18 +142,10 @@ export const CASES = [
     },
     { name: "project", kind: "secondary", query: "screen=project", scope: ".mn_ProjectHost", enforce: true },
     {
-        name: "mission",
-        kind: "secondary",
-        query: "screen=mission",
-        scope: ".mn_MissionHost",
-        ready: ".mn_ConvoRow",
-        enforce: true,
-    },
-    {
-        // The brief layout staged behind look.mission=next, with the head's health and due marks.
+        // The mission brief with health and due marks.
         name: "mission-brief",
         kind: "brief",
-        query: "screen=mission&look.mission=next&health=risk&due=2026-06-12",
+        query: "screen=mission&look.mission=new&health=risk&due=2026-06-12",
         scope: ".mn_MissionHost",
         ready: ".mn_BriefLead",
         enforce: true,
