@@ -16,7 +16,9 @@ import React from "react";
 import type { Memory, MemoryType } from "../types";
 import { formatRelativeTime, oneLine } from "./format";
 import { memoryScope, scopeSummary } from "./memory-scope";
-import "./memories-list.pcss";
+
+// The released app shows the new Memories; these styles are for the look switch in tests and fixtures.
+if (process.env.MATRON_FIXTURES !== "false") require("./memories-list.pcss");
 
 export function memoryTypeLabel(type: MemoryType): string {
     switch (type) {
