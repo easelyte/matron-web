@@ -2776,6 +2776,7 @@ function mountChats(): void {
         googleMode ? googleVersion(googleMode) : editMode ? (docsShareMode !== "edit-shared" ? 6 : 7) : undefined,
         editMode ? proposalEditMarkdown : undefined,
     );
+    if (editMode) state.conversations = state.conversations.map((chat) => ({ ...chat, agent_kind: "claude" }));
     if (docsShareMode && state.session) {
         state.session = {
             ...state.session,

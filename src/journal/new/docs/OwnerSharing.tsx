@@ -8,10 +8,11 @@ Please see LICENSE files in the repository root for full details.
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
-import { DocSharePicker } from "../../deferred-ui";
+import { DocSharePicker } from "./deferred-picker";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 import { ShareAccess } from "./ShareAccess";
 import type { ChatDocs } from "./context";
+import { OwnerEditButton } from "./DocumentEditor";
 import { downloadDocument } from "./document";
 import { ShareComments } from "./ShareComments";
 import { clearShareDrafts } from "./share-drafts";
@@ -67,8 +68,8 @@ export default function OwnerSharing({
     useLayoutEffect(() => {
         if (lastShare.current && (view.state.paused || (data && !archive && lastShare.current !== live?.share_id)))
             clearShareDrafts(docs.account, lastShare.current);
+        if (data && !archive) lastShare.current = live?.share_id;
         if (live) {
-            lastShare.current = live.share_id;
             recipients.current.set(live.share_id, live.recipient_label);
         }
     }, [live, data, archive, view.state.paused, docs.account]);
@@ -106,6 +107,22 @@ export default function OwnerSharing({
     );
     return (
         <>
+            {shareSlot &&
+                docs.editClient &&
+                createPortal(
+                    <OwnerEditButton
+                        client={docs.editClient}
+                        account={docs.account}
+                        id={summary.id}
+                        title={summary.title}
+                        share={live?.share_id ?? lastShare.current}
+                        updated={() => {
+                            view.restart();
+                            docs.source.retry();
+                        }}
+                    />,
+                    shareSlot,
+                )}
             {shareSlot &&
                 (!live || google !== undefined) &&
                 data &&

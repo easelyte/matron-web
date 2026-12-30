@@ -308,7 +308,7 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { useChatSidePanelMemory } from "./new/side-panel/use-chat-side-panel";
 import { ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ChatDocsContext, DocsSourceContext, type ChatDocs } from "./new/docs/context";
-import { DocsController, DocSharePicker } from "./deferred-ui";
+import { DocsController, DocShareAskWindow } from "./deferred-ui";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 
@@ -11274,28 +11274,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         },
         state.selectedConversationId,
     );
-    const closeDoc = docs?.close;
-    const openDocLink = useCallback<MatronJournalClient["openTrackerLink"]>(
-        (kind, target) => {
-            closeDoc?.();
-            client.openTrackerLink(kind, target);
-        },
-        [client, closeDoc],
-    );
     const docPanel = docs?.selected && (
         <docs.Panel
-            writable={
-                composerConvo === docs.conversationId &&
-                state.connection === "online" &&
-                !state.archivedIds.has(docs.conversationId) &&
-                selected?.session_state !== "closed" &&
-                selected?.session_state !== "archived" &&
-                !failedSends(state.pendingMessages, state.composerAttachments[docs.conversationId]).size
-            }
             docs={docs}
             narrow={narrowDocs}
             host={chatAreaRef}
-            onTrackerLink={openDocLink}
+            client={client}
+            composerConversationId={composerConvo}
         />
     );
     const chatView = state.selectedConversationId ? (
@@ -11564,18 +11549,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                         client={client}
                                         conversationId={docsChat}
                                         account={state.session}
-                                        agent={
-                                            selected?.agent_kind === "claude"
-                                                ? "Claude"
-                                                : selected?.agent_kind === "codex"
-                                                  ? "Codex"
-                                                  : chatsSkin.streamAgentName(state.events).replace(/^agent$/i, "Agent")
-                                        }
-                                        mission={
-                                            state.conversationMissions?.convoId === docsChat
-                                                ? state.conversationMissions.links.find((link) => link.current)?.id
-                                                : undefined
-                                        }
+                                        streamAgentName={chatsSkin.streamAgentName}
                                         closeNeighbours={closePreviewNeighbours}
                                         neighboursOpen={Boolean(sidePane || inspectorOpen)}
                                         host={chatAreaRef}
@@ -11585,17 +11559,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 {app}
                             </ChatDocsContext.Provider>
                             {docAsk && docAsk.account === state.session && (
-                                <DocSharePicker
-                                    key={docAsk.doc_id}
-                                    client={client}
-                                    id={docAsk.doc_id}
-                                    ask={docAsk}
-                                    close={() => client.closeDocShareAsk()}
-                                    done={() => {
-                                        client.closeDocShareAsk();
-                                        void client.loadInbox();
-                                    }}
-                                />
+                                <DocShareAskWindow key={docAsk.doc_id} client={client} ask={docAsk} />
                             )}
                             {phoneHomeScreen &&
                                 createPortal(

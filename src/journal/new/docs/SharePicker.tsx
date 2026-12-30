@@ -49,6 +49,22 @@ interface Props {
     done: () => void;
 }
 
+export function DocShareAskWindow({ client, ask }: { client: MatronJournalClient; ask: DocShareAsk | DocsGoogleAsk }) {
+    const close = () => client.closeDocShareAsk();
+    return (
+        <SharePicker
+            client={client}
+            id={ask.doc_id}
+            ask={ask}
+            close={close}
+            done={() => {
+                close();
+                void client.loadInbox();
+            }}
+        />
+    );
+}
+
 export default function SharePicker({ ask, ...props }: Props) {
     if (!ask) return <ShareWindow {...props} />;
     const google = "email" in ask;

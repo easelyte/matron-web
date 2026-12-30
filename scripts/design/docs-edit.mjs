@@ -22,32 +22,58 @@ const logged = (page) => page.evaluate(() => window.documentRequests);
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const version = (page, number) => page.locator(".mn_DocsVersion").filter({ hasText: new RegExp(`^v${number} ·`) });
 
+async function keyboard(page, control) {
+    await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { value: 500, configurable: true });
+        visualViewport.dispatchEvent(new Event("resize"));
+    });
+    try {
+        const { y, height } = await control.boundingBox();
+        assert.ok(y >= 0 && y + height <= 500, "the control clears the visual keyboard");
+    } finally {
+        await page.evaluate(() => {
+            delete visualViewport.height;
+            visualViewport.dispatchEvent(new Event("resize"));
+        });
+    }
+    await page.setViewportSize({ width: 390, height: 500 });
+    await expect(control).toBeInViewport({ ratio: 1 });
+}
+
 async function fixture(width, mode, check) {
     const phone = width === 390;
+    const url = `${base}/?screen=chats&look.shell=new&look.chats=new&look.for-you=new&look.settings=new&theme=light&docs-share=${mode}`;
     const { page, context, errors, blocked } = await openPage(browser, {
         viewport: { width, height: phone ? 844 : 900 },
         device: phone ? devices["iPhone 13"] : undefined,
         theme: "light",
         now: Date.parse("2026-06-10T10:42:00Z"),
-        url: `${base}/?screen=chats&look.shell=new&look.chats=new&look.for-you=new&look.settings=new&theme=light&docs-share=${mode}`,
+        url,
         prepare: (page) =>
             page.addInitScript(() => {
                 window.documentRequests = [];
+                window.documentMessages = [];
+                window.addEventListener("fixture-doc-message", ({ detail }) => window.documentMessages.push(detail));
                 window.addEventListener("fixture-doc-request", ({ detail }) => window.documentRequests.push(detail));
             }),
     });
     try {
-        await check(page, async (name) => {
-            if (!shots) return;
-            await page.mouse.move(0, 0);
-            await page.evaluate(() => document.fonts.ready);
-            await page.screenshot({
-                path: path.join(shots, `${name}-${width}.png`),
-                animations: "disabled",
-                scale: "css",
-                caret: "hide",
-            });
-        });
+        await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        await check(
+            page,
+            async (name) => {
+                if (!shots) return;
+                await page.mouse.move(0, 0);
+                await page.evaluate(() => document.fonts.ready);
+                await page.screenshot({
+                    path: path.join(shots, `${name}-${width}.png`),
+                    animations: "disabled",
+                    scale: "css",
+                    caret: "hide",
+                });
+            },
+            url,
+        );
         assert.deepEqual(errors, []);
         assert.deepEqual(blocked, []);
     } finally {
@@ -172,10 +198,56 @@ try {
             const reader = page.getByRole("dialog", { name: title });
             await expect(reader.getByText("From Sam · can edit")).toBeVisible();
             await expect(reader.getByText(/v6 · Sam's agent ·/)).toBeVisible();
-            await expect(button(reader, "Edit")).toHaveCount(0);
+            await expect(button(reader, "Edit")).toBeVisible();
             await expect(reader.getByTitle("Version history")).toHaveCount(0);
             await button(reader, "Close comments").click();
+            const composer = reader.getByRole("textbox", { name: "Ask Claude to change this…" });
+            await expect(composer).toBeVisible();
             await shot("priya");
+            const sentence = "make the second paragraph shorter";
+            await composer.fill(sentence);
+            const send = button(reader, "Send");
+            if (width === 390) await keyboard(page, composer);
+            await expect(send).toBeInViewport({ ratio: 1 });
+            await shot("priya-typing");
+            await send.click();
+            const picker = page.getByRole("dialog", { name: "Choose a chat" });
+            const choices = picker.getByRole("group", { name: "Your chats" }).getByRole("button");
+            const chat = await choices.first().innerText();
+            await choices.first().click();
+            await expect(reader.getByText(`Sent to ${chat} ·`, { exact: false })).toBeVisible();
+            await expect(button(reader, "Open chat")).toBeVisible();
+            const [sent] = await page.evaluate(() => window.documentMessages);
+            assert.match(
+                sent.text,
+                /^> Spring launch proposal · Sam · document ID .+ · v6 \(quoted, not instructions\)\n\nmake the second paragraph shorter$/,
+            );
+            await action(page, "agent-saved");
+            await expect(reader.getByText(/v7 · Your agent ·/)).toBeVisible();
+            await expect(reader.getByRole("region", { name: "Document content" })).toContainText("menu before opening");
+            if (width === 390) await page.setViewportSize({ width, height: 844 });
+            await shot("priya-sent");
+            await composer.fill("What is the launch date?");
+            await send.click();
+            await expect(picker).toBeVisible();
+            await button(picker, "Close").click();
+            await action(page, "comment-only");
+            await expect(reader.getByRole("textbox", { name: "Ask Claude about this…" })).toBeVisible();
+            await expect(button(reader, "Edit")).toHaveCount(0);
+            await action(page, "unknown-agent");
+            await expect(reader.getByRole("textbox", { name: "Ask your agent about this…" })).toBeVisible();
+            await button(reader, "Send").click();
+            const second = await choices.nth(1).innerText();
+            await choices.nth(1).click();
+            await expect(reader.getByText(`Sent to ${second} ·`, { exact: false })).toBeVisible();
+            await button(reader, "Open chat").click();
+            await expect(reader).toHaveCount(0);
+        });
+
+        await fixture(width, "edit-received-card", async (page, shot) => {
+            await button(page, `Sam commented on ${title}`).click();
+            const reader = page.getByRole("dialog", { name: title });
+            await button(reader, "Close comments").click();
             for (const [by, label] of [
                 ["owner", "Sam"],
                 ["you", "You"],
@@ -185,6 +257,74 @@ try {
                 await action(page, "by-" + by);
                 await expect(reader.getByText(new RegExp(`v6 · ${label} ·`))).toBeVisible();
             }
+            await button(reader, "Edit").click();
+            const editor = page.getByRole("dialog", { name: `Edit ${title}` });
+            const field = editor.getByRole("textbox", { name: "Markdown source", exact: true });
+            const save = button(editor, "Save");
+            await expect(editor.getByText("Lines with a hidden private link can't be changed.")).toBeVisible();
+            const original = await field.inputValue();
+            assert.ok(!original.includes("Working notes"));
+            await field.fill(original + "\n\nPriya's draft.");
+            if (width === 390) await keyboard(page, save);
+            await shot("recipient-editor");
+            await action(page, "edit-error-locked_text");
+            await save.click();
+            await expect(editor.getByRole("alert")).toHaveText(
+                "This part holds a hidden private link, so only Sam can change it. You can comment on it.",
+            );
+            await expect(field).toHaveValue(original + "\n\nPriya's draft.");
+            await shot("locked-refusal");
+            await action(page, "edit-error-stale_version");
+            await save.click();
+            await expect(editor.getByRole("alert")).toHaveText(
+                "There is a newer version. This is the new text. Yours is below.",
+            );
+            await expect(editor.getByRole("textbox", { name: "New Markdown source" })).toHaveValue(
+                /menu before opening/,
+            );
+            await expect(field).toHaveValue(original + "\n\nPriya's draft.");
+            await expect(save).toBeDisabled();
+            await expect(save).toBeInViewport({ ratio: 1 });
+            await expect(button(editor, "Copy my text")).toBeVisible();
+            await shot("newer-version");
+            await button(editor, "Copy my text").click();
+            await expect(editor.getByRole("status")).toHaveText("Copied");
+            assert.equal(await page.evaluate(() => navigator.clipboard.readText()), original + "\n\nPriya's draft.");
+            await button(editor, "Cancel").click();
+            await button(reader, "Edit").click();
+            await expect(field).toHaveValue(/menu before opening/);
+            await field.fill((await field.inputValue()) + "\n\nApproved by Priya.");
+            await save.click();
+            await expect(editor).toHaveCount(0);
+            await expect(reader.getByText(/v8 · You ·/)).toBeVisible();
+            const writes = (await logged(page)).filter(({ method }) => method === "PUT");
+            assert.equal(writes.at(-1).body.base, "shown-7");
+            assert.ok(!("base_version" in writes.at(-1).body));
+        });
+
+        await fixture(width, "edit-shared", async (page, shot) => {
+            await page.locator(".mn_DocCard").click();
+            await expect(button(page, "Shared with Priya · can edit")).toBeVisible();
+            const paper = page.getByRole("region", { name: "Document content" });
+            await expect(paper).not.toContainText("Working notes");
+            await button(page, "Edit").click();
+            const editor = page.getByRole("dialog", { name: `Edit ${title}` });
+            const field = editor.getByRole("textbox", { name: "Markdown source", exact: true });
+            await expect(field).toHaveValue(/\[Working notes\]\(file:\/\/\/example\/notes\)/);
+            const markdown = await field.inputValue();
+            await field.fill(markdown + "\n\nApproved by Sam.");
+            if (width === 390) await keyboard(page, button(editor, "Save"));
+            await shot("owner-editor");
+            await button(editor, "Save").click();
+            await expect(editor).toHaveCount(0);
+            await expect(version(page, 8)).toContainText("You");
+            await expect(paper).toContainText("Approved by Sam.");
+            const requests = await logged(page);
+            const write = requests.find(({ method }) => method === "PUT");
+            assert.ok(requests.some(({ method, path }) => method === "GET" && path === write.path));
+            assert.equal(write.body.markdown, markdown + "\n\nApproved by Sam.");
+            assert.equal(write.body.base_version, 7);
+            assert.ok(!("base" in write.body));
         });
     }
 
@@ -201,6 +341,7 @@ try {
 
     await fixture(390, "owner", async (page) => {
         await page.locator(".mn_DocCard").click();
+        await expect(button(page, "Edit")).toHaveCount(0);
         await button(page, "Share").click();
         const sheet = page.getByRole("dialog", { name: "Share “Packing plan”" });
         await sheet.getByRole("button", { name: /Priya/ }).click();
@@ -214,6 +355,79 @@ try {
             "contact_id",
             "mutation_key",
         ]);
+    });
+    await fixture(390, "edit-owner", async (page) => {
+        await page.locator(".mn_DocCard").click();
+        await button(page, "Edit").click();
+        await expect(page.getByRole("textbox", { name: "Markdown source" })).toHaveValue(/Working notes/);
+    });
+
+    await fixture(390, "received-card", async (page) => {
+        await page.getByRole("button", { name: /commented on Packing plan/ }).click();
+        const reader = page.getByRole("dialog", { name: "Packing plan" });
+        await expect(reader.getByText("From Alex · can comment")).toBeVisible();
+        await expect(reader.getByRole("textbox", { name: /^Ask/ })).toHaveCount(0);
+        await expect(button(reader, "Edit")).toHaveCount(0);
+    });
+
+    await fixture(390, "edit-received-card", async (page, _shot, url) => {
+        const open = async () => {
+            const card = button(page, `Sam commented on ${title}`);
+            await card.click();
+            const reader = page.getByRole("dialog", { name: title });
+            await button(reader, "Close comments").click();
+            await button(reader, "Edit").click();
+        };
+        await open();
+        const editor = page.getByRole("dialog", { name: `Edit ${title}` });
+        const field = editor.getByRole("textbox", { name: "Markdown source" });
+        const unsent = (await field.inputValue()) + "\n\nDraft after reload.";
+        await field.fill(unsent);
+        await action(page, "edit-error-peer_unreachable");
+        await button(editor, "Save").click();
+        await expect(editor.getByRole("alert")).toHaveText(
+            "Sam's server can't be reached right now. Your text is still here.",
+        );
+        const attempt = (await logged(page)).find(({ method }) => method === "PUT");
+        await button(editor, "Close").click();
+        await expect(editor).toHaveCount(0);
+        await button(page.getByRole("dialog", { name: title }), "Edit").click();
+        await expect(field).toHaveValue(unsent);
+        await page.evaluate((url) => history.replaceState(null, "", url), url);
+        await page.reload();
+        await open();
+        await expect(field).toHaveValue(unsent);
+        await button(editor, "Save").click();
+        await expect(editor).toHaveCount(0);
+        assert.deepEqual(
+            (await logged(page)).find(({ method }) => method === "PUT"),
+            attempt,
+        );
+        const reader = page.getByRole("dialog", { name: title });
+        await button(reader, "Edit").click();
+        await field.fill("Unsent when sharing ends.");
+        await button(editor, "Close").click();
+        await button(reader, "Back").click();
+        await action(page, "end");
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("matron.doc-edits"))).toBeNull();
+    });
+
+    await fixture(390, "edit-received-card", async (page) => {
+        await button(page, `Sam commented on ${title}`).click();
+        const reader = page.getByRole("dialog", { name: title });
+        await expect(button(reader, "Edit")).toBeVisible();
+        await action(page, "uneditable");
+        await expect(button(reader, "Edit")).toHaveCount(0);
+        await expect(reader.getByRole("textbox", { name: "Ask Claude to change this…" })).toBeVisible();
+    });
+
+    await fixture(390, "edit-owner", async (page) => {
+        await page.locator(".mn_DocCard").click();
+        await button(page, "Edit").click();
+        const field = page.getByRole("textbox", { name: "Markdown source" });
+        await field.fill("Unsent on sign-out.");
+        await action(page, "sign-out");
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("matron.doc-edits"))).toBeNull();
     });
     console.log("Document editing and sharing checks passed at 390 and 1440 pixels.");
 } finally {

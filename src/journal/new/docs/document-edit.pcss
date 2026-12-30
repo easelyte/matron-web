@@ -1,0 +1,87 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_DocMessage {
+    flex: none;
+    padding: var(--matron-space-3) var(--matron-space-6) max(var(--matron-space-3), env(safe-area-inset-bottom));
+}
+
+[data-look="new"] .mn_DocMessage_inner {
+    max-inline-size: var(--matron-width-read);
+    margin-inline: auto;
+}
+
+[data-look="new"] .mn_DocMessage label,
+[data-look="new"] .mn_DocMessage p {
+    display: block;
+    margin: 0 0 var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocMessage p {
+    margin: var(--matron-space-2) 0 0;
+}
+
+[data-look="new"] .mn_DocMessage .mj_Composer_wrapper {
+    width: 100%;
+    margin: 0;
+}
+
+[data-look="new"].mn_DocEditor,
+[data-look="new"].mn_DocShare_page:has(.mn_DocMessage) {
+    box-sizing: border-box;
+    inset-block-start: var(--mn-doc-viewport-top, 0px);
+    block-size: var(--mn-doc-viewport, 100%);
+}
+
+[data-look="new"].mn_DocEditor .mn_Sheet {
+    inline-size: min(100%, var(--matron-width-sheet));
+    max-block-size: 100%;
+}
+
+[data-look="new"].mn_DocEditor .mn_Sheet_body {
+    min-block-size: 0;
+    overflow: auto;
+}
+
+[data-look="new"].mn_DocEditor .mn_Sheet_footer {
+    flex: none;
+}
+
+[data-look="new"] .mn_DocEditor_fields {
+    display: grid;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_DocEditor_fields p {
+    margin: 0;
+}
+
+[data-look="new"] .mn_DocEditor_fields textarea {
+    inline-size: 100%;
+    box-sizing: border-box;
+    padding: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font: inherit;
+    resize: vertical;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_DocEditor .mn_PillButton,
+    [data-look="new"] .mn_DocEditor_fields .mn_DocsAction {
+        min-block-size: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_DocMessage textarea,
+    [data-look="new"] .mn_DocEditor_fields textarea {
+        font-size: max(16px, var(--matron-type-body));
+    }
+}

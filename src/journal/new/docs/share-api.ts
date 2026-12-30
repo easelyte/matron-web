@@ -38,6 +38,8 @@ export interface SharedSummary {
 }
 
 export interface Received extends SharedSummary {
+    base?: string;
+    editable?: boolean;
     markdown: string;
     threads: Thread[];
 }

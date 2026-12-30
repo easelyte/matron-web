@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DocSharePicker } from "../../deferred-ui";
+import { DocSharePicker } from "./deferred-picker";
 import { accessKey, type GoogleFile, type OlderFile } from "./google-api";
 import { tapHeld, useOwnTap, type GoogleStore, type OwnTap } from "./google-store";
 import GoogleReview from "./GoogleReview";

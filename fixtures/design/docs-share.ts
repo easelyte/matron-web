@@ -37,6 +37,24 @@ export function installDocsShare(
     let peerError: string | undefined;
     let restoreAttempt: object | undefined;
     let failRestore = false;
+    let editError: string | undefined;
+    let editable = true;
+    const privateLink = "\n\n[Working notes](file:///example/notes)";
+    const fullText = () => text() + privateLink;
+    const base = () => "shown-" + summary().version;
+    function advance(markdown: string, who: NonNullable<Received["last_by"]>) {
+        if (!editing) return;
+        const next = summary().version + 1;
+        editing.setProposalVersion(next, markdown);
+        versions.unshift({
+            version: next,
+            title: summary().title,
+            updated_at: now,
+            by_name: who === "owner" ? "You" : "Priya",
+        });
+        lastBy = who;
+        live("changed");
+    }
     const authors = ["Priya", "You", "Claude", "Priya's agent"];
     const versions = authors
         .map((by_name, index) => ({
@@ -146,8 +164,9 @@ export function installDocsShare(
     };
     const inbox = () => (ask ? [askItem] : mode !== "ask" && shared && !seen ? [item] : []);
     client.loadInbox = async () => internal.patch({ inboxItems: inbox() });
-    client.sendMessage = async (text) => {
+    client.sendMessage = async (text, id) => {
         window.dispatchEvent(new CustomEvent("fixture-doc-share-sent", { detail: text }));
+        window.dispatchEvent(new CustomEvent("fixture-doc-message", { detail: { text, id } }));
         return true;
     };
     const live = (op: "changed" | "ended") => {
@@ -168,6 +187,20 @@ export function installDocsShare(
         } else if (action === "peer_unsupported" || action === "peer_unreachable") peerError = action;
         else if (action === "peer-ok") peerError = undefined;
         else if (action === "fail-restore") failRestore = true;
+        else if (action.startsWith("edit-error-")) editError = action.slice("edit-error-".length);
+        else if (action === "comment-only") {
+            role = "comment";
+            live("changed");
+        } else if (action === "uneditable") {
+            editable = false;
+            live("changed");
+        } else if (action === "unknown-agent") {
+            internal.patch({
+                conversations: client.getSnapshot().conversations.map((chat) => ({ ...chat, agent_kind: null })),
+            });
+        } else if (action === "agent-saved") advance(proposalEditMarkdown(7), "your_agent");
+        else if (action === "owner-saved") advance(proposalEditMarkdown(7), "owner_agent");
+        else if (action === "sign-out") void client.logout();
         else if (action.startsWith("by-")) {
             lastBy = action.slice(3) as typeof lastBy;
             live("changed");
@@ -226,7 +259,7 @@ export function installDocsShare(
         const path = url.pathname;
         const method = init?.method ?? "GET";
         const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
-        if (path.startsWith(root))
+        if (path.startsWith(root) || (editing && path === receivedPath))
             window.dispatchEvent(new CustomEvent("fixture-doc-request", { detail: { path, method, body } }));
         const peerFailure = () => json({ error: peerError }, peerError === "peer_unreachable" ? 503 : 409);
         if (path === root + "/share" && method === "POST") {
@@ -262,6 +295,36 @@ export function installDocsShare(
         }
         if (path === "/docs/shared-with-me") return json({ shares: shared ? [summary()] : [], next_cursor: null });
         if (path === ownerPath) return json(owner(url));
+        if (editing && path === root && method === "GET")
+            return json({ ...editing.proposalVersion(), markdown: fullText() });
+        if (editing && method === "PUT" && (path === root || path === receivedPath)) {
+            const owner = path === root;
+            if (!owner && !shared) return missing();
+            if (!owner && role !== "edit") return json({ error: "edit_not_allowed" }, 403);
+            if (editError) {
+                const error = editError;
+                editError = undefined;
+                if (error === "stale_version") advance(proposalEditMarkdown(7), "owner_agent");
+                return json(
+                    { error },
+                    (
+                        {
+                            peer_unreachable: 503,
+                            private_address: 400,
+                            hidden_characters: 400,
+                            markdown_too_large: 413,
+                            share_paused: 423,
+                            edit_not_allowed: 403,
+                        } as Record<string, number>
+                    )[error] ?? 409,
+                );
+            }
+            if ((owner ? body.base_version !== summary().version : body.base !== base()) || !body.mutation_key)
+                return json({ error: "stale_version" }, 409);
+            if (owner && !body.markdown.includes(privateLink)) return json({ error: "private_address" }, 400);
+            advance(owner ? body.markdown.replace(privateLink, "") : body.markdown, owner ? "owner" : "you");
+            return owner ? json({ doc: editing.proposalVersion() }) : json({ version: summary().version, revision });
+        }
         if (editing && path === root + "/versions") {
             return json({ versions: versions.filter((item) => item.version <= summary().version) });
         }
@@ -299,7 +362,12 @@ export function installDocsShare(
         if (path === receivedPath) {
             if (!shared) return missing();
             if (readStatus) return json({}, readStatus);
-            const response = json({ ...summary(), markdown: text(), threads: editing ? [] : threads });
+            const response = json({
+                ...summary(),
+                markdown: text(),
+                threads: editing ? [] : threads,
+                ...(editing && { editable: role === "edit" && editable, ...(role === "edit" && { base: base() }) }),
+            });
             if (holdNext) {
                 holdNext = false;
                 await new Promise<void>((resolve) => {
