@@ -279,6 +279,8 @@ it("offers the newer text for editing and keeps the previous draft below it", as
     expect(source().readOnly).toBe(false);
     expect(yours?.value).toBe(draft);
     expect(yours?.isConnected).toBe(true);
+    // Saving the untouched new text would only drop the person's own.
+    expect((button("Save", editor()) as HTMLButtonElement).disabled).toBe(true);
     await enter(source(), newer + " Approved.");
     await press("Save", editor());
     expect(write).toHaveBeenLastCalledWith(receivedPath, {

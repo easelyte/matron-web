@@ -293,7 +293,7 @@ export function DocumentEditor({
                     ) : (
                         !readOnly && (
                             <PillButton
-                                disabled={!head || !draft || !opened || busy || waiting}
+                                disabled={!head || !draft || !opened || busy || waiting || (draft.clean && !newer)}
                                 onClick={() => void save()}
                             >
                                 {busy ? "Saving…" : "Save"}
