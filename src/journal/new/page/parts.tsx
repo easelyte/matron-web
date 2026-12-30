@@ -78,7 +78,7 @@ export function NeedRow({
     onOpen: (num: number) => void;
 }): React.ReactElement {
     return (
-        <button type="button" className="mn_NeedRow" onClick={() => onOpen(item.num)}>
+        <button type="button" className="mn_NeedRow" data-mission-item={item.num} onClick={() => onOpen(item.num)}>
             <span className="mn_NeedRow_head">
                 <KindGlyph kind={item.kind} />
                 <span className="mn_Num">#{item.num}</span>
@@ -100,7 +100,7 @@ export function MiniRow({
     onOpen: (num: number) => void;
 }): React.ReactElement {
     return (
-        <button type="button" className="mn_MiniRow" onClick={() => onOpen(item.num)}>
+        <button type="button" className="mn_MiniRow" data-mission-item={item.num} onClick={() => onOpen(item.num)}>
             <KindGlyph kind={item.kind} />
             <span className="mn_MiniRow_text">
                 <span className="mn_Num">#{item.num}</span> {item.title}

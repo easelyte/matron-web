@@ -38,6 +38,11 @@ export function SharedItemLoading(): React.ReactElement {
 }
 
 /** The item detail's own head with only the way back, over what there is to say. */
+export function focusSharedBack(element: HTMLDivElement | null): void {
+    if (document.activeElement === document.body)
+        element?.querySelector<HTMLElement>('[aria-label="Back to Mission"]')?.focus({ preventScroll: true });
+}
+
 export function SharedItemFrame({
     onBack,
     children,
@@ -46,7 +51,7 @@ export function SharedItemFrame({
     children: React.ReactNode;
 }): React.ReactElement {
     return (
-        <div className="mn_SharedItem">
+        <div className="mn_SharedItem" ref={focusSharedBack}>
             <ItemSkin>
                 <div className="mj_TrackerDetail">
                     <div className="mj_TrackerDetail_head">

@@ -15,7 +15,7 @@ import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import type { MatronJournalClient } from "./client";
 import { CloseIcon, CodeBracketsIcon, DownloadIcon } from "./icons";
-import { exceedsMarkdownRenderLimit, MarkdownBody } from "./markdown";
+import { exceedsMarkdownRenderLimit, MarkdownBody, OwnerLocalFilesContext } from "./markdown";
 import { loadMarkdownText, type MarkdownPreviewTarget } from "./markdown-preview";
 
 type LoadState =
@@ -222,7 +222,9 @@ export function MarkdownPreviewPanel({
                     <div className="mj_MdPreview_note">This file is too long to format, so it is shown as text.</div>
                 ) : null}
                 <div className="mj_Markdown mj_MdPreview_doc">
-                    <MarkdownBody text={load.text} label={`md-preview-${target.blobRef}`} variant="document" />
+                    <OwnerLocalFilesContext.Provider value={Boolean(target.scope)}>
+                        <MarkdownBody text={load.text} label={`md-preview-${target.blobRef}`} variant="document" />
+                    </OwnerLocalFilesContext.Provider>
                 </div>
             </>
         );

@@ -154,7 +154,7 @@ export interface SharedItemHost {
     /** A write landed. `queued`: the owner's journal is another one and has yet to take it. */
     onWritten: (queued: boolean) => Promise<void>;
     /** Read it again: something says the share may have ended. */
-    onDoubt: () => void;
+    onDoubt: (denied?: boolean) => void;
     onNotice: (text: string) => void;
     onOpenItem: (id: string) => void;
     onBack: () => void;
@@ -174,7 +174,13 @@ export function sharedItemClient(host: () => SharedItemHost): MatronJournalClien
             await host().onWritten((out as { queued?: boolean } | undefined)?.queued === true);
             return null;
         } catch (error) {
-            if (isTrackerNotFound(error)) host().onDoubt();
+            if (
+                error instanceof JournalApiError &&
+                (error.status === 403 ||
+                    isTrackerNotFound(error) ||
+                    (error.status === 409 && error.body?.blocked_by === "closed"))
+            )
+                host().onDoubt(error.status === 404);
             return writeFailure(error, personName(mission));
         }
     };
@@ -188,10 +194,25 @@ export function sharedItemClient(host: () => SharedItemHost): MatronJournalClien
         if (num === mission.num) return onBack();
         const listed = items.find((item) => item.num === num);
         if (listed) return onOpenItem(listed.id);
+        const generation = client.sessionGeneration;
+        const current = (): boolean => generation === client.sessionGeneration;
+        const unavailable = `You can't open #${num} from here.`;
+        const failed = `Couldn't open #${num}. Check your connection and try again.`;
         const outcome = await client.trackerLinkInfo(ownerKey(mission), num);
-        if (outcome.status === "found" && outcome.hit.kind === "item") host().onOpenItem(outcome.hit.id);
-        else if (outcome.status === "failed") onNotice(`Couldn't open #${num}. Check your connection and try again.`);
-        else onNotice(`You can't open #${num} from here.`);
+        if (!current()) return;
+        if (outcome.status !== "found" || outcome.hit.kind !== "item")
+            return onNotice(outcome.status === "failed" ? failed : unavailable);
+        const { id } = outcome.hit;
+        try {
+            // The number lookup may omit the parent for items.
+            const parent = outcome.hit.mission?.id ?? (await client.timelineApi().item(id)).item.mission_id;
+            if (current()) {
+                if (parent === mission.id) onOpenItem(id);
+                else onNotice(unavailable);
+            }
+        } catch (error) {
+            if (current()) onNotice(isTrackerNotFound(error) ? unavailable : failed);
+        }
     };
     const openTrackerLink: TrackerLinkHandler = (kind, target) => {
         const { client, mission, onNotice } = host();

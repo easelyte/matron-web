@@ -20,6 +20,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import type { MatronJournalClient } from "../../client";
 import type { FileMeta, FilesApiLike } from "../../files/filesApi";
 import type { RendererProps } from "../../files/preview/types";
+import { OwnerLocalFilesContext } from "../../markdown";
 import type { LoadedPdf } from "../../pdf-render";
 import type { FilePreviewRequest, FilePreviewSource } from "./open";
 import type { PreviewParts } from "./parts";
@@ -345,7 +346,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                         <PreviewStatus variant="loading">Loading…</PreviewStatus>
                     ) : (
                         <MediaErrorContext.Provider value={PanelMediaError}>
-                            <PreviewBody key={key} api={api} path={apiPath} filename={name} meta={loadedMeta} />
+                            <OwnerLocalFilesContext.Provider value={Boolean(request.scope)}>
+                                <PreviewBody key={key} api={api} path={apiPath} filename={name} meta={loadedMeta} />
+                            </OwnerLocalFilesContext.Provider>
                         </MediaErrorContext.Provider>
                     )}
                 </div>

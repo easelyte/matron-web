@@ -127,6 +127,7 @@ describe("another person's item in the viewer's words", () => {
 
 describe("the stand-in client", () => {
     const api = {
+        item: jest.fn(),
         postItemComment: jest.fn(),
         closeItem: jest.fn(),
         reopenItem: jest.fn(),
@@ -195,7 +196,7 @@ describe("the stand-in client", () => {
 
     it.each([
         [403, undefined, "Priya lets you read this now, not change it.", true],
-        [409, { blocked_by: "closed" }, "Priya closed this mission.", false],
+        [409, { blocked_by: "closed" }, "Priya closed this mission.", true],
         [409, {}, "This changed in the meantime. Check it and try again.", false],
         [404, undefined, expect.any(String), true],
     ])("explains a refused write: %s %j", async (status, body, words, doubted) => {
@@ -227,6 +228,22 @@ describe("the stand-in client", () => {
         await settle();
         expect(lookup).toHaveBeenCalledWith(ownerKey(near), 12);
         expect(host.onNotice).toHaveBeenLastCalledWith("You can't open #12 from here.");
+
+        (host.onOpenItem as jest.Mock).mockClear();
+        lookup.mockResolvedValueOnce({
+            status: "found",
+            hit: { kind: "item", id: "it_elsewhere", mission: { id: "ms_elsewhere", num: 23 } },
+        });
+        stand.openTrackerLink("item", "13");
+        await settle();
+        expect(host.onOpenItem).not.toHaveBeenCalled();
+        expect(host.onNotice).toHaveBeenLastCalledWith("You can't open #13 from here.");
+
+        lookup.mockResolvedValueOnce({ status: "found", hit: { kind: "item", id: "it_closed" } });
+        api.item.mockResolvedValueOnce({ item: { mission_id: near.id } });
+        stand.openTrackerLink("item", "14");
+        await settle();
+        expect(host.onOpenItem).toHaveBeenLastCalledWith("it_closed");
 
         stand.openTrackerLink("convo", "c1");
         expect(host.onNotice).toHaveBeenLastCalledWith("That chat is Priya's.");

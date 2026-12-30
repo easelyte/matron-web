@@ -14,6 +14,8 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { PeopleChatQuote } from "../people-chat-quotes";
+import { sharedAttachmentScope } from "../new/file-preview/shared-scope";
+
 import React, { useEffect, useMemo, useState } from "react";
 
 import { isMediaExpiredError } from "../api";
@@ -171,8 +173,9 @@ function AttachmentNameChip({
                 aria-label={`Preview ${attachment.name}`}
                 {...attrs()}
                 {...cardAttrs}
-                onClick={() =>
+                onClick={(event) =>
                     markdownPreview.openMarkdownPreview({
+                        scope: sharedAttachmentScope(event.currentTarget),
                         blobRef: attachment.blob_ref,
                         name: attachment.name || "attachment.md",
                         size: attachment.size,

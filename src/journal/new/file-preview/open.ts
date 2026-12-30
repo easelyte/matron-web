@@ -24,6 +24,7 @@ export type FilePreviewSource =
     { kind: "blob"; blobRef: string; name: string; mime: string; size: number } | { kind: "path"; path: string };
 
 export interface FilePreviewRequest {
+    scope?: AbortSignal;
     source: FilePreviewSource;
     /** What the chip does on its own: the full viewer, or a download. Open runs it. */
     open: (opener: HTMLElement) => void;
