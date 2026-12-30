@@ -5,94 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* ---------- Folds ---------- */
-
-[data-look="new"] .mn_PjFolds {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-3);
-}
-
-[data-look="new"] .mn_PjFold {
-    min-width: 0;
-}
-
-[data-look="new"] .mn_PjFold_summary {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-4);
-    padding: var(--matron-space-4) var(--matron-space-5);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-chip);
-    background: var(--matron-surface-card);
-    font-size: var(--matron-type-body);
-    list-style: none;
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_PjFold[open] .mn_PjFold_summary {
-    border-bottom-color: transparent;
-    border-radius: var(--matron-radius-chip) var(--matron-radius-chip) 0 0;
-}
-
-[data-look="new"] .mn_PjFold_summary::-webkit-details-marker {
-    display: none;
-}
-
-[data-look="new"] .mn_PjFold_icon {
-    display: inline-grid;
-    color: var(--matron-text-tertiary);
-}
-
-[data-look="new"] .mn_PjFold_icon svg {
-    width: var(--matron-size-glyph-control);
-    height: var(--matron-size-glyph-control);
-}
-
-[data-look="new"] .mn_PjFold_title {
-    font-weight: var(--matron-weight-semibold);
-}
-
-[data-look="new"] .mn_PjFold_count {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mn_PjFold_chevron {
-    width: var(--matron-space-3);
-    height: var(--matron-space-3);
-    border-right: var(--matron-border-hair) solid var(--matron-text-tertiary);
-    border-bottom: var(--matron-border-hair) solid var(--matron-text-tertiary);
-    transform: rotate(-45deg);
-}
-
-[data-look="new"] .mn_PjFold[open] .mn_PjFold_chevron {
-    transform: rotate(45deg);
-}
-
-[data-look="new"] .mn_PjFold_body {
-    padding: 0 var(--matron-space-5) var(--matron-space-4);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-top: 0;
-    border-radius: 0 0 var(--matron-radius-chip) var(--matron-radius-chip);
-    background: var(--matron-surface-card);
-}
-
-[data-look="new"] .mn_PjBoxes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--matron-space-3) var(--matron-space-6);
-    margin: 0;
-    font-size: var(--matron-type-meta);
-}
-
-[data-look="new"] .mn_PjAbout {
-    margin: 0;
-    font-size: var(--matron-type-body);
-    line-height: var(--matron-line-body-ratio);
-    white-space: pre-wrap;
-}
-
 /* ---------- Sheets ---------- */
 
 [data-look="new"] .mn_SheetText {
@@ -106,17 +18,7 @@ Please see LICENSE files in the repository root for full details.
     resize: none;
 }
 
-/* Phone widths: the folds' headers take a 44 tap area, as the shared rows do (../page/page.pcss). */
-@container page (max-width: 599px) {
-    [data-look="new"] .mn_PjFold_summary {
-        min-height: var(--matron-height-glass);
-        box-sizing: border-box;
-    }
-}
-
 [data-look="new"] .mn_PjSummaryHost .mn_Page {
-    --project-gap: var(--matron-height-pill);
-    --project-dot: var(--matron-radius-chip);
     --project-rule: color-mix(in srgb, var(--matron-text-primary) 10%, transparent);
     --project-control: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
     gap: 0;
@@ -135,10 +37,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* Beside the Projects column the back link is redundant. */
 [data-look="new"] [data-side="on"] .mn_ProjectHost .mn_Back,
-[data-look="new"]
-    [data-side="on"]
-    .mn_PjSummaryHost
-    .mn_PageHead:has(> .mn_Back):not(:has(.mn_PjNote, .mn_ShellHistory)) {
+[data-look="new"] [data-side="on"] .mn_PjSummaryHost .mn_PageHead:has(> .mn_Back):not(:has(.mn_ShellHistory)) {
     display: none;
 }
 
@@ -184,43 +83,7 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_PjBody[data-project-view="summary"] > * + * {
-    margin-block-start: var(--project-gap);
-}
-
-[data-look="new"] .mn_PjBody[data-project-view="summary"] > .mn_PjTitle:not(:first-child) {
-    margin-block-start: var(--matron-height-pill);
-}
-
-[data-look="new"] .mn_PjBody[data-project-view="summary"] > .mn_PjSentence {
-    margin-block-start: var(--matron-space-5);
-}
-
-[data-look="new"] .mn_PjTitle {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--matron-space-6);
-}
-
-[data-look="new"] .mn_PjTitle .mn_IconButton {
-    flex: 0 0 var(--matron-height-control);
-    height: var(--matron-height-pill);
-    border-radius: calc(var(--matron-radius-chip) - var(--matron-space-1));
-    background: var(--project-control);
-}
-
-[data-look="new"] .mn_PjTitle .mn_IconButton svg {
-    width: var(--matron-type-row-title);
-    height: var(--matron-type-row-title);
-}
-
-/* The project's one-line summary reads at the 15px reading size on desktop (type roles). */
 [data-look="new"] .mn_PjSentence {
-    font-size: var(--matron-type-row-title);
-}
-
-[data-look="new"] .mn_PjNext {
     font-size: var(--matron-type-row-title);
 }
 
@@ -237,90 +100,19 @@ Please see LICENSE files in the repository root for full details.
     outline-offset: var(--matron-space-1);
 }
 
-[data-look="new"] :is(.mn_PjNext, .mn_PjRows) {
-    display: grid;
-    gap: var(--matron-space-4);
-}
-
-[data-look="new"] .mn_PjLinks {
-    padding-block-start: var(--matron-space-2);
-}
-
-[data-look="new"] .mn_PjRow {
-    display: flex;
-    align-items: baseline;
-    gap: var(--matron-space-5);
-    box-sizing: border-box;
-    width: 100%;
-    padding: var(--matron-type-label) var(--matron-type-title);
-    border: 0;
-    border-radius: var(--matron-radius-row);
-    background: color-mix(in srgb, var(--matron-text-primary) 4%, transparent);
-    color: inherit;
-    font: inherit;
-    font-size: var(--matron-type-row-title);
-    /* The prototype uses a slightly tighter ratio than the compact type token. */
-    line-height: calc(var(--matron-line-tight-ratio) * 1.28);
-    text-align: start;
-}
-
-[data-look="new"] .mn_PjNeeds .mn_PjRow {
-    gap: var(--matron-space-4);
-}
-
-[data-look="new"] :is(button.mn_PjRow, .mn_PjMilestones button, [data-mission-state] button, .mn_PjFiles button) {
+[data-look="new"] :is(.mn_PjMilestones button, [data-mission-state] button, .mn_PjFiles button) {
     cursor: pointer;
 }
 
-[data-look="new"] :is(.mn_PjRow:enabled, .mn_PjTitle .mn_IconButton):hover {
-    background: color-mix(in srgb, var(--matron-text-primary) 8%, transparent);
-}
-
-[data-look="new"] .mn_PjRow:disabled {
-    opacity: var(--matron-opacity-disabled-ratio);
-    cursor: default;
-}
-
-[data-look="new"] .mn_PjDot {
-    flex: 0 0 var(--project-dot);
-    block-size: var(--project-dot);
-    position: relative;
-    inset-block-start: var(--matron-border-hair);
-    border-radius: 50%;
-    background: var(--matron-status-failed);
-}
-
-[data-look="new"] .mn_PjRowTitle {
-    flex: 1;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-}
-
-[data-look="new"]
-    :is(.mn_PjNeeds .mn_PjRowTitle, .mn_PjMilestones button > span, [data-mission-state] :is(strong, small)) {
+[data-look="new"] :is(.mn_PjMilestones button > span, [data-mission-state] :is(strong, small)) {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
 }
 
-[data-look="new"] :is(.mn_PjCount, .mn_PjRow svg, .mn_PjOverflow, .mn_PjBody small) {
+[data-look="new"] .mn_PjBody small {
     color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mn_PjCount {
-    white-space: nowrap;
-    font-size: var(--matron-type-body);
-    font-variant-numeric: tabular-nums;
-}
-
-[data-look="new"] .mn_PjRow svg {
-    flex: none;
-    align-self: center;
-    width: var(--matron-type-body);
-    height: var(--matron-type-body);
-    /* Prototype chevron opacity. */
-    opacity: 0.62;
 }
 
 [data-look="new"] :is(.mn_PjPicture, .mn_PjFilePicture) {
@@ -506,8 +298,6 @@ Please see LICENSE files in the repository root for full details.
 
 @media (max-width: 599px) {
     [data-look="new"] .mn_PjSummaryHost .mn_Page {
-        --project-gap: var(--matron-type-page);
-        --project-dot: var(--matron-space-5);
         padding-block: 0 var(--matron-height-pill);
     }
 
@@ -515,18 +305,7 @@ Please see LICENSE files in the repository root for full details.
         margin-block-end: var(--matron-space-4);
     }
 
-    [data-look="new"] .mn_PjSummaryHost .mn_PageHead .mn_Back {
-        background: var(--project-control);
-        border: 0;
-    }
-
-    [data-look="new"] .mn_PjSummaryHost .mn_PageHead .mn_Back::before {
-        display: none;
-    }
-
-    /* Type roles on a phone: the project page is a secondary screen, so its summary, next step
-       and rows are the 13px body (docs/design-tokens.md). */
-    [data-look="new"] :is(.mn_PjSentence, .mn_PjNext, .mn_PjRow) {
+    [data-look="new"] .mn_PjSentence {
         font-size: var(--matron-type-body);
     }
 
@@ -535,4 +314,258 @@ Please see LICENSE files in the repository root for full details.
         margin-block-start: calc(var(--matron-space-7) + var(--matron-space-optical-inset));
         font-size: var(--matron-type-meta);
     }
+}
+
+[data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_Page {
+    --project-section-space: var(--matron-space-6);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageHead {
+    flex-wrap: nowrap;
+}
+
+[data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageTitle {
+    order: 2;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_ProjectHost .mn_PjClosed {
+    order: 2;
+    flex: none;
+}
+
+[data-look="new"] .mn_ProjectHost .mn_PjAddHead {
+    order: 3;
+    flex: none;
+    margin-inline-start: auto;
+}
+
+[data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageHead > .mn_IconButton {
+    order: 4;
+    flex: none;
+    margin-inline-start: auto;
+}
+
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageHead > .mn_PjAddHead + .mn_IconButton {
+        margin-inline-start: 0;
+    }
+}
+
+[data-look="new"] .mn_ProjectHost .mn_ShellHistory {
+    flex: none;
+}
+
+[data-look="new"] .mn_ProjectHost[data-layout="brief"] :is(.mn_PjGoal, .mn_PjStatus) {
+    margin: 0;
+}
+
+[data-look="new"] .mn_PjStatus a {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_PjStatus .mn_BriefH {
+    margin: 0;
+    align-items: center;
+}
+
+[data-look="new"] .mn_PjStatus[data-goal] .mn_BriefLead_big {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_PjStatus .mn_PjEdit {
+    display: grid;
+    width: var(--matron-type-row-title);
+    height: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_PjEdit svg {
+    width: 100%;
+    height: 100%;
+}
+
+[data-look="new"] .mn_ProjectHost :is(.mn_PjLanes, .mn_PjDone, .mn_PjDecisions, .mn_BriefFoot) {
+    margin-block-start: var(--project-section-space);
+}
+
+[data-look="new"] .mn_PjLanes {
+    display: grid;
+    gap: calc(var(--matron-space-6) + var(--project-section-space)) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_PjLanes > :only-child :is(.mn_WaitAsk, ul, p) {
+    max-width: 72ch;
+}
+
+@container page (min-width: 1000px) {
+    [data-look="new"] .mn_PjLanes:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        align-items: start;
+    }
+
+    [data-look="new"] .mn_PjLanes:has(> :nth-child(3)) {
+        grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+    }
+
+    [data-look="new"] .mn_PjWaiting ~ section {
+        padding-block-start: calc(var(--matron-space-5) + var(--matron-border-hair));
+    }
+}
+
+[data-look="new"] .mn_PjWaiting .mn_BriefMore,
+[data-look="new"] .mn_PjNow > :is(.mn_BriefMore, .mn_PillButton) {
+    margin-block-start: var(--matron-space-5);
+}
+
+[data-look="new"] :is(.mn_PjNow ul, .mn_PjDoneRows) {
+    display: grid;
+    gap: var(--matron-space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_PjNow .mn_DoneRow_open {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    color: var(--matron-text-primary);
+    gap: 0;
+    width: 100%;
+}
+
+[data-look="new"] .mn_PjNow :is(.mn_BriefNow_dot, .mn_BriefHealth_dot) {
+    align-self: start;
+    margin-block-start: var(--matron-space-3);
+    margin-inline-end: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_PjNowText {
+    display: grid;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_PjNowText > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PjNext p {
+    margin: 0;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PjDone .mn_PjDoneRows {
+    gap: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_PjDone .mn_PjFiles {
+    margin: 0;
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_PjDone .mn_PjFiles + .mn_PjDoneRows {
+    margin-top: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_PjDone .mn_PjFilePicture {
+    aspect-ratio: 2 / 1;
+}
+
+[data-look="new"] .mn_PjDone .mn_PjFileName {
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_PjDone small,
+[data-look="new"] .mn_ProjectHost :is(.mn_PjClosed, .mn_PjNote) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] :is(.mn_PjNow, .mn_PjDone, .mn_PjDecisions) .mn_BriefMore {
+    display: inline-flex;
+    align-items: center;
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] :is(.mn_PjNow, .mn_PjDone) .mn_BriefMore svg {
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_ProjectHost .mn_DecList_row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(55%);
+}
+
+[data-look="new"] .mn_ProjectHost .mn_DecList_meta {
+    min-width: 0;
+    text-align: end;
+}
+
+[data-look="new"] .mn_ProjectHost .mn_WaitAsk_from {
+    font-weight: var(--matron-weight-regular);
+}
+
+[data-look="new"] .mn_ProjectHost .mn_DecList_title {
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_ProjectHost .mn_FootPanel {
+    margin: 0;
+}
+
+@container page (max-width: 699px) {
+    [data-look="new"] .mn_PjDone .mn_PjFiles > :nth-child(n + 3) {
+        display: none;
+    }
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_Page {
+        --project-section-space: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_ProjectHost[data-layout="brief"] .mn_PageTitle {
+        align-self: center;
+        padding: 0;
+        inset-block-start: var(--matron-space-optical-inset);
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_PjAddHead {
+        display: none;
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_DecList_row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--matron-space-2);
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_DecList_meta {
+        text-align: start;
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_PjEdit {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_PjEdit::before {
+        content: "";
+        position: absolute;
+        inset: 50% 0 auto auto;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        translate: 0 -50%;
+    }
+}
+
+[data-look="new"] .mn_ProjectHost .mn_PageHead .mn_PillButton {
+    gap: var(--matron-space-2);
 }

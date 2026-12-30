@@ -87,7 +87,7 @@ const cases = [
     {
         name: "project-desktop",
         query: "screen=project",
-        head: ".mn_ProjectHost .mn_PjTitle",
+        head: ".mn_ProjectHost .mn_PageHead",
         title: ".mn_PageTitle",
         right: '[aria-label="Project actions"]',
         controlBaseline: true,
@@ -95,7 +95,7 @@ const cases = [
     {
         name: "project-phone",
         query: "screen=project",
-        head: ".mn_ProjectHost .mn_PjTitle",
+        head: ".mn_ProjectHost .mn_PageHead",
         title: ".mn_PageTitle",
         right: '[aria-label="Project actions"]',
         controlBaseline: true,

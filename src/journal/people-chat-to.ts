@@ -13,6 +13,20 @@ Please see LICENSE files in the repository root for full details.
 import { agentName, noticeKind, peerOf } from "./people-chat-model";
 import type { JournalEvent, PeopleChat } from "./types";
 
+/**
+ * The agents known to work in this chat: the header counts them, the details list them, and the box is for the
+ * reader's own when it is one. A journal can't say whether the other person's agent is set up, so that one counts
+ * once it has worked here: its state says so on a shared journal, its messages (`events`) on another one.
+ */
+export function agentsHere(chat: PeopleChat, events: readonly JournalEvent[] = []): PeopleChat["agents"] {
+    if (chat.state !== "open") return [];
+    return chat.agents.filter(
+        ({ mine, ref, state }) =>
+            state === "active" ||
+            (!mine && events.some(({ payload }) => (payload.agent as { ref?: unknown } | undefined)?.ref === ref)),
+    );
+}
+
 /** What the reader's own agent is called in a sentence. */
 export function ownAgentName(chat: PeopleChat): string {
     const agent = chat.agents.find((row) => row.mine && row.state === "active");
@@ -22,7 +36,7 @@ export function ownAgentName(chat: PeopleChat): string {
 
 /** Whether the reader's own agent can be written to; without one every message is for the other person. */
 export function ownAgentReady(chat: PeopleChat): boolean {
-    return chat.state === "open" && chat.agents.some((row) => row.mine && row.state === "active");
+    return agentsHere(chat).some((agent) => agent.mine);
 }
 
 export const capitalised = (text: string): string => text.slice(0, 1).toUpperCase() + text.slice(1);

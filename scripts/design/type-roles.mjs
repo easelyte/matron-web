@@ -140,7 +140,7 @@ export const CASES = [
         ready: ".mn_PxHost :is(.mn_PxCard, .mn_PxRow)",
         enforce: true,
     },
-    { name: "project", kind: "secondary", query: "screen=project", scope: ".mn_ProjectHost", enforce: true },
+    { name: "project", kind: "brief", query: "screen=project", scope: ".mn_ProjectHost", enforce: true },
     {
         // The mission brief with health and due marks.
         name: "mission-brief",

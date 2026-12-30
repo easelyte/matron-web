@@ -733,6 +733,47 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     if (screen === "mission" && getLook("mission") === "new") {
         briefMissionFixture(detail, now, { health: params.get("health"), due: params.get("due") });
     }
+    if (params.has("facts")) {
+        const writer = params.get("facts") === "user" ? "user" : "agent";
+        Object.assign(detail.mission, { health: "on", due: "2026-06-12", health_by: writer, due_by: writer });
+        Object.assign(project.detail.project, { health: "risk", due: "2026-06-15", health_by: writer, due_by: writer });
+    }
+    if (params.has("track")) {
+        const steps = [
+            { title: "Verify reconnects after a long pause", due: "2026-06-12" },
+            { title: "Compare foreground and background traces" },
+            { title: "Check network usage", due: "2026-06-21" },
+            { title: "Review the trace notes" },
+            { title: "Record the expected wakeups" },
+            { title: "Check the rollout" },
+            { title: "Watch for regressions" },
+            { title: "Share the result" },
+        ];
+        detail.mission.plan = steps.slice(0, params.get("track") === "8" ? 8 : 1);
+        if (detail.mission.plan.length === 8) {
+            const milestone = detail.milestones[0];
+            detail.milestones.push(
+                ...["Started recording", "Measured wakeups", "Reproduced the animation", "Found the poll loop"].map(
+                    (title, index) => {
+                        const num = milestone.num + 1 + index;
+                        return {
+                            ...milestone,
+                            id: `ml_${num}`,
+                            num,
+                            kind: "progress" as const,
+                            title,
+                            body: "",
+                            created_at: now - (index + 2) * 86_400_000,
+                        };
+                    },
+                ),
+            );
+        }
+    }
+    if (params.has("trackNoWait")) {
+        detail.items = detail.items.filter(({ awaiting }) => awaiting !== "user");
+        detail.mission.needs_you = 0;
+    }
     if (empty === "mission-no-milestones") detail.milestones = [];
     if (empty === "mission-completed") {
         Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
@@ -842,7 +883,30 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             emptySummary,
             params.has("pneeds"),
             params.has("pdone"),
+            params.get("projectState"),
+            params.has("pbrief"),
         );
+        if (params.has("facts")) {
+            project.detail.missions
+                .filter((mission) => mission.state === "open")
+                .forEach((mission, index) => {
+                    mission.health = (["on", "risk", "off"] as const)[index % 3];
+                });
+        }
+        client.readItem = async (num) => {
+            const ref = project.detail.needs_you.find((item) => item.num === num);
+            if (!ref) return null;
+            const item = waitingItemFixture(ref, now);
+            if (num === 330) {
+                item.actions = ["Approve", "Revise"];
+                item.recommended_action = "Approve";
+                item.recommended_reason = "The examples now match the launch checklist.";
+            } else if (num === 331) {
+                item.actions = ["Light", "System"];
+                item.recommended_action = "System";
+            }
+            return { item, comments: [] };
+        };
         const selected = project.detail.project;
         selected.needs_you = fixture.summary.needs_you_total;
         state.projects = state.projects?.map((row) => (row.id === selected.id ? selected : row));

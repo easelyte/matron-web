@@ -337,6 +337,7 @@ const cases = [
         },
     ],
     ...[
+        ["project status", "project", "Edit status"],
         ["project rename", "project", "Rename…"],
         ["add mission", "project", "Add a mission"],
         ["project close", "project", "Close project…"],
@@ -344,11 +345,17 @@ const cases = [
         ["project merge confirmation", "project", "Merge into…"],
         ["mission close", "mission", "Close mission…"],
         ["mission move", "mission", "Move to project…"],
+        ["mission health", "mission", "Health and due date…"],
+        ["project health", "project", "Health and due date…"],
     ].map(([name, screen, action]) => [
         name,
-        "screen=" + screen,
+        "screen=" + screen + (action === "Health and due date…" ? "&facts=user" : ""),
         ".mn_Sheet_title",
         async (page) => {
+            if (name === "project status") {
+                await page.getByRole("button", { name: action, exact: true }).click();
+                return;
+            }
             const trigger = page.getByRole("button", {
                 name: screen === "project" ? "Project actions" : "Mission actions",
             });

@@ -12,6 +12,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
+import { missionFixture, waitingItemFixture } from "../new/mission/fixtures";
+import { MissionMount } from "../new/mission/MissionMount";
 import { projectFixture, projectSummaryFixture } from "../new/project/fixtures";
 import { addableMissions, decisionWord } from "../new/project/model";
 import { MoreNavigationContext, type ShellHistoryControls } from "../new/shell/routes";
@@ -71,6 +73,13 @@ function byText(selector: string, label: string): HTMLElement {
     return found!;
 }
 
+function typeStatus(textarea: HTMLTextAreaElement, value: string): void {
+    act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
 describe("project model", () => {
     it("offers open missions from other projects or none for + Mission", () => {
         const { detail, missions } = projectFixture(NOW);
@@ -92,14 +101,39 @@ describe("ProjectScreen", () => {
         expect(css).toMatch(/\[data-side="on"\] \.mn_ProjectHost \.mn_Back,/);
     });
 
-    it("folds decisions, sessions and the description", () => {
-        const { onOpenItem } = render();
-        expect(text(".mn_PjFold_title")).toEqual(["Decisions", "Sessions on it now", "About this project"]);
-        expect(text(".mn_PjFold_count")).toEqual(["2", "5"]);
-        expect(text(".mn_PjFold .mn_MiniRow_status")).toEqual(["In force · 22h", "Answered · 16m"]);
-        expect(text(".mn_PjBox")).toEqual(["box-a 3", "box-b 2"]);
-        click(container.querySelector(".mn_PjFold button"));
+    it("shows decision rows and opens Chats and About from the footer", () => {
+        const { onOpenItem } = render({ sharedWith: <p>Shared with alice</p> });
+        expect(text(".mn_PjDecisions .mn_DecList_title")).toHaveLength(2);
+        click(container.querySelector(".mn_PjDecisions .mn_DecList_row"));
         expect(onOpenItem).toHaveBeenCalledWith(320);
+        click(container.querySelector('[data-pill="chats"]'));
+        expect(text(".mn_FootPanel")).toEqual(["box-a 3\u00a0· box-b 2"]);
+        click(container.querySelector('[data-pill="about"]'));
+        expect(text(".mn_FootPanel")[0]).toContain("Shared with alice");
+    });
+
+    it("pairs health dots with words and exposes the facts editor on supported open projects", async () => {
+        const { detail } = projectFixture(NOW);
+        Object.assign(detail.project, { health: "risk", due: "2026-11-15" });
+        const mission = detail.missions.find((row) => row.state === "open")!;
+        mission.health = "off";
+        const save = jest.fn().mockResolvedValue(null);
+        render({ detail, onEditFacts: save });
+        expect(text(".mn_PjStatus .mn_BriefMarks")[0]).toContain("At risk");
+        expect(text('.mn_PjNow [data-health="off"]')[0]).toContain("Off track");
+        click(document.querySelector('[aria-label="Project actions"]'));
+        click(byText('[role="menuitem"]', "Health and due date…"));
+        click(document.querySelector('[aria-label="Let Claude decide due date"]'));
+        await act(async () => byText('[role="dialog"] button', "Save").click());
+        expect(save).toHaveBeenCalledWith({ due: null });
+    });
+
+    it.each(["older", "closed"] as const)("omits the facts action on %s projects", (kind) => {
+        const { detail } = projectFixture(NOW);
+        if (kind === "closed") Object.assign(detail.project, { state: "closed", health: null });
+        render({ detail, onEditFacts: jest.fn(), onTransfer: jest.fn() });
+        click(document.querySelector('[aria-label="Project actions"]'));
+        expect(text('[role="menuitem"]')).not.toContain("Health and due date…");
     });
 
     it("offers the actions menu in order, with no actions on a closed project", () => {
@@ -400,6 +434,60 @@ describe("client project actions", () => {
         expect(await rename).toBeNull();
     });
 
+    it("publishes the status returned by PATCH before refreshing the project", async () => {
+        const { detail } = projectFixture(NOW);
+        const project = { ...detail.project, status: "Ready to launch.", status_by: "user" as const };
+        const client = new MatronJournalClient();
+        const patchProject = jest.fn().mockResolvedValue({ project });
+        Object.assign(client, { api: { patchProject }, state: { ...client.getSnapshot(), trackerProject: detail } });
+        const loadProject = jest.spyOn(client, "loadProject").mockResolvedValue(undefined);
+        await expect(client.setProjectStatus(project.id, project.status)).resolves.toBeNull();
+        expect(patchProject).toHaveBeenCalledWith(project.id, { status: project.status });
+        expect(client.getSnapshot().trackerProject?.project).toEqual(project);
+        expect(loadProject).toHaveBeenCalledWith(project.num);
+    });
+
+    it("keeps a newer live status in the detail and list after a late PATCH", async () => {
+        const { detail, projects } = projectFixture(NOW);
+        const { project } = detail;
+        const client = new MatronJournalClient();
+        let finish!: (value: { project: typeof project }) => void;
+        const live = { ...project, status: "Launched.", status_by: "agent" as const, status_updated_at: NOW + 2 };
+        const older = {
+            ...project,
+            status: "Ready to launch.",
+            status_by: "user" as const,
+            status_updated_at: NOW + 1,
+        };
+        Object.assign(client, {
+            state: { ...client.getSnapshot(), trackerProject: detail, projects },
+            api: {
+                patchProject: () => new Promise((resolve) => (finish = resolve)),
+                project: jest
+                    .fn()
+                    .mockResolvedValueOnce({ ...detail, project: live })
+                    .mockRejectedValueOnce(new Error("offline"))
+                    .mockResolvedValueOnce({ ...detail, project: older }),
+                projects: jest
+                    .fn()
+                    .mockResolvedValueOnce({ projects: [live] })
+                    .mockRejectedValueOnce(new Error("offline"))
+                    .mockResolvedValueOnce({ projects: [older] }),
+            },
+        });
+        const saved = client.setProjectStatus(project.id, "Ready to launch.");
+        await Promise.all([client.loadProject(project.num), client.loadProjects()]);
+        finish({ project: older });
+        await expect(saved).resolves.toBeNull();
+        const expectLive = () => {
+            expect(client.getSnapshot().trackerProject?.project.status).toBe(live.status);
+            expect(client.getSnapshot().projects?.find((entry) => entry.id === project.id)?.status).toBe(live.status);
+        };
+        expectLive();
+        await Promise.all([client.loadProject(project.num), client.loadProjects()]);
+        expectLive();
+    });
+
     it("closes through POST /projects/:id/close with a summary", async () => {
         const { client, api } = signedIn();
         expect(await client.closeTrackerProject("pj_1", "")).toBeNull();
@@ -473,69 +561,280 @@ describe("TrackerPane with look.projects", () => {
 });
 
 describe("project summary", () => {
-    it("uses the timeline copy and routes project actions, items, and sections", () => {
+    it("draws the detail, routes items and sections, and mounts About for transfer", () => {
         const { detail } = projectFixture(NOW);
         const { summary } = projectSummaryFixture(NOW, detail);
         const onOpenSection = jest.fn();
         const onTransfer = jest.fn();
-        const props = render({ detail, summary, onOpenSection, onTransfer });
+        const props = render({ detail, summary, onOpenSection, onTransfer, sharedWith: "Sharing" });
         expect(text("h1")).toEqual(["Docs site launch"]);
-        expect(text(".mn_PjSentence")).toEqual([summary.sentence]);
-        expect(text(".mn_PjLabel")).toEqual(["Next", "Needs you"]);
-        expect(text("[data-section] .mn_PjRowTitle")).toEqual(["This week and before", "Missions", "Files"]);
-        expect(text("[data-section] .mn_PjCount")).toEqual(["6 weeks", "3 open, 4 done", "7"]);
-        expect(container.textContent).not.toContain("Latest");
-        expect(container.querySelector(".mn_PjPicture")).toBeTruthy();
-        expect(text(".mn_PjFold_title")).toEqual(["Decisions", "Sessions on it now", "About this project"]);
-        click(container.querySelector('[aria-label="Waiting for you: Approve the getting-started copy"]'));
+        expect(text(".mn_PjStatus .mn_BriefLead_big")).toEqual([detail.project.status]);
+        expect(text(".mn_PjNext p")).toEqual([summary.next]);
+        expect(text(".mn_PjByline")).toEqual(["Updated 20m ago by Claude"]);
+        expect(text(".mn_PjPicture")).toEqual([]);
+        expect(text(".mn_FootPanel")).toEqual([]);
+        click(container.querySelector(".mn_WaitAsk_reply"));
         expect(props.onOpenItem).toHaveBeenCalledWith(detail.needs_you[0].num);
-        for (const section of ["history", "missions", "files"]) {
-            click(container.querySelector(`[data-section="${section}"]`));
+        for (const [selector, section] of [
+            ['[data-section="history"]', "history"],
+            ['[data-pill="missions"]', "missions"],
+            ['[data-pill="files"]', "files"],
+        ]) {
+            click(container.querySelector(selector));
             expect(onOpenSection).toHaveBeenLastCalledWith(section);
         }
         click(container.querySelector('[aria-label="Project actions"]'));
-        const transfer = byText('[role="menuitem"]', "Transfer ownership");
-        expect(transfer.querySelector('[aria-hidden="true"] svg')).toBeTruthy();
-        click(transfer);
+        click(byText('[role="menuitem"]', "Transfer ownership"));
+        expect(text(".mn_FootPanel")[0]).toContain("Sharing");
         expect(onTransfer).toHaveBeenCalledTimes(1);
     });
 
-    it("keeps all zero rows visible and disabled, while a done-only project can open Missions", () => {
+    it("handles absent data, older journals, closed projects and long titles", () => {
         const { detail } = projectFixture(NOW);
-        const { summary } = projectSummaryFixture(
-            NOW,
-            detail,
-            new Set(["cover", "status", "next", "needs", "history", "missions", "files"]),
-        );
-        const onOpenSection = jest.fn();
-        const props = render({ detail, summary, onOpenSection });
-        expect(text(".mn_PjLabel, .mn_PjSentence, .mn_PjPicture")).toEqual([]);
-        expect(text("[data-section]:disabled .mn_PjCount")).toEqual(["0 weeks", "0 open, 0 done", "0"]);
-        click(container.querySelector('[data-section="files"]'));
-        expect(onOpenSection).not.toHaveBeenCalled();
-        render({ ...props, summary: { ...summary, counts: { ...summary.counts, missions_done: 1 } } });
-        click(container.querySelector('[data-section="missions"]'));
-        expect(onOpenSection).toHaveBeenCalledWith("missions");
+        const props = render({ detail, onEditStatus: jest.fn(), onAddMission: jest.fn() });
+        expect(text(".mn_PjByline")).toEqual(["Updated 20m ago by Claude"]);
+        detail.project = { ...detail.project, status: null, body: "A".repeat(140) + "\n\nMore." };
+        detail.missions = [];
+        detail.files = undefined;
+        detail.milestones = undefined;
+        detail.decisions = undefined;
+        render({ ...props, detail });
+        expect(text(".mn_PjGoal")).toEqual(["A".repeat(140)]);
+        expect(text(".mn_PjByline")).toEqual([]);
+        expect(text(".mn_BriefLead_empty")).toEqual(["No status yet."]);
+        expect(text(".mn_PjNow .mn_BriefEmpty")).toEqual(["No missions yet."]);
+        expect(text(".mn_PjDone .mn_DoneRow_title")).toHaveLength(2);
+        expect(text('[data-pill="files"], [data-pill="decisions"], [data-pill="missions"]')).toEqual([]);
+
+        detail.missions = projectFixture(NOW).detail.missions.filter((row) => row.state === "closed");
+        detail.project = {
+            ...detail.project,
+            body: "A".repeat(141),
+            status: "Status",
+            status_by: "user",
+            status_updated_at: NOW,
+            title: "X".repeat(200),
+        };
+        render({ ...props, detail });
+        expect(text(".mn_PjGoal")).toEqual([]);
+        expect(text(".mn_PjByline")).toEqual(["Edited by you just now"]);
+        expect(text(".mn_PjNow .mn_BriefEmpty")).toEqual(["No open missions."]);
+        expect(container.querySelector("h1")?.title).toBe("X".repeat(200));
+        detail.project = { ...detail.project, state: "closed", close_summary: "Shipped." };
+        render({ ...props, detail });
+        expect(text(".mn_PjClosed")).toEqual(["Closed"]);
+        expect(text(".mn_PjStatus .mn_BriefH_title")).toEqual(["How it ended"]);
+        expect(text(".mn_PjStatus .mn_BriefLead_big")).toEqual(["Shipped."]);
+        expect(text(".mn_PjNow, .mn_PjNext, .mn_PjEdit, .mn_PjAddHead")).toEqual([]);
+        expect(text(".mn_WaitAsk")).toHaveLength(3);
     });
 
-    it("shows a plain overflow until detail arrives, then appends unique waits without a collapse control", () => {
+    it("reads only visible asks, reuses a refused answer's key, and marks a notice seen", async () => {
+        const client = new MatronJournalClient();
         const { detail } = projectFixture(NOW);
-        const { summary } = projectSummaryFixture(NOW, detail, new Set(), true);
-        const props = render({ detail: { ...detail, needs_you: detail.needs_you.slice(0, 10) }, summary });
-        expect(text("p.mn_PjOverflow")).toEqual(["and 2 more"]);
-        expect(text('[aria-label^="Waiting for you:"]')).toHaveLength(10);
-        render({ ...props, detail });
-        const overflow = byText("button.mn_PjOverflow", "and 2 more");
-        act(() => overflow.focus());
-        click(overflow);
-        expect(document.activeElement?.getAttribute("aria-label")).toBe("Waiting for you: Review the search help text");
-        expect(text(".mn_PjOverflow")).toEqual([]);
-        expect(text('[aria-label^="Waiting for you:"]').slice(-2)).toEqual([
-            "Review the search help text",
-            "Confirm the rehearsal time",
+        jest.spyOn(client, "fetchTimelineProject").mockImplementation(() => new Promise(() => undefined));
+        const read = jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
+            item: waitingItemFixture(
+                detail.needs_you.find((ref) => ref.num === num)!,
+                NOW,
+            ),
+            comments: [],
+        }));
+        jest.spyOn(client, "getSnapshot").mockReturnValue({
+            ...client.getSnapshot(),
+            trackerView: { open: true, view: "missions", selectedProjectId: detail.project.num },
+        });
+        const load = jest.spyOn(client, "loadProject").mockResolvedValue(undefined);
+        const answer = jest.spyOn(client, "answerConsentItem").mockResolvedValueOnce(false).mockResolvedValue(true);
+        const seen = jest.spyOn(client, "markItemSeen").mockResolvedValue(true);
+        const open = jest.spyOn(client, "openTrackerItem").mockImplementation(() => {});
+        await act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
+        expect(text(".mn_PjStatus .mn_BriefLead_big")).toEqual([detail.project.status]);
+        expect(text(".mn_PjNext")).toEqual([]);
+        expect(read.mock.calls.map(([num]) => num)).toEqual(detail.needs_you.slice(0, 3).map((ref) => ref.num));
+        expect(text(".mn_WaitAsk")).toHaveLength(3);
+        click(container.querySelector(".mn_WaitAsk_reply"));
+        expect(open).toHaveBeenCalledWith(detail.needs_you[0].num, { keepProject: true });
+        await act(async () => byText("button", "Keep it").click());
+        expect(load).toHaveBeenCalledWith(detail.project.num);
+        await act(async () => byText("button", "Keep it").click());
+        expect(answer.mock.calls[0]).toEqual(answer.mock.calls[1]);
+        expect(answer.mock.calls[0][2]).toBeTruthy();
+        await act(async () => byText("button", "Show all 5").click());
+        expect(read).toHaveBeenCalledTimes(5);
+        expect(text(".mn_WaitAsk")).toHaveLength(5);
+        expect(document.activeElement?.closest(".mn_WaitAsk")).toBe(document.querySelectorAll(".mn_WaitAsk")[3]);
+        await act(async () => byText("button", "Seen").click());
+        expect(seen).toHaveBeenCalledWith(detail.needs_you[4].num, expect.any(String));
+        click(byText("button", "Show less"));
+        expect(text(".mn_WaitAsk")).toHaveLength(3);
+        expect(read).toHaveBeenCalledTimes(5);
+    });
+
+    it("shows a pending answer after returning from Reply and retries with the same key", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        jest.spyOn(client, "fetchTimelineProject").mockImplementation(() => new Promise(() => undefined));
+        jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
+            item: waitingItemFixture(
+                detail.needs_you.find((ref) => ref.num === num)!,
+                NOW,
+            ),
+            comments: [],
+        }));
+        jest.spyOn(client, "openTrackerItem").mockImplementation(() => root.render(null));
+        let finish!: (ok: boolean) => void;
+        const answer = jest
+            .spyOn(client, "answerConsentItem")
+            .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+            .mockResolvedValueOnce(true);
+        const mount = () =>
+            act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
+        await mount();
+        click(byText("button", "Keep it"));
+        click(container.querySelector(".mn_WaitAsk_reply"));
+        const mission = missionFixture(NOW);
+        mission.detail.items = [detail.needs_you[0]];
+        await act(async () => root.render(<MissionMount client={client} detail={mission.detail} onBack={jest.fn()} />));
+        expect(container.querySelector(".mn_WaitAsk")?.textContent).toContain("Sending…");
+        await mount();
+        expect(container.querySelector(".mn_WaitAsk")?.textContent).toContain("Sending…");
+        click(byText("button", "Keep it"));
+        expect(answer).toHaveBeenCalledTimes(1);
+        await act(async () => finish(false));
+        await act(async () => byText("button", "Keep it").click());
+        expect(answer.mock.calls[0]).toEqual(answer.mock.calls[1]);
+    });
+
+    it("validates the status sheet, preserves a failed draft, and shows the saved status", async () => {
+        const { detail } = projectFixture(NOW);
+        const save = jest.fn().mockResolvedValueOnce("Try again later.").mockResolvedValueOnce(null);
+        const props = render({ detail, onEditStatus: save });
+        click(container.querySelector(".mn_PjEdit"));
+        const textarea = document.querySelector("textarea")!;
+        const input = (value: string) => typeStatus(textarea, value);
+        const button = byText("button", "Save") as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        input("  ");
+        expect(button.disabled).toBe(true);
+        input("a".repeat(601));
+        expect(button.disabled).toBe(true);
+        expect(text('[role="dialog"] .mn_BriefEmpty')).toEqual(["601 / 600"]);
+        input("  The launch is ready.  ");
+        expect(button.disabled).toBe(false);
+        await act(async () => button.click());
+        expect(text(".mn_SheetError")).toEqual(["Try again later."]);
+        expect(textarea.value).toBe("  The launch is ready.  ");
+        await act(async () => button.click());
+        expect(save.mock.calls).toEqual([["The launch is ready."], ["The launch is ready."]]);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        render({ ...props, detail: { ...detail, project: { ...detail.project, status: "The launch is ready." } } });
+        expect(text(".mn_PjStatus .mn_BriefLead_big")).toEqual(["The launch is ready."]);
+    });
+
+    it("follows live status while untouched and preserves edits after a live change", async () => {
+        const { detail } = projectFixture(NOW);
+        const save = jest.fn().mockResolvedValue(null);
+        const props = render({ detail, onEditStatus: save });
+        click(container.querySelector(".mn_PjEdit"));
+        const textarea = document.querySelector("textarea")!;
+        const button = byText("button", "Save") as HTMLButtonElement;
+        const refresh = (status: string, status_by: "agent" | "user", status_updated_at: number) =>
+            render({
+                ...props,
+                detail: { ...detail, project: { ...detail.project, status, status_by, status_updated_at } },
+            });
+
+        refresh("Waiting for review.", "agent", NOW + 1);
+        expect(button.disabled).toBe(true);
+        expect(textarea.value).toBe("Waiting for review.");
+        typeStatus(textarea, "Ready to launch.");
+        refresh("Review complete.", "agent", NOW + 2);
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+            "Claude updated the status while you were typing.Review complete.",
+        );
+        refresh("Launch approved.", "user", NOW + 3);
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+            "The status changed while you were typing.Launch approved.",
+        );
+        expect(textarea.value).toBe("Ready to launch.");
+        expect(button.disabled).toBe(false);
+        await act(async () => button.click());
+        expect(save).toHaveBeenCalledWith("Ready to launch.");
+    });
+
+    it("keeps a status draft readable and blocks Save when the project closes", () => {
+        const { detail } = projectFixture(NOW);
+        const save = jest.fn().mockResolvedValue(null);
+        const props = render({ detail, onEditStatus: save });
+        click(container.querySelector(".mn_PjEdit"));
+        const textarea = document.querySelector("textarea")!;
+        typeStatus(textarea, "Draft status.");
+        render({ ...props, detail: { ...detail, project: { ...detail.project, state: "closed" } } });
+        const button = byText("button", "Save") as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        expect(textarea.value).toBe("Draft status.");
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This project is closed.");
+        click(button);
+        expect(save).not.toHaveBeenCalled();
+    });
+
+    it("orders the Now lane and limits it to five missions", () => {
+        const { detail } = projectFixture(NOW);
+        detail.missions = [
+            ...detail.missions,
+            ...["idle", "quiet", "waiting", "idle"].map((activity, i) => ({
+                ...detail.missions[0],
+                id: `sample-${i}`,
+                num: 900 + i,
+                title: `Sample ${i}`,
+                activity,
+                needs_you: 0,
+                last_activity_at: NOW - 9 * 86_400_000,
+                status: null,
+            })),
+        ];
+        const onOpenSection = jest.fn();
+        render({ detail, onOpenSection });
+        expect(text(".mn_PjNow .mn_DoneRow_title")).toEqual([
+            "Fix hidden-tab battery drain",
+            "Restarts without dropped turns",
+            "Compare the two test runners",
+            "Sample 2",
+            "Sample 3",
         ]);
-        click(container.querySelector('[aria-label="Waiting for you: Confirm the rehearsal time"]'));
-        expect(props.onOpenItem).toHaveBeenCalledWith(341);
+        expect(text(".mn_PjNowText .mn_BriefEmpty").map((line) => line.split("\u00a0")[0])).toEqual([
+            "Waiting on you",
+            "Waiting on you",
+            "Working",
+            "Waiting for a reply",
+            "Idle",
+        ]);
+        click(byText("button", "All missions "));
+        expect(onOpenSection).toHaveBeenCalledWith("missions");
+        detail.missions = [detail.missions.find((row) => row.activity === "quiet")!];
+        render({ detail });
+        expect(text(".mn_PjNowText .mn_BriefEmpty")[0]).toMatch(/^Quiet for 9 days/);
+    });
+
+    it("uses local Monday for Done, falls back to older progress, and shows no weekly count", () => {
+        const { detail } = projectFixture(NOW);
+        const monday = new Date(2026, 10, 9);
+        const row = { ...detail.recent_milestones[0], title: "Monday proof", created_at: +monday };
+        const older = { ...row, id: "sunday", title: "Sunday proof", created_at: +monday - 1 };
+        detail.milestones = { rows: [row, older], total: 99, next_before: "more" };
+        detail.files = undefined;
+        const onJump = jest.fn();
+        render({ detail, onJump });
+        expect(text(".mn_PjDone .mn_BriefH_title")).toEqual(["Done this week"]);
+        expect(text(".mn_PjDone .mn_DoneRow_title")).toEqual(["Monday proof"]);
+        expect(text(".mn_PjDone .mn_BriefH_note")).toEqual([]);
+        click(container.querySelector(".mn_PjDoneRows button"));
+        expect(onJump).toHaveBeenCalledWith(row);
+        detail.milestones.rows = [older];
+        render({ detail });
+        expect(text(".mn_PjDone .mn_BriefH_title")).toEqual(["Done lately"]);
+        expect(text(".mn_PjDone .mn_DoneRow_title")).toEqual(["Sunday proof"]);
     });
 });
 
@@ -553,7 +852,7 @@ describe("project timeline reads", () => {
         await act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
         expect(text('[role="alert"]')[0]).toContain("Couldn't load this part");
         expect(text("h1")).toEqual([detail.project.title]);
-        expect(text("[data-section]")).toEqual([]);
+        expect(text("[data-section]")).toEqual(["Earlier weeks "]);
         await act(async () => byText("button", "Retry").click());
         expect(summary).toHaveBeenCalledTimes(2);
         expect(text('[role="alert"]')[0]).toContain("Couldn't load this part");
@@ -563,7 +862,7 @@ describe("project timeline reads", () => {
         click(byText('[role="dialog"] button', "Cancel"));
         await act(async () => byText("button", "Retry").click());
         expect(summary).toHaveBeenCalledTimes(3);
-        expect(text("[data-section] .mn_PjCount")).toEqual(["6 weeks", "3 open, 4 done", "7"]);
+        expect(text(".mn_PjNext p")).toEqual([ready.next]);
         expect(history).not.toHaveBeenCalled();
     });
 
@@ -675,20 +974,17 @@ describe("project timeline reads", () => {
         const unsubscribe = client.subscribe(mount);
         try {
             await act(async () => mount());
-            click(container.querySelector(".mn_PjFold_summary"));
+            click(container.querySelector('[data-pill="decisions"]'));
             await act(async () => byText("button", "Load more decisions").click());
             expect(text('[role="alert"]')).toContain("Couldn’t load more decisions.");
-            await act(async () => byText(".mn_PjFold_body button", "Retry").click());
+            await act(async () => byText(".mn_FootPanel button", "Retry").click());
             expect(projectFeed.mock.calls).toEqual([
                 [detail.project.id, "decisions", "more"],
                 [detail.project.id, "decisions", "more"],
             ]);
-            expect(text(".mn_PjFold_body .mn_MiniRow_text")).toEqual([
-                `#${first.num} ${first.title}`,
-                `#${next.num} ${next.title}`,
-            ]);
-            expect(text(".mn_PjFold_body button")).not.toContain("Load more decisions");
-            click(container.querySelectorAll(".mn_PjFold_body .mn_MiniRow")[1]);
+            expect(text(".mn_FootPanel .mn_DecList_title")).toEqual([first.title, next.title]);
+            expect(text(".mn_FootPanel button")).not.toContain("Load more decisions");
+            click(container.querySelectorAll(".mn_FootPanel .mn_DecList_row")[1]);
             expect(open).toHaveBeenCalledWith(next.num, { keepProject: true });
         } finally {
             unsubscribe();
@@ -719,7 +1015,7 @@ describe("project timeline reads", () => {
         expect(request.mock.calls).toEqual([[first.project.id], [second.project.id]]);
         expect(load.mock.calls).toEqual([[second.project.num]]);
         expect(text("h1")).toEqual([second.project.title]);
-        expect(text("[data-section]")).toEqual([]);
+        expect(text("[data-section]")).toEqual(["Earlier weeks "]);
     });
 
     it("opens History on demand, retries a cursor, appends unique weeks, and keeps them on return", async () => {

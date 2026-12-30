@@ -37,6 +37,7 @@ import {
     type MessagesResponse,
     type ConversationMissionLink,
     type Mission,
+    type FactsPatch,
     type MissionDetail,
     type NumberLookup,
     type SearchResponse,
@@ -1062,7 +1063,10 @@ export class JournalApi {
     }
 
     /** PATCH /projects/:id — rename the project or change its description (409 once closed). */
-    public patchProject(id: string | number, fields: { title?: string; body?: string }): Promise<{ project: Project }> {
+    public patchProject(
+        id: string | number,
+        fields: FactsPatch & { title?: string; body?: string; status?: string },
+    ): Promise<{ project: Project }> {
         return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}`, { method: "PATCH", body: fields });
     }
 
@@ -1671,7 +1675,7 @@ export class JournalApi {
     /** PATCH /missions/:id — edit the mission title/body, or move it to another project. */
     public patchMission(
         id: string | number,
-        body: { title?: string; body?: string; project?: string | number },
+        body: FactsPatch & { title?: string; body?: string; project?: string | number },
         idemKey?: string,
     ): Promise<{ mission: Mission }> {
         return this.json<{ mission: Mission }>(`/missions/${encodeTrackerId(id)}`, {

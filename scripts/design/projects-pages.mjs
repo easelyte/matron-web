@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
  *   add --strict to exit non-zero on any measure off by more than its tolerance, except the
  *   known differences in ACCEPTED
- *   add --screen <projects|project|summary> to run one screen
+ *   add --screen <projects|project> to run one screen
  *
  * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
  * the same part of the page on both sides (the selectors below), per screen, at four widths (web
@@ -249,18 +249,6 @@ export const ACCEPTED = [
         why: "type roles: page title on desktop, 15px on a phone",
     },
     {
-        screen: "project-summary",
-        measure: "sentence.fontSize",
-        platforms: /./,
-        why: "type roles: 15px reading size on desktop, body on a phone",
-    },
-    {
-        screen: "project-summary",
-        measure: "sentence.lineHeight",
-        platforms: /./,
-        why: "type roles: 15px reading size on desktop, body on a phone",
-    },
-    {
         screen: "project-history",
         measure: "sentence.fontSize",
         platforms: /./,
@@ -272,34 +260,6 @@ export const ACCEPTED = [
         platforms: /./,
         why: "type roles: 15px reading size on desktop, body on a phone",
     },
-    {
-        screen: "project-summary",
-        measure: "nextText.fontSize",
-        platforms: /^iphone/,
-        why: "type roles: body on a phone",
-    },
-    {
-        screen: "project-summary",
-        measure: "nextText.lineHeight",
-        platforms: /^iphone/,
-        why: "type roles: body on a phone",
-    },
-    {
-        screen: "project-summary",
-        measure: "needRow.fontSize",
-        platforms: /^iphone/,
-        why: "type roles: body on a phone",
-    },
-    {
-        screen: "project-summary",
-        measure: "needRow.lineHeight",
-        platforms: /^iphone/,
-        why: "type roles: body on a phone",
-    },
-    { screen: "project-summary", measure: "needRow.height", platforms: /^iphone/, why: "type roles: body on a phone" },
-    { screen: "project-summary", measure: "link.fontSize", platforms: /^iphone/, why: "type roles: body on a phone" },
-    { screen: "project-summary", measure: "link.lineHeight", platforms: /^iphone/, why: "type roles: body on a phone" },
-    { screen: "project-summary", measure: "link.height", platforms: /^iphone/, why: "type roles: body on a phone" },
 ];
 
 const accepted = (screen, platform, measure) =>
@@ -472,11 +432,6 @@ const table = (rows) => {
 
 const projectPlatforms = ["web", "iphone", "web-dark", "iphone-dark"];
 const projectTitle = [".mn_PjBody h1", ".r38b-body h1", [["left", 1], ...TEXT]];
-const projectActions = [
-    ".mn_PjTitle button",
-    ".r38b-title button",
-    [...CHIP.filter(([name]) => name !== "fontSize"), ["width", 1], ["right", 1]],
-];
 const projectBack = [
     ".mn_PjBack",
     ".r38b-backbar .back",
@@ -488,14 +443,6 @@ const projectBack = [
         ["colour", "colour"],
     ],
 ];
-const projectRow = [
-    ["height", 1],
-    ["borderRadius", 1],
-    ["paddingLeft", 1],
-    ["paddingTop", 1],
-    ["background", "colour"],
-    ...TEXT,
-];
 const projectPicture = [
     ["width", 2],
     ["height", 2],
@@ -503,21 +450,6 @@ const projectPicture = [
 ];
 const projectGap = [["gapAbove", 1]];
 const projectViews = {
-    summary: {
-        title: projectTitle,
-        actions: projectActions,
-        cover: [".mn_PjPicture", ".r38b-picture", projectPicture],
-        titleArea: [".mn_PjTitle", ".r38b-title", projectGap],
-        sentence: [".mn_PjSentence", ".r38b-sentence", [...projectGap, ...TEXT]],
-        next: [".mn_PjNext", ".r38b-next", projectGap],
-        nextText: [".mn_PjNext p", ".r38b-next p", [...projectGap, ...TEXT]],
-        label: [".mn_PjLabel", ".r38b-heading", LABEL],
-        needs: [".mn_PjNeeds", ".r38b-needs", projectGap],
-        needRow: [".mn_PjNeeds button", ".r38b-needs button", [...projectGap, ...projectRow]],
-        links: [".mn_PjLinks", ".r38b-links", [...projectGap, ["columnGap", 1], ["paddingTop", 1]]],
-        link: [".mn_PjLinks button", ".r38b-links button", projectRow],
-        count: [".mn_PjCount", ".r38b-count", TEXT],
-    },
     history: {
         title: projectTitle,
         back: projectBack,
@@ -553,9 +485,6 @@ const projectViews = {
         filename: [".mn_PjFileName", ".r38b-file-name", [...projectGap, ...TEXT]],
         metadata: [".mn_PjFiles small", ".r38b-file-grid small", [...projectGap, ...TEXT]],
     },
-    // The missing summary endpoint leaves the same project header and actions. The prototype's
-    // summary with optional data removed supplies that header without a cover above it.
-    compatibility: { title: projectTitle, actions: projectActions },
 };
 
 async function measureProject(browser, base, dir, reference, report, diffText) {
@@ -574,19 +503,15 @@ async function measureProject(browser, base, dir, reference, report, diffText) {
             const spec = PLATFORMS[platform];
             const theme = spec.theme ?? "light";
             const viewport = { ...spec.viewport, width: spec.app === "web" ? 1440 : spec.viewport.width };
-            const query = view === "summary" || view === "compatibility" ? "" : `&pview=${view}`;
-            const compatibility = view === "compatibility";
-            const appUrl = `${base}/?theme=${theme}&platform=${spec.app}#screen=project${query}${compatibility ? "&pcompat=1" : ""}`;
+            const query = `&pview=${view}`;
+            const appUrl = `${base}/?theme=${theme}&platform=${spec.app}#screen=project${query}`;
             const { context, page } = await openPage(browser, { viewport, theme, now: PROJECT_NOW, url: appUrl });
             const read = (page, side) => page.evaluate(readParts, { parts, measures, side, origin: "body" });
             let app;
             try {
                 const host = page.locator(".mn_PjBody");
-                await expect(
-                    host.locator(compatibility ? '[role="alert"]' : Object.values(selectors).at(-1)[0]).first(),
-                ).toBeVisible();
+                await expect(host.locator(Object.values(selectors).at(-1)[0]).first()).toBeVisible();
                 app = await read(page, "app");
-                if (compatibility) await host.screenshot({ path: path.join(dir, `${name}--${platform}.png`) });
             } finally {
                 await context.close();
             }
@@ -595,9 +520,8 @@ async function measureProject(browser, base, dir, reference, report, diffText) {
                 const proto = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: "reduce" });
                 try {
                     const page = await proto.newPage();
-                    const optional = compatibility ? "&pempty=cover,status,next,needs,history,missions,files" : "";
                     await page.goto(
-                        `file://${path.resolve(PROTO)}#screen=project&dev=${spec.proto}&mw=${viewport.width}&theme=${theme}&capfreeze=1&nofit=1&chrome=0${query}${optional}`,
+                        `file://${path.resolve(PROTO)}#screen=project&dev=${spec.proto}&mw=${viewport.width}&theme=${theme}&capfreeze=1&nofit=1&chrome=0${query}`,
                     );
                     await page.locator(".r38b-body h1").waitFor();
                     await page.evaluate(() => document.fonts.ready);
@@ -643,16 +567,16 @@ async function checkProjectSummary(browser, base, dir) {
             now: PROJECT_NOW,
             url: `${url}#screen=project&pfilepage=1`,
         });
-        const host = page.locator(".mn_PjSummaryHost");
+        const host = page.locator(".mn_ProjectHost");
         try {
             await expect(host.getByRole("heading", { name: "Docs site launch" })).toBeVisible();
             await expect(host.getByRole("heading", { name: "Next" })).toBeVisible();
-            await expect(host.getByText("6 weeks", { exact: true })).toBeVisible();
+            await expect(host.getByText("Updated 20m ago by Claude", { exact: true })).toBeVisible();
             await expect(host.getByText("Latest", { exact: true })).toHaveCount(0);
-            await host.locator(".mn_PjPicture img").waitFor();
+            await host.locator(".mn_PjDone .mn_PjFilePicture img").first().waitFor();
             await host.screenshot({ path: path.join(dir, `summary--${platform}.png`) });
 
-            await host.getByRole("button", { name: "This week and before" }).click();
+            await host.getByRole("button", { name: "Earlier weeks" }).click();
             await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
             await expect(host.getByRole("heading", { name: "This week", exact: true })).toBeVisible();
             await host.screenshot({ path: path.join(dir, `history--${platform}.png`) });
@@ -666,12 +590,12 @@ async function checkProjectSummary(browser, base, dir) {
             await page.goBack();
             await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
             await host.getByRole("button", { name: "Back to project" }).click();
-            await expect(host.getByRole("button", { name: "This week and before" })).toBeFocused();
+            await expect(host.getByRole("button", { name: "Earlier weeks" })).toBeFocused();
             await expect(page).not.toHaveURL(/section=/);
             await page.goForward();
             await expect(host.getByRole("heading", { name: "This week and before" })).toBeVisible();
             await page.goBack();
-            await host.getByRole("button", { name: "Missions" }).click();
+            await host.locator('[data-pill="missions"]').click();
             await expect(host.getByRole("heading", { name: "Done" })).toBeVisible();
             await expect(host.getByText("No status yet", { exact: true })).toBeVisible();
             await expect(host.getByText("Closed", { exact: true })).toBeVisible();
@@ -681,7 +605,7 @@ async function checkProjectSummary(browser, base, dir) {
             await page.goBack();
             await expect(host.getByRole("heading", { name: "Missions" })).toBeVisible();
             await host.getByRole("button", { name: "Back to project" }).click();
-            await host.getByRole("button", { name: "Files" }).click();
+            await host.locator('[data-pill="files"]').click();
             await expect(host.getByRole("heading", { name: "Files" })).toBeVisible();
             await host.getByRole("button", { name: "Load more files" }).click();
             await expect(host.getByRole("button", { name: /docs-outline.md/ })).toBeVisible();
@@ -713,6 +637,7 @@ async function checkProjectSummary(browser, base, dir) {
         ["summary-loading", "pload=summary"],
         ["history-loading", "pview=history&pload=history"],
         ["files-loading", "pview=files&pload=files"],
+        ["compatibility", "pcompat=1"],
         ["files-summary-error", "pview=files&perror=summary"],
         ["decisions-more", "pdecisionpage=1"],
         ["decisions-error", "pdecisionpage=1&perror=decisions"],
@@ -727,31 +652,38 @@ async function checkProjectSummary(browser, base, dir) {
             theme: "light",
             url: `${base}/?platform=iphone#screen=project&${flags}`,
         });
-        const host = page.locator(".mn_PjSummaryHost");
+        const host = page.locator(".mn_ProjectHost");
         let shot = host;
         try {
             if (state === "bare") {
-                const disabled = host.locator(".mn_PjRow:disabled");
-                await expect(disabled).toHaveText(["This week and before0 weeks", "Missions0 open, 0 done", "Files0"]);
-                for (const row of await disabled.all()) await expect(row).toHaveCSS("opacity", "0.45");
-                await expect(host.locator(".mn_PjPicture, .mn_PjSentence, .mn_PjLabel")).toHaveCount(0);
-            } else if (state === "waiting") {
-                await expect(host.getByRole("button", { name: "and 2 more" })).toBeVisible();
-                await host.screenshot({ path: path.join(dir, "waiting-more--iphone.png") });
-                const more = host.getByRole("button", { name: "and 2 more" });
+                await expect(
+                    host.locator('[data-pill="missions"], [data-pill="files"], .mn_PjDone, .mn_WaitCard, .mn_PjNext'),
+                ).toHaveCount(0);
+                await expect(host.getByText("No status yet.", { exact: true })).toBeVisible();
+                await expect(host.getByText("No missions yet.", { exact: true })).toBeVisible();
+                await expect(host.getByRole("button", { name: "About", exact: true })).toBeVisible();
+            } else if (state === "waiting" || state === "waiting-count") {
+                const count = state === "waiting" ? 12 : 10;
+                const more = host.getByRole("button", { name: `Show all ${count}` });
+                await expect(host.locator(".mn_WaitAsk")).toHaveCount(3);
+                await expect(more).toBeVisible();
                 await more.focus();
                 await more.press("Enter");
-                await expect(
-                    host.getByRole("button", { name: "Waiting for you: Confirm the rehearsal time" }),
-                ).toBeVisible();
-                await expect(
-                    host.getByRole("button", { name: "Waiting for you: Review the search help text" }),
-                ).toBeFocused();
-            } else if (state === "waiting-count") {
-                await expect(host.getByText("and 2 more", { exact: true })).toBeVisible();
-                await expect(host.getByRole("button", { name: "and 2 more" })).toHaveCount(0);
+                await expect(host.locator(".mn_WaitAsk")).toHaveCount(count);
+                await expect(host.locator(".mn_WaitAsk").nth(3).locator("button").first()).toBeFocused();
+                await host.getByRole("button", { name: "Show less" }).click();
+                await expect(host.locator(".mn_WaitAsk")).toHaveCount(3);
+            } else if (state === "compatibility") {
+                await expect(host.getByRole("heading", { name: "Docs site launch" })).toBeVisible();
+                await expect(host.getByRole("button", { name: "Project actions" })).toBeEnabled();
+                await expect(host.locator(".mn_PjNext .mn_ErrorContent")).toBeVisible();
+                await expect(host.locator(".mn_PjStatus")).toContainText("Search is live on staging");
+                await host.locator('[data-pill="files"]').click();
+                await expect(host.getByRole("heading", { name: "Files" })).toBeVisible();
+                await host.getByRole("button", { name: "Back to project" }).click();
+                await expect(host.locator('[data-pill="files"]')).toBeFocused();
             } else if (state.startsWith("decisions-")) {
-                await host.getByText("Decisions", { exact: true }).click();
+                await host.locator('[data-pill="decisions"]').click();
                 const load = host.getByRole("button", { name: "Load more decisions" });
                 await expect(load).toBeVisible();
                 if (state !== "decisions-more") {
@@ -782,14 +714,13 @@ async function checkProjectSummary(browser, base, dir) {
             } else if (state.endsWith("-error")) {
                 if (state === "files-error") await host.getByRole("button", { name: "Load more files" }).click();
                 await expect(host.getByRole("button", { name: "Retry" })).toBeVisible();
+            } else if (state === "summary-loading") {
+                await expect(host.locator(".mn_PjStatus")).toContainText("Search is live on staging");
+                await expect(host.locator(".mn_PjNext")).toHaveCount(0);
+                await expect(host.getByRole("button", { name: "Earlier weeks" })).toBeEnabled();
             } else if (state.endsWith("-loading")) {
                 if (state === "files-loading") await host.getByRole("button", { name: "Load more files" }).click();
-                const copy =
-                    state === "summary-loading"
-                        ? "Loading project summary…"
-                        : state === "history-loading"
-                          ? "Loading history…"
-                          : "Loading…";
+                const copy = state === "history-loading" ? "Loading history…" : "Loading…";
                 await expect(host.getByText(copy, { exact: true })).toBeVisible();
             } else if (state === "done-only") {
                 await expect(host.locator("[data-mission-state] button")).toHaveCount(1);
@@ -801,12 +732,14 @@ async function checkProjectSummary(browser, base, dir) {
                 await host
                     .getByRole("button", { name: state === "decisions-more" ? "Load more decisions" : "Retry" })
                     .click();
-                await expect(host.getByText("Pause only the animation for now?", { exact: false })).toBeVisible();
+                await expect(
+                    host.locator(".mn_FootPanel").getByText("Pause only the animation for now?", { exact: true }),
+                ).toBeVisible();
                 await expect(host.getByRole("button", { name: "Load more decisions" })).toHaveCount(0);
             }
             if (state === "summary-error") {
                 await host.getByRole("button", { name: "Retry" }).click();
-                await expect(host.getByRole("button", { name: "This week and before" })).toBeEnabled();
+                await expect(host.locator(".mn_PjNext")).toContainText("A rehearsal");
             }
         } finally {
             await context.close();
@@ -870,7 +803,7 @@ try {
             diffText.push(lines.join("\n"));
         }
     }
-    if (!ONLY || ONLY === "project" || ONLY === "summary") {
+    if (!ONLY || ONLY === "project") {
         failures += await measureProject(browser, base, dir, reference, report, diffText);
         await checkProjectSummary(browser, base, dir);
     }

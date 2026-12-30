@@ -72,13 +72,19 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
                 box: "Main",
                 agent_convo_id: "activity_test",
             },
-            { ref: "r:pa_peer", name: `${row.title}'s agent`, mine: false },
+            { ref: "r:pa_peer", name: `${row.title}'s agent`, mine: false, state: "active" },
         ];
         chat.readers = ["me", "peer", "pa_local", "r:pa_peer"];
     }
     if (addressed) {
         chat.agents[0].name = invitee ? undefined : "Claude";
         if (variant === "to-nobody") chat.agents.shift();
+        // No computer here runs an agent, and the journal knows no more of the other person's.
+        if (variant === "to-idle")
+            chat.agents = [
+                { ref: "pa_local", name: "Sam's agent", mine: true, state: "idle" },
+                { ref: "r:pa_peer", name: "Priya's agent", mine: false },
+            ];
         row.unread_count = 0;
     }
     state.conversations = [row, ...state.conversations];
@@ -162,6 +168,11 @@ function addressedScene(
     const asked = "how long should the second reel be?";
     const answer = "About 12 seconds. Short reels get watched to the end.";
     const passOn = "ask sam if they like the blue one";
+    if (variant === "to-idle") {
+        event("person:Priya", "Do you like the blue cover?", { via: "user", to: "peer" });
+        event("user:Sam", "Yes, go with the blue one", { to: "peer" });
+        return;
+    }
     if (variant === "to-priya") {
         event("user:Priya", asked, { to: "own" });
         event("agent:chat", answer, { agent_ref: "pa_local", to: "own" });

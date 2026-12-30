@@ -46,6 +46,9 @@ import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
 import "./tracker-pane.pcss";
 
+// The client loads the feed helpers through the same deferred entry as the project page.
+export { appendFeedPage, kindsWithMore } from "./projectActivity";
+
 // The new Memories screen loads only when its look is on, so the current look never fetches it.
 const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
 

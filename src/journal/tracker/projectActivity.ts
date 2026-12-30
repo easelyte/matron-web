@@ -146,6 +146,22 @@ export function activityHasMore(detail: ProjectDetail, limit: number | null): bo
     return activityRows(detail, limit).length < activityEvents(detail).length || kindsWithMore(detail).length > 0;
 }
 
+function appendRollupRows<T>(
+    have: ProjectFeedPage<T>,
+    next: ProjectFeedPage<T>,
+    key: (row: T) => string,
+): ProjectFeedPage<T> {
+    const seen = new Set(have.rows.map(key));
+    const rows = [...have.rows];
+    for (const row of next.rows) {
+        const id = key(row);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        rows.push(row);
+    }
+    return { ...have, rows, next_before: next.next_before === have.next_before ? null : next.next_before };
+}
+
 /** The detail with one more page of `kind` appended (rows already there are skipped). */
 export function appendFeedPage(
     detail: ProjectDetail,
@@ -156,39 +172,15 @@ export function appendFeedPage(
         case "decisions": {
             const have = detail.decisions;
             if (!have) return detail;
-            const next = page as ProjectFeedPage<ProjectDecisionRow>;
-            const seen = new Set(have.rows.map((row) => row.id));
-            const rows = [...have.rows];
-            for (const row of next.rows) {
-                if (seen.has(row.id)) continue;
-                seen.add(row.id);
-                rows.push(row);
-            }
             return {
                 ...detail,
-                decisions: {
-                    ...have,
-                    rows,
-                    next_before: next.next_before === have.next_before ? null : next.next_before,
-                },
+                decisions: appendRollupRows(have, page as ProjectFeedPage<ProjectDecisionRow>, (row) => row.id),
             };
         }
         case "files": {
             const have = detail.files;
             if (!have) return detail;
-            const next = page as ProjectFeedPage<ProjectFileRow>;
-            const seen = new Set(have.rows.map(fileRowId));
-            const rows = [...have.rows];
-            for (const row of next.rows) {
-                const id = fileRowId(row);
-                if (seen.has(id)) continue;
-                seen.add(id);
-                rows.push(row);
-            }
-            return {
-                ...detail,
-                files: { ...have, rows, next_before: next.next_before === have.next_before ? null : next.next_before },
-            };
+            return { ...detail, files: appendRollupRows(have, page as ProjectFeedPage<ProjectFileRow>, fileRowId) };
         }
         case "milestones": {
             const have = detail.milestones;

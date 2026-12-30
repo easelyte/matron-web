@@ -6,8 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { ErrorView } from "../../error-view";
-import { ScreenEmpty } from "../primitives/ScreenEmpty";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import {
     SwapIcon,
@@ -15,40 +14,34 @@ import {
     CloseIcon,
     ConversationsIcon,
     FileEditIcon,
-    FileIcon,
     KebabIcon,
     PersonCheckIcon,
     PlusCircleIcon,
     ProjectsIcon,
 } from "../../icons";
-import type { Mission, Project, ProjectDetail, ProjectSection, TimelineProjectSummary } from "../../types";
-import { decisionAt } from "../../tracker/projectActivity";
+import type { Mission, Project, ProjectSection, TimelineProjectSummary } from "../../types";
 import { mergeTargets } from "../../tracker/ProjectFiling";
 import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
-import { Card, shortAge } from "../page/parts";
 import type { DeferredStatus } from "../../lazy";
 import type { Feedback } from "../../feedback";
+import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
-import { addableMissions, decisionWord } from "./model";
+import { addableMissions } from "./model";
 import "../legacy-palette.pcss";
 import "./project.pcss";
-import { ProjectSummary } from "./ProjectSummary";
+import { ProjectSummary, type ProjectSummaryProps } from "./ProjectSummary";
 
-export interface ProjectScreenProps {
+export interface ProjectScreenProps extends Omit<
+    ProjectSummaryProps,
+    "panel" | "setPanel" | "sharing" | "next" | "addMission" | "editStatus"
+> {
     sharedWith?: React.ReactNode;
-    summary?: TimelineProjectSummary;
-    summaryStatus?: "loading" | "error";
-    retrySummary?: () => void;
-    onOpenSection?: (section: ProjectSection) => void;
+    summary?: Pick<TimelineProjectSummary, "next">;
     returnFocus?: ProjectSection;
     onTransfer?: () => void;
     transferStatus?: DeferredStatus;
-    loadingMore?: boolean;
-    onLoadMoreDecisions?: () => Promise<void>;
-    detail: ProjectDetail;
     retryStatus?: () => void;
-    now: number;
     /** Every known project: the merge choices are its open ones. */
     projects?: Project[];
     /** Loaded missions: "+ Mission" offers the open ones in another project or none. */
@@ -56,11 +49,10 @@ export interface ProjectScreenProps {
     missionsError?: string;
     onRetryMissions?: () => void;
     onBack: () => void;
-    onOpenItem: (num: number) => void;
-    /** An image file's thumbnail URL. Without it, every file shows its type only. */
-    thumbUrl?: (blobId: string) => Promise<string>;
     /** Each resolves to why it did not, or null once done. Without one, its action is not offered. */
     onAddMission?: (missionId: string) => Promise<string | null>;
+    onEditFacts?: SaveFacts;
+    onEditStatus?: (status: string) => Promise<string | null>;
     onRename?: (title: string) => Promise<string | null>;
     onMerge?: (intoId: string) => Promise<string | null>;
     onCloseProject?: (summary: string) => Promise<string | null>;
@@ -68,34 +60,7 @@ export interface ProjectScreenProps {
     onAskCoordinator?: () => Promise<boolean>;
 }
 
-type SheetKind = "add" | "rename" | "merge" | "close";
-
-function Fold({
-    title,
-    count,
-    icon,
-    children,
-}: {
-    title: string;
-    count?: string;
-    icon: React.ReactNode;
-    children: React.ReactNode;
-}): React.ReactElement {
-    return (
-        <details className="mn_PjFold">
-            <summary className="mn_PjFold_summary">
-                <span className="mn_PjFold_icon" aria-hidden="true">
-                    {icon}
-                </span>
-                <span className="mn_PjFold_title">{title}</span>
-                <span className="mn_Spacer" />
-                {count ? <span className="mn_PjFold_count">{count}</span> : null}
-                <span className="mn_PjFold_chevron" aria-hidden="true" />
-            </summary>
-            <div className="mn_PjFold_body">{children}</div>
-        </details>
-    );
-}
+type SheetKind = "add" | "rename" | "merge" | "close" | "status";
 
 function ActionSheet({
     kind,
@@ -108,13 +73,18 @@ function ActionSheet({
 }: {
     kind: SheetKind;
     project: Project;
-    detail: ProjectDetail;
+    detail: ProjectScreenProps["detail"];
     missions?: Mission[];
     projects?: Project[];
     props: ProjectScreenProps;
     onDone: () => void;
 }): React.ReactElement {
-    const [text, setText] = useState(kind === "rename" ? project.title : "");
+    const [text, setText] = useState(
+        kind === "rename" ? project.title : kind === "status" ? (project.status ?? "") : "",
+    );
+    const liveStatus = project.status ?? "";
+    const statusAt = project.status_updated_at;
+    const [statusBase, setStatusBase] = useState({ text: liveStatus, at: statusAt });
     const [target, setTarget] = useState<Project | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -231,107 +201,120 @@ function ActionSheet({
             </Sheet>
         );
     }
-    if (kind === "rename" && props.onRename) {
-        const rename = props.onRename;
-        return (
-            <Sheet
-                confirmation
-                busy={busy}
-                title="Rename project"
-                onClose={onDone}
-                footer={
-                    <>
-                        {cancel}
-                        <PillButton
-                            disabled={busy || !text.trim() || text.trim() === project.title}
-                            onClick={() => void run(() => rename(text))}
-                        >
-                            Rename
-                        </PillButton>
-                    </>
-                }
-            >
-                <label className="mn_Field">
-                    <span className="mn_Field_label">Name</span>
-                    <input
-                        className="mn_Field_input mn_Field_input_line"
-                        value={text}
-                        disabled={busy}
-                        onChange={(event) => setText(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter" && text.trim() && text.trim() !== project.title)
-                                void run(() => rename(text));
-                        }}
-                    />
-                </label>
-                {errorLine}
-            </Sheet>
-        );
+    const rename = kind === "rename";
+    const editing = kind === "status";
+    const submit = rename ? props.onRename! : editing ? props.onEditStatus! : props.onCloseProject!;
+    const closed = editing && project.state === "closed";
+    const edited = text !== statusBase.text;
+    const advanced = statusBase.text !== liveStatus || statusBase.at !== statusAt;
+    if (editing && !closed && !edited && advanced) {
+        setStatusBase({ text: liveStatus, at: statusAt });
+        setText(liveStatus);
     }
-    const close = props.onCloseProject!;
+    const trimmed = text.trim();
+    const length = trimmed.length;
+    const valid =
+        kind === "close" ||
+        (!!length &&
+            (rename
+                ? trimmed !== project.title
+                : !closed && length <= 600 && trimmed !== statusBase.text.trim() && trimmed !== liveStatus.trim()));
+    const save = () => void run(() => submit(trimmed));
+    const input = {
+        className: rename ? "mn_Field_input mn_Field_input_line" : "mn_Field_input",
+        value: text,
+        disabled: busy,
+        readOnly: closed,
+        onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(event.target.value),
+    };
     return (
         <Sheet
             confirmation
             busy={busy}
-            title="Close project"
+            title={rename ? "Rename project" : editing ? "Edit status" : "Close project"}
             onClose={onDone}
             footer={
                 <>
                     {cancel}
                     <PillButton
-                        className="mn_PillButton_danger"
-                        disabled={busy}
-                        onClick={() => void run(() => close(text))}
+                        className={kind === "close" ? "mn_PillButton_danger" : undefined}
+                        disabled={busy || !valid}
+                        onClick={save}
                     >
-                        {busy ? "Closing…" : "Close project"}
+                        {rename
+                            ? "Rename"
+                            : editing
+                              ? busy
+                                  ? "Saving…"
+                                  : "Save"
+                              : busy
+                                ? "Closing…"
+                                : "Close project"}
                     </PillButton>
                 </>
             }
         >
-            <p className="mn_SheetText">Close “{project.title}”? Its missions stay as they are.</p>
+            {kind === "close" && (
+                <p className="mn_SheetText">Close “{project.title}”? Its missions stay as they are.</p>
+            )}
+            {closed ? (
+                <p className="mn_SheetText" role="status">
+                    This project is closed.
+                </p>
+            ) : editing && edited && advanced ? (
+                <div role="status">
+                    <p className="mn_SheetText">
+                        {project.status_by === "agent"
+                            ? "Claude updated the status while you were typing."
+                            : "The status changed while you were typing."}
+                    </p>
+                    <p className="mn_SheetText">{liveStatus}</p>
+                </div>
+            ) : null}
             <label className="mn_Field">
-                <span className="mn_Field_label">Summary (optional)</span>
-                <textarea
-                    className="mn_Field_input"
-                    placeholder="How it went"
-                    value={text}
-                    disabled={busy}
-                    onChange={(event) => setText(event.target.value)}
-                />
+                <span className="mn_Field_label">
+                    {rename ? "Name" : editing ? "Where we are" : "Summary (optional)"}
+                </span>
+                {rename ? (
+                    <input
+                        {...input}
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter" && valid) save();
+                        }}
+                    />
+                ) : (
+                    <textarea {...input} placeholder={editing ? undefined : "How it went"} />
+                )}
             </label>
+            {editing && length >= 540 && <p className="mn_BriefEmpty">{length} / 600</p>}
             {errorLine}
         </Sheet>
     );
 }
 
 export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
-    const {
-        detail,
-        now,
-        projects,
-        missions,
-        onBack,
-        onOpenItem,
-        thumbUrl,
-        onAddMission,
-        onRename,
-        onMerge,
-        onCloseProject,
-        onAskCoordinator,
-    } = props;
-    const { project, needs_you: needsYou, sessions_by_box: boxes } = detail;
+    const { detail, projects, missions, onBack, onAddMission, onRename, onMerge, onCloseProject, onAskCoordinator } =
+        props;
+    const { project } = detail;
     const open = project.state === "open";
     const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-    const [sheet, setSheet] = useState<SheetKind | null>(null);
+    const [sheet, setSheet] = useState<SheetKind | "facts" | null>(null);
     const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
     const [feedback, setFeedback] = useState<Feedback>();
 
-    const boxEntries = useMemo(
-        () => Object.entries(boxes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
-        [boxes],
-    );
-    const sessionCount = boxEntries.reduce((total, [, count]) => total + count, 0);
+    const [panel, setPanel] = useState<ProjectSummaryProps["panel"]>(null);
+    const host = useRef<HTMLDivElement>(null);
+    const title = useRef<HTMLHeadingElement>(null);
+    useEffect(() => {
+        if (props.returnFocus) {
+            (
+                host.current?.querySelector<HTMLButtonElement>(
+                    `[data-section="${props.returnFocus}"], [data-pill="${props.returnFocus}"]`,
+                ) ?? title.current
+            )?.focus();
+        }
+    }, [props.returnFocus]);
     const merges = mergeTargets(project, projects);
 
     const ask = async (): Promise<void> => {
@@ -374,6 +357,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                   ...(onMerge && merges.length > 0
                       ? [{ label: "Merge into…", icon: <SwapIcon />, onSelect: () => setSheet("merge") }]
                       : []),
+                  ...(props.onEditFacts && "health" in project
+                      ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
+                      : []),
                   ...(onCloseProject
                       ? [
                             {
@@ -388,70 +374,25 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
               ] as MenuItem[])
             : []),
         ...(props.onTransfer
-            ? [{ label: "Transfer ownership", icon: <PersonCheckIcon />, onSelect: props.onTransfer }]
+            ? [
+                  {
+                      label: "Transfer ownership",
+                      icon: <PersonCheckIcon />,
+                      onSelect: () => {
+                          setPanel("about");
+                          props.onTransfer?.();
+                      },
+                  },
+              ]
             : []),
     ];
 
-    const [decisionsFailed, setDecisionsFailed] = useState(false);
-    const decisions = detail.decisions;
-    const folds = (
-        <div className="mn_PjFolds">
-            {decisions && (decisions.rows.length > 0 || decisions.next_before) ? (
-                <Fold title="Decisions" count={String(decisions.total)} icon={<ProjectsIcon />}>
-                    {decisions.rows.map((decision) => (
-                        <button
-                            key={decision.id}
-                            type="button"
-                            className="mn_MiniRow"
-                            onClick={() => onOpenItem(decision.num)}
-                        >
-                            <span className="mn_MiniRow_text">
-                                <span className="mn_Num">#{decision.num}</span> {decision.title}
-                            </span>
-                            <span className="mn_MiniRow_status">
-                                {decisionWord(decision)} · {shortAge(decisionAt(decision), now)}
-                            </span>
-                        </button>
-                    ))}
-                    {decisionsFailed && decisions.next_before && <p role="alert">Couldn’t load more decisions.</p>}
-                    {decisions.next_before && props.onLoadMoreDecisions && (
-                        <button
-                            type="button"
-                            className="mn_TextButton"
-                            disabled={props.loadingMore}
-                            onClick={() => {
-                                setDecisionsFailed(false);
-                                void props.onLoadMoreDecisions?.().catch(() => setDecisionsFailed(true));
-                            }}
-                        >
-                            {props.loadingMore ? "Loading…" : decisionsFailed ? "Retry" : "Load more decisions"}
-                        </button>
-                    )}
-                </Fold>
-            ) : null}
-            {boxEntries.length === 0 ? (
-                <Card title="Sessions on it now">
-                    <ScreenEmpty icon="convos">No sessions are working on it.</ScreenEmpty>
-                </Card>
-            ) : (
-                <Fold title="Sessions on it now" count={String(sessionCount)} icon={<ProjectsIcon />}>
-                    <p className="mn_PjBoxes">
-                        {boxEntries.map(([box, count]) => (
-                            <span key={box} className="mn_PjBox">
-                                {box} <span className="mn_Num">{count}</span>
-                            </span>
-                        ))}
-                    </p>
-                </Fold>
-            )}
-            {project.body.trim() ? (
-                <Fold title="About this project" icon={<FileIcon />}>
-                    <p className="mn_PjAbout">{project.body}</p>
-                </Fold>
-            ) : null}
-        </div>
-    );
-
+    const addButton = (className?: string) =>
+        open && onAddMission ? (
+            <PillButton className={className} variant="outline" onClick={() => setSheet("add")}>
+                <PlusCircleIcon aria-hidden="true" /> Mission
+            </PillButton>
+        ) : null;
     const actions =
         menuItems.length > 0 ? (
             <button
@@ -470,7 +411,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
             </button>
         ) : null;
     return (
-        <div className="mn_PageHost mn_ProjectHost mn_PjSummaryHost">
+        <div className="mn_PageHost mn_ProjectHost" data-layout="brief" ref={host}>
             <div className="mn_Page">
                 <header className="mn_PageHead">
                     <DetailBack className="mn_Back" onClick={onBack}>
@@ -478,47 +419,50 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         <span className="mn_Back_label">Projects</span>
                     </DetailBack>
                     <TrackerHeadArrows />
-                    {asked === "asking" && (
-                        <p className="mn_PjNote" role="status">
-                            Asking…
-                        </p>
-                    )}
-                    {props.transferStatus === "loading" && (
-                        <p className="mn_PjNote" role="status">
-                            Loading sharing…
-                        </p>
-                    )}
-                    {props.transferStatus === "failed" && (
-                        <p className="mn_PjNote" role="alert">
-                            Unable to load sharing.
-                        </p>
-                    )}
+                    <h1 className="mn_PageTitle" title={project.title} ref={title} tabIndex={-1}>
+                        {project.title}
+                    </h1>
+                    {!open && <span className="mn_PjClosed">Closed</span>}
+                    {addButton("mn_PjAddHead")}
+                    {actions}
                 </header>
-                <div className="mn_PjBody" data-project-view="summary">
-                    {props.summary ? (
-                        <ProjectSummary
-                            summary={props.summary}
-                            waits={needsYou}
-                            actions={actions}
-                            thumbUrl={thumbUrl}
-                            onOpenItem={onOpenItem}
-                            onOpenSection={props.onOpenSection}
-                            returnFocus={props.returnFocus}
-                        />
-                    ) : (
-                        <div className="mn_PjTitle">
-                            <h1 className="mn_PageTitle">{project.title}</h1>
-                            {actions}
-                        </div>
-                    )}
-                    {props.summaryStatus === "loading" && !props.summary && (
-                        <p role="status">Loading project summary…</p>
-                    )}
-                    {props.summaryStatus === "error" && props.retrySummary && <ErrorView retry={props.retrySummary} />}
-                    {props.retryStatus && <ErrorView retry={props.retryStatus} />}
-                    {props.sharedWith}
-                    {folds}
-                </div>
+                {asked === "asking" && (
+                    <p className="mn_PjNote" role="status">
+                        Asking…
+                    </p>
+                )}
+                {props.transferStatus === "loading" && (
+                    <p className="mn_PjNote" role="status">
+                        Loading sharing…
+                    </p>
+                )}
+                {props.transferStatus === "failed" && (
+                    <p className="mn_PjNote" role="alert">
+                        Unable to load sharing.
+                    </p>
+                )}
+                {props.retryStatus && <ErrorView retry={props.retryStatus} />}
+                <ProjectSummary
+                    {...props}
+                    next={props.summary?.next}
+                    panel={panel}
+                    setPanel={setPanel}
+                    sharing={props.sharedWith}
+                    editStatus={
+                        open &&
+                        props.onEditStatus && (
+                            <button
+                                className="mn_IconButton mn_PjEdit"
+                                aria-label="Edit status"
+                                type="button"
+                                onClick={() => setSheet("status")}
+                            >
+                                <FileEditIcon aria-hidden="true" />
+                            </button>
+                        )
+                    }
+                    addMission={addButton()}
+                />
             </div>
             {feedback && <FeedbackToast feedback={feedback} onExpire={() => setFeedback(undefined)} />}
             {menuAt ? (
@@ -533,7 +477,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     }}
                 />
             ) : null}
-            {sheet ? (
+            {sheet === "facts" ? (
+                props.onEditFacts && (
+                    <FactsSheet facts={project} onSave={props.onEditFacts} onDone={() => setSheet(null)} />
+                )
+            ) : sheet ? (
                 <ActionSheet
                     kind={sheet}
                     project={project}

@@ -115,10 +115,10 @@ export function problems(
     return out;
 }
 
-async function measure(page) {
+export async function measureBrief(page, elements, gaps, hostSelector) {
     return page.evaluate(
-        ({ elements, gaps }) => {
-            const host = document.querySelector(".mn_MissionHost");
+        ({ elements, gaps, hostSelector }) => {
+            const host = document.querySelector(hostSelector);
             const visible = (el) => el.checkVisibility() && el.getBoundingClientRect().height > 0;
             const first = (selector) => [...host.querySelectorAll(selector)].find(visible) ?? null;
             const style = (el) => {
@@ -197,7 +197,26 @@ async function measure(page) {
             const beside = !!wait && !!done && Math.abs(wait.top - done.top) <= 0.5 && wait.left >= done.right;
             return { roles, gaps: measured, leadOutside, overflow, cards, waitFlat, beside };
         },
-        { elements: ELEMENTS.map(([role, selector]) => [role, selector, ROLES[role]]), gaps: GAPS },
+        { elements: elements.map(([role, selector]) => [role, selector, ROLES[role]]), gaps, hostSelector },
+    );
+}
+
+export async function markProblems(page, selector, health, due) {
+    return page.locator(selector).evaluateAll(
+        (marks, expected) => {
+            const [mark] = marks;
+            const word = mark?.querySelector(".mn_BriefHealth");
+            const dot = word?.querySelector(".mn_BriefHealth_dot");
+            const date = mark?.querySelector(".mn_BriefDue");
+            return marks.length === 1 &&
+                word?.textContent === expected.health &&
+                date?.textContent === expected.due &&
+                dot?.getBoundingClientRect().width > 0 &&
+                [word, date].every((el) => getComputedStyle(el).fontSize === "12px")
+                ? []
+                : ["expected a visible dot, health word and due date in the meta role"];
+        },
+        { health, due },
     );
 }
 
@@ -223,7 +242,8 @@ async function main() {
             try {
                 await page.locator(".mn_BriefLead").waitFor();
                 await page.waitForLoadState("networkidle");
-                const list = problems(platform, await measure(page));
+                const list = problems(platform, await measureBrief(page, ELEMENTS, GAPS, ".mn_MissionHost"));
+                list.push(...(await markProblems(page, ".mn_PageHead > .mn_BriefMarks", "On track", "Due Jun 12")));
                 found += list.length;
                 console.log(`${list.length ? "FAIL" : "ok  "} ${platform} ${width}`);
                 for (const line of list) console.log(`       ${line}`);
