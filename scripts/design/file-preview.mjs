@@ -264,7 +264,8 @@ async function status(page, root, state, c, retry = true) {
     } else if (retry) {
         await measure(page, selector + " .mj_FilesRetry", {
             color: c.accent,
-            fontSize: "12px",
+            fontSize: page.viewportSize().width === 390 ? "13px" : "12px",
+            ...(page.viewportSize().width === 390 ? { width: 44, height: 44 } : {}),
             fontWeight: "500",
             borderTopWidth: "0px",
             padding: "0px",
@@ -315,7 +316,7 @@ async function chunkFrame(browser, base, width, theme, dir) {
         if (width === 390) await phoneGlass(page, ".mj_MediaViewer_header .mj_MediaViewer_close", c);
         await page.screenshot({ path: path.join(dir, `chunk-${width}-${theme}-loading.png`) });
         release();
-        await status(page, ".mn_MediaViewer", "error", c, false);
+        await status(page, ".mn_MediaViewer", "error", c);
         await measure(page, ".mj_MediaViewer_header .mj_MediaViewer_close", {
             width: width === 390 ? 44 : 32,
             height: width === 390 ? 44 : 32,

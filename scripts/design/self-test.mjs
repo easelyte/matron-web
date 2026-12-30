@@ -34,6 +34,8 @@ import {
 } from "./mission-page.mjs";
 import { findings as typeRoleFindings } from "./type-roles.mjs";
 
+import { measure as measureStatus, problems as statusProblems } from "./status-states.mjs";
+
 let failures = 0;
 function expect(name, cond, detail = "") {
     console.log(`${cond ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
@@ -41,6 +43,24 @@ function expect(name, cond, detail = "") {
 }
 
 ensureDesign();
+
+const intactStatus = {
+    phone: true,
+    controls: [{ label: "Retry", hits: true, contrast: 5 }],
+    overflow: [],
+    warnings: 1,
+    expectedWarnings: 1,
+};
+expect("status states accept one warning and a usable Retry", statusProblems(intactStatus).length === 0);
+expect(
+    "status states reject a clipped Retry, low contrast, overflow and a second warning",
+    statusProblems({
+        ...intactStatus,
+        controls: [{ label: "Retry", hits: false, contrast: 1.74 }],
+        overflow: ["box row"],
+        warnings: 2,
+    }).length === 4,
+);
 
 // 1. Comparison primitives.
 expect("icon path normalises separators and decimals", normalizePath("M1.0,2l-.5 3") === "M 1 2 l -0.5 3");
@@ -382,6 +402,20 @@ expect(
             wrong.join("; "),
         );
         expect("phone: a raw SVG stroke fails", has("path stroke rgb(18,52,86)"), wrong.join("; "));
+        await page.goto(`${base}/?errors=inline&theme=dark`);
+        await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
+        const actualRetry = () => measureStatus(page, ".mn_ErrorButton", 0);
+        expect("status states accept the rendered phone Retry", statusProblems(await actualRetry()).length === 0);
+        await page.addStyleTag({
+            content:
+                ".mn_ErrorButton { min-width: 8px !important; min-height: 8px !important; padding: 0 !important; color: white !important; background: white !important; }",
+        });
+        const broken = statusProblems(await actualRetry());
+        expect(
+            "status states detect the shrunken, low-contrast rendered Retry",
+            broken.length === 2,
+            broken.join(", "),
+        );
         await context.close();
     } finally {
         await browser.close();

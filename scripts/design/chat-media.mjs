@@ -51,6 +51,8 @@ async function checkTiles(page, name, width, normal = false) {
         const img = el.querySelector("img");
         const video = el.querySelector("video");
         const face = el.querySelector(".mn_MediaNoPreview");
+        const recovery = face?.querySelector(".mn_MediaRecovery");
+        if (recovery) return visible(recovery) && visible(face.querySelector(".mn_MediaNoPreview_name"));
         return (
             (visible(img) && img.naturalWidth > 0) ||
             (visible(video) && video.readyState >= 2) ||
@@ -73,6 +75,7 @@ async function checkTiles(page, name, width, normal = false) {
         const metrics = await media.evaluate((el) => {
             const rect = (node) => node?.getBoundingClientRect().toJSON();
             const actions = el.querySelector(".mn_MediaActions");
+            const recovery = el.querySelector(".mn_MediaRecovery");
             const download = actions?.querySelector(".mn_MediaDownload");
             const expand = actions?.querySelector(".mn_MediaExpand");
             const topmost = (button) => {
@@ -82,6 +85,8 @@ async function checkTiles(page, name, width, normal = false) {
             };
             return {
                 tile: rect(el),
+                recovery: rect(recovery),
+                recoveryTopmost: topmost(recovery),
                 grid: !!el.closest(".mn_MediaGrid"),
                 download: rect(download),
                 expand: rect(expand),
@@ -96,6 +101,32 @@ async function checkTiles(page, name, width, normal = false) {
         // Expand only: a desktop grid tile without room for both buttons and 16px of picture, or
         // any phone grid tile under 200px, where a centred play button would meet the pair.
         const onlyExpand = metrics.grid && metrics.tile.width < (width === 390 ? 200 : 2 * size + 4 + 12 + 16);
+        if (metrics.recovery) {
+            const { recovery, tile } = metrics;
+            check(
+                name + ` tile ${id} recovery fits in its tile`,
+                metrics.recoveryTopmost &&
+                    recovery.left >= tile.left &&
+                    recovery.right <= tile.right &&
+                    recovery.top >= tile.top &&
+                    recovery.bottom <= tile.bottom &&
+                    (width !== 390 || (recovery.width >= 44 && recovery.height >= 44)),
+            );
+            for (const [action, topmost] of [
+                [metrics.expand, metrics.expandTopmost],
+                [metrics.download, metrics.downloadTopmost],
+            ]) {
+                if (!action?.width) continue;
+                check(
+                    name + ` tile ${id} corner action remains usable beside recovery`,
+                    topmost &&
+                        close(action.width, size) &&
+                        close(action.height, size) &&
+                        (action.bottom <= recovery.top || action.left >= recovery.right),
+                );
+            }
+            continue;
+        }
         if (onlyExpand) narrow++;
         check(
             name + ` tile ${id} button geometry and order`,
@@ -208,19 +239,16 @@ async function checkFailures(page, name, cases) {
             (await hanging.locator("video").evaluateAll((videos) => videos.some((v) => v.readyState >= 2))),
     );
     await page.setViewportSize(viewport);
-    const bad = tile(18);
-    const play = bad.getByRole("button", { name: "Play Clip 3.webm" });
-    await play.click();
-    const viewer = page.locator(".mn_MediaViewer");
-    try {
-        await viewer.waitFor({ timeout: 1500 });
-    } catch {}
+    const download = page.waitForEvent("download");
+    await tile(18).getByRole("button", { name: "Download", exact: true }).click();
     check(
-        name + " undecodable video opens viewer",
-        (await viewer.count()) === 1 &&
-            (await viewer.getByRole("tab", { name: "Clip 3.webm" }).getAttribute("aria-selected")) === "true",
+        name + " undecodable video downloads its original file",
+        (await download).suggestedFilename() === "Clip 3.webm",
     );
-    if (await viewer.count()) await viewer.getByRole("button", { name: "Close", exact: true }).click();
+    check(
+        name + " failed video has a Retry action",
+        (await tile(19).getByRole("button", { name: "Retry", exact: true }).count()) === 1,
+    );
 }
 
 try {

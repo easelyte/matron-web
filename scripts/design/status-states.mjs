@@ -1,0 +1,649 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { chromium } from "@playwright/test";
+import { DIST, ensureDesign, serve } from "./lib.mjs";
+
+const NOW = Date.parse("2026-06-10T10:42:00Z");
+const chat = "screen=chats&look.chats=new";
+const inbox = "screen=for-you&view=list&look.for-you=new";
+const warning = ".mn_ConnectionStrip, .mj_ConnectionBanner:not(.mj_UpdateBanner, .mj_PasskeyPrompt)";
+const patch = (page, state) => page.evaluate((update) => window.statusStateClient.patch(update), state);
+const click = (page, selector) => page.locator(selector).first().click();
+const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
+const retryIn = (selector) => `${selector} button:text-is("Retry")`;
+
+export function problems({ phone, controls, overflow, warnings, expectedWarnings }) {
+    return [
+        ...controls.flatMap(({ label, hits, contrast, bounds, hitTags }) => [
+            ...(phone && !hits ? [`${label}: touch target under 44 × 44 or obscured (${bounds}; ${hitTags})`] : []),
+            ...(contrast + 0.01 < 4.5 ? [`${label}: contrast ${contrast.toFixed(2)}:1`] : []),
+        ]),
+        ...overflow.map((label) => `${label}: horizontal overflow`),
+        ...(warnings === expectedWarnings ? [] : [`expected ${expectedWarnings} transport warnings, got ${warnings}`]),
+    ];
+}
+
+export async function measure(page, control, expectedWarnings) {
+    const controls = [];
+    if (control) {
+        const buttons = page.locator(control).filter({ visible: true });
+        await buttons.first().waitFor();
+        for (const action of await buttons.all()) {
+            await action.scrollIntoViewIfNeeded();
+            controls.push(
+                await action.evaluate((el) => {
+                    const { x, y, width, height } = el.getBoundingClientRect();
+                    const hit = (dx, dy) => document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy);
+                    const hitPoints = [
+                        [0, 0],
+                        [-21.5, 0],
+                        [21.5, 0],
+                        [0, -21.5],
+                        [0, 21.5],
+                    ];
+                    const pseudo = ["::before", "::after"].map((name) => getComputedStyle(el, name));
+                    const extent = (size, property) =>
+                        Math.max(
+                            size,
+                            ...pseudo.map((style) =>
+                                style.position === "absolute" && style.content !== "none"
+                                    ? parseFloat(style[property]) || 0
+                                    : 0,
+                            ),
+                        );
+                    const hits =
+                        extent(width, "width") >= 44 &&
+                        extent(height, "height") >= 44 &&
+                        hitPoints.every(([dx, dy]) => el.contains(hit(dx, dy)));
+                    const canvas = document.createElement("canvas");
+                    canvas.width = canvas.height = 1;
+                    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                    const stack = [];
+                    for (let node = el; node; node = node.parentElement) stack.unshift(node);
+                    ctx.fillStyle = getComputedStyle(document.documentElement).colorScheme === "dark" ? "#000" : "#fff";
+                    ctx.fillRect(0, 0, 1, 1);
+                    const fill = (color) => {
+                        ctx.fillStyle = color;
+                        ctx.fillRect(0, 0, 1, 1);
+                    };
+                    for (const node of stack) fill(getComputedStyle(node).backgroundColor);
+                    const luminance = () => {
+                        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (value) => {
+                            const unit = value / 255;
+                            return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+                        });
+                        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    };
+                    const bg = luminance();
+                    fill(getComputedStyle(el).color);
+                    const fg = luminance();
+                    return {
+                        label: el.textContent.trim() || el.getAttribute("aria-label"),
+                        hits,
+                        bounds: [width, height],
+                        hitTags: hits ? undefined : hitPoints.map(([dx, dy]) => hit(dx, dy)?.className),
+                        contrast: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
+                    };
+                }),
+            );
+        }
+    }
+    const overflow = await page
+        .locator(
+            "html, .mj_BoxesPage_body, .mn_BxPhoneRow_line, .mn_SearchHost, .mj_SearchPage, .mj_MediaBrowser_body, .mj_MediaViewer_main, .mn_ErrorContent, .mj_AttachmentChip_actions",
+        )
+        .evaluateAll((nodes) =>
+            nodes
+                .filter((node) => node.clientWidth > 0 && node.scrollWidth - node.clientWidth > 1)
+                .map((node) => node.className || node.tagName),
+        );
+    return {
+        phone: page.viewportSize().width === 390,
+        controls,
+        overflow,
+        warnings: await page.locator(warning).filter({ visible: true }).count(),
+        expectedWarnings,
+    };
+}
+
+export async function entrance(page, destination) {
+    if (page.viewportSize().width === 390) {
+        await page.getByTestId("shell-tab-bar").getByRole("button", { name: /^More/ }).click();
+        await click(page, `.mn_ShellMore_row[data-nav="${destination === "Boxes" ? "ops" : "settings"}"]`);
+    } else if (destination === "Settings") {
+        await click(page, ".mj_NavRail_settings");
+    } else {
+        await button(page, destination).click();
+    }
+}
+
+export async function pending(page, kind, queued) {
+    await page.evaluate(
+        ({ kind, queued }) => {
+            const client = window.statusStateClient;
+            const { selectedConversationId: convoId } = client.getSnapshot();
+            client.patch({
+                connection: queued ? "offline" : "online",
+                pendingMessages: [
+                    {
+                        localId: "sample-pending",
+                        convoId,
+                        createdAt: Date.now(),
+                        kind: kind === "text" ? "text" : "file",
+                        body: kind === "text" ? "Please review the sample notes." : "",
+                        filename: kind === "voice" ? "Voice note.webm" : "example.txt",
+                        contentType: kind === "voice" ? "audio/webm" : "text/plain",
+                        size: 1300,
+                        attachState: queued ? (kind === "text" ? undefined : "sending") : "error",
+                        ...(queued
+                            ? {}
+                            : {
+                                  errorKind: "send_failed",
+                                  canRetry: true,
+                                  errorMessage: "The server didn’t accept this.",
+                              }),
+                    },
+                ],
+            });
+        },
+        { kind, queued },
+    );
+}
+
+async function failRead(page, method) {
+    await page.evaluate((method) => {
+        const client = window.statusStateClient;
+        client[method] = async () => {
+            throw new Error("Sample connection failure");
+        };
+    }, method);
+}
+
+export async function wake(page) {
+    await page.evaluate(() => {
+        sessionStorage.setItem("matron.boxes.wake.33", "0");
+        window.statusStateClient.probeAgent = async () => "failed";
+    });
+    await entrance(page, "Boxes");
+    await button(page, "Wake box-c").click();
+}
+
+export async function search(page) {
+    await page.evaluate(() => {
+        const client = window.statusStateClient;
+        client.searchEverything = async () => {};
+        client.openSearch("sample notes");
+        client.patch({ globalSearch: { query: "sample notes", results: [], chats: [], loading: false, failed: true } });
+    });
+}
+
+export async function sharedDoc(page) {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("fixture-doc-share", { detail: "fail-read" })));
+    await page
+        .getByRole("button", { name: /commented on Packing plan/ })
+        .first()
+        .click();
+}
+
+export async function failFile(page, name, mime) {
+    await page.evaluate(
+        ({ name, mime }) => {
+            const client = window.statusStateClient;
+            const { selectedConversationId } = client.getSnapshot();
+            client.mediaUrl = async () => {
+                throw new Error("Couldn't load this file");
+            };
+            client.patch({
+                events: [
+                    {
+                        seq: 1,
+                        ts: Date.now(),
+                        convo_id: selectedConversationId,
+                        sender: "agent:alice",
+                        type: "file",
+                        payload: { name, content_type: mime, blob_ref: "fixture-status-file", size: 1500 },
+                    },
+                ],
+            });
+        },
+        { name, mime },
+    );
+}
+
+export async function blockSettings(page, dist = DIST) {
+    const assets = path.join(dist, "assets");
+    const settings = fs
+        .readdirSync(assets)
+        .find(
+            (name) =>
+                name.endsWith(".js") &&
+                !name.startsWith("main.") &&
+                fs.readFileSync(path.join(assets, name), "utf8").includes("ConnectedSettingsSheet:"),
+        );
+    assert.ok(settings, "Settings chunk present in the harness");
+    await page.route(`**/assets/${settings}`, (route) => route.abort(), { times: 1 });
+    await entrance(page, "Settings");
+}
+
+export async function failDraft(page, name) {
+    await page.evaluate((name) => {
+        Storage.prototype.setItem = () => {
+            throw new DOMException("Sample storage failure", name);
+        };
+    }, name);
+    await page.locator(".mj_ComposerInput_input").fill("Sample draft");
+}
+
+async function openMedia(page) {
+    const direct = button(page, "Media, files and links");
+    if (await direct.isVisible()) await direct.click();
+    else {
+        await button(page, "Conversation actions").click();
+        await page.getByRole("menuitem", { name: "Media", exact: true }).click();
+    }
+}
+
+function transportState(name, query, copy, selector, expected) {
+    return {
+        name,
+        query,
+        control: selector,
+        expectedWarnings: 1,
+        setup: async (page) => {
+            const banner = page.locator(warning).filter({ visible: true });
+            await banner.first().waitFor();
+            assert.ok(await banner.first().evaluate((node) => node.closest(".mj_ChatView_body") !== null));
+            assert.equal((await banner.first().textContent()).trim(), copy);
+            assert.equal(await page.locator(".mj_ConnectionError").count(), 0);
+            if (expected !== undefined) assert.equal(await banner.first().locator("button").count(), expected);
+        },
+    };
+}
+
+const cases = [
+    transportState("reconnecting", chat + "&connection=reconnecting", "Reconnecting…", undefined, 0),
+    transportState("offline", chat + "&connection=offline", "Offline", undefined, 0),
+    transportState("current offline", "screen=chats&connection=offline", "Offline", undefined, 0),
+    transportState(
+        "current reconnect",
+        "screen=chats&connection=reconnecting",
+        "Reconnecting…Reconnect",
+        ".mj_ConnectionBanner_connecting button",
+        1,
+    ),
+    transportState("People offline", chat + "&peopleChat=offline", "Offline", undefined, 0),
+    ...["text", "file", "voice"].flatMap((kind) =>
+        [true, false].map((queued) => ({
+            name: `${queued ? "queued" : "failed"} ${kind}`,
+            query: chat,
+            setup: async (page) => {
+                await pending(page, kind, queued);
+                if (queued) await page.locator(".mn_ConnectionStrip").waitFor();
+            },
+            control: queued ? ".mj_SendingLabel_cancel" : ".mj_AttachmentChip_actions button",
+            expectedWarnings: queued ? 1 : 0,
+            reusePage: true,
+        })),
+    ),
+    {
+        name: "queued chat release",
+        query: chat + "&parts=timeline",
+        control: ".mj_QueuedReleaseCard .mj_QueuedReplyButtons button",
+    },
+    {
+        name: "queued task release",
+        query: "screen=for-you&look.for-you=new&state=detail-queue-queued",
+        control: ".mj_ItemReplyDelivery .mj_QueuedReplyButtons button",
+    },
+    {
+        name: "expired task release",
+        query: "screen=for-you&look.for-you=new&state=detail-queue-expired",
+        control: ".mj_ItemReplyDelivery .mj_QueuedReplyButtons button",
+    },
+    ...[inbox, "screen=for-you&view=list"].map((query) => ({
+        name: "inbox load",
+        query,
+        control: `${retryIn(".mn_FyEmpty")}, ${retryIn(".mj_TrackerEmpty")}`,
+        setup: (page) => patch(page, { inboxItems: undefined, inboxError: "Sample connection failure" }),
+    })),
+    {
+        name: "Done load",
+        query: "screen=for-you&view=list",
+        setup: async (page) => {
+            await page.evaluate(() => {
+                const client = window.statusStateClient;
+                client.loadInboxDone = async () =>
+                    client.patch({ inboxDone: { error: "Sample connection failure", loading: false, items: [] } });
+            });
+            await page.getByRole("tab", { name: "Done", exact: true }).last().click();
+        },
+        control: retryIn(".mj_TrackerStaleNotice"),
+    },
+    {
+        name: "tasks load",
+        query: chat + "&look.tasks=new&tasks=1&taskState=failure",
+        control: retryIn(".mn_TaskEmpty"),
+    },
+    {
+        name: "task detail load",
+        query: chat + "&look.tasks=new&tasks=1&taskState=detail-failure",
+        setup: (page) => click(page, ".mj_ChatTasks .mn_FyRow_open"),
+        control: retryIn(".mn_TaskEmpty"),
+    },
+    {
+        name: "memories load",
+        query: "screen=memories&look.memories=new&empty=memories-unavailable",
+        control: retryIn(".mn_ScreenEmpty"),
+    },
+    ...["new", "current"].map((look) => ({
+        name: `${look} search load`,
+        query: inbox + `&look.search=${look}`,
+        setup: search,
+        control: retryIn(look === "new" ? ".mn_Search_notice" : ".mj_TrackerStaleNotice"),
+        verify: async (page) => {
+            await page.evaluate(() => {
+                const client = window.statusStateClient;
+                client.searchEverything = async (query) => {
+                    if (query === "sample notes") {
+                        client.patch({
+                            globalSearch: { query, results: [], chats: [], loading: false, failed: false },
+                        });
+                    }
+                };
+            });
+            await button(page, "Retry").click();
+            assert.equal(await page.getByTestId("global-search").inputValue(), "sample notes");
+            await button(page, "Retry").waitFor({ state: "hidden" });
+        },
+    })),
+    {
+        name: "media library load",
+        query: chat,
+        setup: async (page) => {
+            await failRead(page, "conversationEvents");
+            await openMedia(page);
+            await page.getByRole("tab", { name: "Files", exact: true }).click();
+        },
+        control: retryIn(".mj_MediaBrowser_empty"),
+        verify: async (page) => {
+            await page.evaluate(() => {
+                window.statusStateClient.conversationEvents = async () => [];
+            });
+            await button(page, "Retry").click();
+            await page.getByText("No files yet", { exact: true }).waitFor();
+            assert.equal(
+                await page.getByRole("tab", { name: "Files", exact: true }).getAttribute("aria-selected"),
+                "true",
+            );
+        },
+    },
+    {
+        name: "boxes load",
+        query: inbox + "&ops=fleet&look.boxes=new",
+        setup: async (page) => {
+            await failRead(page, "listAgents");
+            await entrance(page, "Boxes");
+        },
+        control: ".mn_Boxes button:text-is('Retry')",
+    },
+    {
+        name: "box wake failure",
+        query: inbox + "&ops=fleet&look.boxes=new",
+        setup: wake,
+        control: 'button[aria-label="Try again to wake box-c"]',
+    },
+    {
+        name: "Settings chunk",
+        query: chat + "&list=1&look.settings=new&boxPicker=ready",
+        setup: async (page) => {
+            await page.evaluate(() => {
+                window.statusStateClient.probeAgent = async () => "failed";
+            });
+            await click(page, ".mn_ChatList_new");
+            await button(page, "Wake box-c").click();
+            const failure = page.getByRole("dialog").getByText("Didn't wake", { exact: true });
+            await failure.waitFor();
+            assert.deepEqual(problems(await measure(page, 'button[aria-label="Try again to wake box-c"]', 0)), []);
+            await page.keyboard.press("Escape");
+            await failure.waitFor({ state: "detached" });
+            await blockSettings(page);
+        },
+        control: ".mn_ErrorButton",
+        verify: async (page) => {
+            assert.equal(await page.getByRole("heading", { name: "Settings", exact: true }).count(), 1);
+            await button(page, "Retry").click();
+            await page.locator(".mn_Settings").waitFor();
+        },
+    },
+    {
+        name: "viewer chunk",
+        query: chat + "&mediaCases=videos&media=1",
+        setup: async (page) => {
+            await page.route("**/media-viewer.*.js", (route) => route.abort(), { times: 1 });
+            await page.locator('[data-media-event="20"] .mn_MediaExpand').click();
+        },
+        control: retryIn(".mn_MediaViewer"),
+        verify: async (page) => {
+            await page.locator(".mn_MediaViewer").getByRole("button", { name: "Retry", exact: true }).click();
+            await page.locator(".mn_MediaViewer .mj_MediaViewer_download").waitFor();
+            assert.ok((await page.locator(".mj_MediaViewer_name").textContent()).includes("Clip"));
+        },
+    },
+    {
+        name: "document load",
+        query: chat + "&docs=failed",
+        setup: (page) => click(page, ".mn_DocCard"),
+        control: retryIn(".mn_DocsLoading"),
+    },
+    {
+        name: "shared document load",
+        query: chat + "&look.for-you=new&look.settings=new&docs-share=received-card",
+        setup: sharedDoc,
+        control: retryIn(".mn_DocsLoading"),
+    },
+    {
+        name: "file preview",
+        query: chat + "&preview=error",
+        setup: async (page) => {
+            await click(page, '[data-file-ref="fixture-wide-timeline.svg"]');
+        },
+        control: ".mj_FilesRetry",
+    },
+    { name: "file card preview", query: chat + "&preview=error", control: ".mn_FileCardTap:text-is('Retry')" },
+    {
+        name: "audio load",
+        query: "screen=chats&look.chats=current",
+        setup: async (page) => {
+            await failFile(page, "sample.ogg", "audio/ogg");
+        },
+        control: ".mj_Audio_retry",
+    },
+    {
+        name: "PDF fetch",
+        query: chat,
+        setup: async (page) => {
+            await failFile(page, "sample.pdf", "application/pdf");
+            await click(page, ".mn_FileCard .mn_MediaExpand");
+            if (page.viewportSize().width === 1440) await click(page, ".mn_FilePreview_open");
+        },
+        control: retryIn(".mn_MediaViewer"),
+    },
+    ...[
+        ["images", 17, "Retry"],
+        ["videos", 19, "Retry"],
+        ["videos", 18, "Download"],
+    ].map(([media, seq, label]) => ({
+        name: `${media} ${label}`,
+        query: chat + `&media=1&mediaCases=${media}`,
+        reusePage: true,
+        setup: (page) => page.locator(`[data-media-event="${seq}"]`).scrollIntoViewIfNeeded(),
+        control: `[data-media-event="${seq}"] button:text-is("${label}")`,
+    })),
+    { name: "chunk update", query: "errors=chunk", control: ".mn_Toast_action" },
+    ...["new", "current"].map((look) => ({
+        name: `${look} sign in`,
+        query: chat + `&look.signin=${look}`,
+        setup: async (page) => {
+            await page.evaluate(() =>
+                window.statusStateClient.logout("Your session has ended. Sign in again to continue."),
+            );
+            const field = page.locator('input[autocomplete="username"]');
+            await field.fill("alice");
+            await page.locator('input[autocomplete="current-password"]').fill("sample-password");
+        },
+        control: "button.mn_SignIn_submit, button.mj_LoginSubmit",
+    })),
+    ...[
+        ["SecurityError", "Draft won’t be saved on this device"],
+        ["QuotaExceededError", "Draft won't be saved — storage full"],
+    ].map(([kind, copy]) => ({
+        name: `draft ${kind}`,
+        query: chat,
+        setup: async (page) => {
+            await failDraft(page, kind);
+            await page.getByText(copy, { exact: true }).waitFor();
+        },
+    })),
+];
+
+async function transition(page) {
+    const panel = page.locator(".mj_ChatView_messagePanel");
+    const composer = page.locator(".mj_ComposerInput_input");
+    const tail = () => panel.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+    const nextFrame = () =>
+        page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await panel.waitFor();
+    await panel.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+    });
+    await page.waitForFunction(() => {
+        const node = document.querySelector(".mj_ChatView_messagePanel");
+        return node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
+    });
+    await nextFrame();
+    const composerTop = (await composer.boundingBox()).y;
+    assert.ok((await tail()) <= 1, "starts at the latest message");
+    await patch(page, { connection: "connecting" });
+    await page.locator(".mn_ConnectionStrip").waitFor();
+    await nextFrame();
+    assert.ok((await tail()) <= 1, "follows the latest message when strip appears");
+    assert.ok(Math.abs((await composer.boundingBox()).y - composerTop) <= 1, "composer stays anchored");
+    await patch(page, { connection: "online" });
+    await page.locator(".mn_ConnectionStrip").waitFor({ state: "detached" });
+    await nextFrame();
+    assert.ok((await tail()) <= 1, "follows the latest message when strip clears");
+    await panel.hover();
+    await page.mouse.wheel(0, -450);
+    await page.waitForFunction(() => {
+        const node = document.querySelector(".mj_ChatView_messagePanel");
+        return node.scrollHeight - node.clientHeight - node.scrollTop > 300;
+    });
+    await nextFrame();
+    const anchor = await panel.evaluate((node) => {
+        const top = node.getBoundingClientRect().top + 80;
+        const row = [...node.querySelectorAll("[data-event-id]")].find((el) => el.getBoundingClientRect().top >= top);
+        return { selector: `[data-event-id="${row.dataset.eventId}"]`, y: row.getBoundingClientRect().top };
+    });
+    await patch(page, { connection: "connecting" });
+    await page.locator(".mn_ConnectionStrip").waitFor();
+    await nextFrame();
+    const row = panel.locator(anchor.selector).first();
+    assert.ok(Math.abs((await row.boundingBox()).y - anchor.y) <= 1, "reading position when strip appears");
+    await patch(page, { connection: "online" });
+    await page.locator(".mn_ConnectionStrip").waitFor({ state: "detached" });
+    await nextFrame();
+    assert.ok(Math.abs((await row.boundingBox()).y - anchor.y) <= 1, "reading position when strip clears");
+}
+
+async function run() {
+    ensureDesign();
+    const { server, base } = await serve();
+    const browser = await chromium.launch();
+    let passed = 0;
+    const failures = [];
+    const select = process.env.STATUS_CASE ? new RegExp(process.env.STATUS_CASE) : /./;
+    const checks = [...cases, { name: "connection scroll anchor", query: chat + "&long=1", setup: transition }];
+    try {
+        await Promise.all(
+            [390, 1440].flatMap((width) =>
+                ["light", "dark"].map(async (theme) => {
+                    const context = await browser.newContext({
+                        viewport: { width, height: 900 },
+                        hasTouch: width === 390,
+                        colorScheme: theme,
+                        reducedMotion: "reduce",
+                        serviceWorkers: "block",
+                    });
+                    await context.route("**/*", (route) => {
+                        const url = new URL(route.request().url());
+                        return url.origin === base || ["blob:", "data:"].includes(url.protocol)
+                            ? route.continue()
+                            : route.abort();
+                    });
+                    await context.addInitScript(() => {
+                        localStorage.clear();
+                        sessionStorage.clear();
+                        // Unit tests cover the grace period. Reach the settled strip without waiting for it.
+                        const timeout = window.setTimeout.bind(window);
+                        window.setTimeout = (handler, delay, ...args) =>
+                            timeout(handler, delay === 2500 ? 50 : delay, ...args);
+                    });
+                    const page = await context.newPage();
+                    page.setDefaultTimeout(3000);
+                    await page.clock.setFixedTime(new Date(NOW));
+                    try {
+                        let loadedQuery;
+                        for (const item of checks.filter(({ name }) => select.test(name))) {
+                            const label = `${width} ${theme} ${item.name}`;
+                            const errors = [];
+                            const onError = (error) => errors.push(String(error));
+                            page.on("pageerror", onError);
+                            try {
+                                if (!item.reusePage || loadedQuery !== item.query) {
+                                    await page.goto(
+                                        `${base}/?look.shell=new&status-states&theme=${theme}&${item.query}`,
+                                        {
+                                            waitUntil: "domcontentloaded",
+                                        },
+                                    );
+                                    await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
+                                    await page.evaluate(() => document.fonts.ready);
+                                    loadedQuery = item.query;
+                                }
+                                await item.setup?.(page);
+                                const issues = problems(await measure(page, item.control, item.expectedWarnings ?? 0));
+                                assert.deepEqual(issues, []);
+                                await item.verify?.(page);
+                                assert.deepEqual(errors, []);
+                                passed++;
+                            } catch (error) {
+                                failures.push(`${label}: ${error.message}`);
+                                console.error(failures.at(-1));
+                            } finally {
+                                page.off("pageerror", onError);
+                                await page.unrouteAll({ behavior: "ignoreErrors" });
+                            }
+                        }
+                    } finally {
+                        await context.close();
+                    }
+                }),
+            ),
+        );
+    } finally {
+        await browser.close();
+        server.close();
+    }
+    console.log(`status states: ${passed} passed, ${failures.length} failed`);
+    if (failures.length) process.exitCode = 1;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();
