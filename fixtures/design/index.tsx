@@ -479,7 +479,11 @@ function stubClient(client: MatronJournalClient): void {
             : params.get("share-fixture") === "remote"
               ? [fixtureGrant("bob", "contribute", "active")]
               : [];
-    if (params.get("project-sharing") === "shared") grants = [fixtureGrant("Sam", "read", "active")];
+    if (params.get("project-sharing") === "shared") {
+        const grant = fixtureGrant("Sam", "read", "active");
+        if (params.has("long-share-name") && grant.grantee) grant.grantee.name = "Sam".repeat(75);
+        grants = [grant];
+    }
     client.projectShares = async () => ({
         grants: grants.filter((row) => row.subject_kind === "project"),
         preview: { missions: 12, finished: 5, kept_out: 2 },

@@ -102,11 +102,21 @@ export const ItemListRow = React.memo(function ItemListRow({
             </button>
             {(row.peopleCard || row.secondary) && row.button ? (
                 <div className="mn_FyPeopleCardActions">
-                    <PillButton variant={row.button.variant} disabled={busy} onClick={onAction}>
+                    <PillButton
+                        variant={row.button.variant}
+                        disabled={busy}
+                        aria-label={row.projectShare ? `${row.button.label}: ${row.title}` : undefined}
+                        onClick={onAction}
+                    >
                         {row.button.label}
                     </PillButton>
                     {row.secondary && (
-                        <PillButton variant="outline" disabled={busy} onClick={onSecondary}>
+                        <PillButton
+                            variant="outline"
+                            disabled={busy}
+                            aria-label={row.projectShare ? `${row.secondary}: ${row.title}` : undefined}
+                            onClick={onSecondary}
+                        >
                             {row.secondary}
                         </PillButton>
                     )}

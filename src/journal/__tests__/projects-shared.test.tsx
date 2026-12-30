@@ -364,3 +364,100 @@ it("folds a shared project's Done list after twenty missions", async () => {
     await click("Show 2 more");
     expect($$('[data-mission-state="done"] button strong')).toHaveLength(22);
 });
+
+const emptyGrant = {
+    id: "gr_sample",
+    direction: "in",
+    subject_kind: "project",
+    level: "read",
+    state: "active",
+    owner: { user_id: 2, name: "Sam" },
+    project: { id: "pj_sample", num: 12, title: "Release checklist" },
+} as const;
+
+it("hides stale access and shows Retry from the open project when grants fail", async () => {
+    const mission = {
+        ...sharedFixture(NOW)[0],
+        owner: emptyGrant.owner,
+        owner_project: { ...emptyGrant.project, media: null },
+    };
+    const client = sharedClient([mission]);
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    const read = jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
+    await mount(client);
+    await tab("Viewer");
+    await click("Release checklist");
+    jest.mocked(client.fetchSharedMissions).mockResolvedValue([]);
+    read.mockRejectedValue(new Error("offline"));
+    await refresh(10);
+    expect(container.textContent).not.toContain(mission.title);
+    expect(texts("button")).toContain("Retry");
+    read.mockResolvedValue([{ ...emptyGrant, project: null }]);
+    await click("Retry");
+    expect(container.textContent).not.toContain("Release checklist");
+});
+
+it("keeps the next project open after a slow leave", async () => {
+    const client = sharedClient([]);
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    const other = { ...emptyGrant, id: "gr_other", project: { id: "pj_other", num: 13, title: "Visual refresh" } };
+    const read = jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant, other]);
+    let finish!: () => void;
+    jest.spyOn(client, "revokeGrant").mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    await mount(client);
+    await tab("Viewer");
+    await click("Release checklist");
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Project actions"]')!.click());
+    const stop = (selector: string) =>
+        [...document.querySelectorAll<HTMLElement>(selector)].find(
+            (el) => el.textContent === "Stop seeing this project",
+        )!;
+    await act(async () => stop('[role="menuitem"]').click());
+    await act(async () => stop('[role="dialog"] button').click());
+    await click("Sam", ".mn_PxSideProject");
+    await click("Visual refresh", ".mn_PxCard");
+    read.mockResolvedValue([other]);
+    await act(async () => finish());
+    expect(container.querySelector(".mn_PageHead h1")?.textContent).toBe("Visual refresh");
+});
+
+it("lists a whole project by project access and keeps its individually editable mission discoverable", async () => {
+    const sample = sharedFixture(NOW).find((row) => row.owner_project)!;
+    const owner_project = { ...emptyGrant.project, media: null };
+    const rows = [
+        { ...sample, owner: emptyGrant.owner, owner_project, state: "open", access: "read" },
+        {
+            ...sample,
+            id: "ms_individual",
+            title: "Individually editable",
+            owner: emptyGrant.owner,
+            owner_project,
+            state: "open",
+            access: "contribute",
+        },
+    ] as SharedMission[];
+    const client = sharedClient(rows);
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
+    await mount(client);
+    await tab("Editor");
+    expect(texts(".mn_PxCard_title")).not.toContain("Release checklist");
+    expect(texts(".mn_PxFlat_title")).toContain("Individually editable");
+    await tab("Viewer");
+    await click("Release checklist", ".mn_PxCard");
+    expect($$('[data-mission-state="open"] strong')).toHaveLength(2);
+});
+
+it("drops a newly private project summary even if reading missions fails", async () => {
+    const client = sharedClient([]);
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    const read = jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
+    await mount(client);
+    await tab("Viewer");
+    await click("Release checklist");
+    expect(container.querySelector(".mn_PageHead h1")?.textContent).toBe("Release checklist");
+    jest.mocked(client.fetchSharedMissions).mockRejectedValue(new Error("offline"));
+    read.mockResolvedValue([{ ...emptyGrant, project: null }]);
+    await refresh(10);
+    expect(container.textContent).not.toContain("Release checklist");
+});

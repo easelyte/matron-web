@@ -35,6 +35,7 @@ export function SharedProjectPage({
     onBack,
     onOpenMission,
     leave,
+    retry,
 }: {
     group: SharedProjectGroup;
     now: number;
@@ -42,6 +43,7 @@ export function SharedProjectPage({
     onBack: () => void;
     onOpenMission: (id: string) => void;
     leave?: () => Promise<string | null>;
+    retry?: () => void;
 }): React.ReactElement {
     const [expanded, setExpanded] = useState(false);
     const [menu, setMenu] = useState<{ x: number; y: number }>();
@@ -94,6 +96,7 @@ export function SharedProjectPage({
                 )
             }
         >
+            {retry && <ErrorView retry={retry} />}
             {!leave && (
                 <p className="mn_PjSentence">
                     Shared by {group.personName} · project #{group.project.num}

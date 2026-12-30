@@ -283,6 +283,7 @@ export interface Conversation {
     parent_convo_id?: string | null; // null/undefined = top-level; set once at child creation, immutable
     /** The agent box that manages this conversation (`GET /snapshot`); null for legacy rows. */
     agent_device_id?: number | null;
+    origin_private?: boolean;
     /** The box name retained even after the device leaves the account. */
     agent_device_name?: string | null;
     last_ts?: number;
@@ -1356,6 +1357,10 @@ export interface ProjectSharePreview {
     missions: number;
     finished: number;
     kept_out?: number;
+    private_items?: number;
+    can_share?: boolean;
+    reason?: "private_box" | "closed";
+    blocked_owner_ids?: (string | number)[];
 }
 
 /** A share of a mission or project with another person (journal `GET /grants/:id`), as much of it
@@ -1368,7 +1373,7 @@ export interface Grant {
     state: "awaiting_owner" | "pending" | "active" | "declined" | "revoked" | "expired";
     subject_id?: string;
     mission?: { id: string; title: string; num: number };
-    project?: { id: string; title: string; num: number };
+    project?: { id: string; title: string; num: number } | null;
     owner?: { user_id?: number; name?: string; address?: string };
     grantee?: { name?: string; address?: string };
     contact_id?: string;
@@ -1385,6 +1390,7 @@ export interface Grant {
 /** `POST /grants/:id/answer` body. `exclude_media` is the owner's, on a hand-over only. */
 export interface GrantAnswer {
     decision: "approve" | "decline";
+    level?: Grant["level"];
     exclude_media?: string[];
     /** The owner's say on what they keep on the copy, on a hand-over approval only. */
     keep_level?: "read" | "contribute";
@@ -1634,6 +1640,7 @@ export interface MissionLastMilestone {
 }
 
 export interface Mission extends TrackerFacts {
+    origin_private?: boolean;
     kept_out?: boolean;
     id: string;
     num: number;
@@ -1715,7 +1722,7 @@ export type SharedAccess = "read" | "contribute";
 export interface SharedMission extends Mission {
     owner: { user_id: number; name: string; address?: string; github_login?: string | null };
     shared_via?: "grant";
-    grant?: { id: string; level: string } | null;
+    grant?: { id: string; level: string; subject_kind?: Grant["subject_kind"] } | null;
     access?: SharedAccess;
     /** Open items in it waiting on the signed-in user. */
     for_you?: number;
@@ -1760,8 +1767,21 @@ export interface MissionConversation {
 }
 
 /** A project (journal `GET /projects`): groups missions; carries rollups of its missions. */
+export interface ProjectRecipient {
+    name: string;
+    level: SharedAccess;
+    contact_id?: string;
+    user_id?: number;
+    id?: string | number;
+}
+
+export interface FilingShare {
+    seen: (string | number)[];
+    changed: (rows: ProjectRecipient[]) => void;
+}
+
 export interface Project extends TrackerFacts {
-    shared_with?: { name: string; level: SharedAccess }[];
+    shared_with?: ProjectRecipient[];
     id: string;
     num: number;
     state: "open" | "closed";

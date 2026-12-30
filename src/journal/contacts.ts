@@ -26,6 +26,7 @@ export interface Contact {
     /** `user` on this journal, `user@journal` on another. */
     address: string;
     peer_user: string;
+    peer_user_id?: number;
     peer_journal?: string | null;
     display_name?: string | null;
     state: ContactState;

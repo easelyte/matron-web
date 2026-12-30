@@ -21,7 +21,7 @@ import {
 } from "../../types";
 import { MoreNavigationContext } from "../shell/routes";
 import { ShareSurface } from "../sharing/entry";
-import { sharingChanged } from "../sharing/share-model";
+import { ownerSharesChanged, watchSharingReads } from "../sharing/share-model";
 import { useWaitingCard } from "../page/waiting";
 import { ProjectScreen } from "./ProjectScreen";
 import { ProjectSectionFrame } from "./ProjectSectionFrame";
@@ -126,13 +126,12 @@ export function ProjectMount({
             void client.loadProject(num);
     }, [client, num]);
     useEffect(() => {
-        if (!projectShareEnabled) return;
-        return client.addLiveListener?.({
-            frame: (frame) => {
-                if (sharingChanged(frame)) reload();
-            },
-        });
-    }, [client, projectShareEnabled, reload]);
+        if (!projectShareEnabled && !project.shared_with?.length) return;
+        return watchSharingReads(client, ownerSharesChanged, reload);
+    }, [client, projectShareEnabled, project.shared_with?.length, reload]);
+    useEffect(() => {
+        if (!projectShareEnabled) setShare(undefined);
+    }, [projectShareEnabled]);
     const waiting = useWaitingCard(client, shown, reload);
     const openMission = (missionId: number): void => client.openTrackerView({ view: "missions", missionId });
     const openItem = (itemId: number): void => client.openTrackerItem(itemId, { keepProject: true });
@@ -197,12 +196,16 @@ export function ProjectMount({
                 projectShareEnabled
                     ? conversations
                           .filter((chat) => !chat.system && !chat.kind && !chat.chat_kind && !chat.parent_convo_id)
-                          .map((chat) => ({ id: chat.id, title: conversationTitle(chat) }))
+                          .map((chat) => ({
+                              id: chat.id,
+                              title: conversationTitle(chat),
+                              origin_private: chat.origin_private,
+                          }))
                     : undefined
             }
             onCreateMission={
                 projectShareEnabled
-                    ? (title, chat, key) => client.createProjectMission(project, title, chat, key)
+                    ? (title, chat, key, share) => client.createProjectMission(project, title, chat, key, share)
                     : undefined
             }
             loadingMore={loadingMore}
@@ -212,6 +215,10 @@ export function ProjectMount({
             projects={projects}
             missions={missions}
             missionsError={missionsError}
+            onRefreshProjects={() => {
+                reload();
+                void client.loadProjects();
+            }}
             onRetryMissions={() => void client.loadMissions()}
             onBack={onBack}
             waiting={waiting}
@@ -222,7 +229,7 @@ export function ProjectMount({
             onJump={(row) => void client.focusMessage(row.convo_id, row.seq)}
             onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
             thumbUrl={thumbUrl}
-            onAddMission={(missionId) => client.moveTrackerMission(missionId, id)}
+            onAddMission={(missionId, share) => client.moveTrackerMission(missionId, id, share)}
             onEditFacts={(fields) => client.setProjectFacts(id, fields)}
             onEditStatus={(status) => client.setProjectStatus(id, status)}
             onRename={(title) => client.renameTrackerProject(id, title)}

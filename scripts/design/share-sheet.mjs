@@ -398,6 +398,37 @@ try {
     } finally {
         await context.close();
     }
+    const projectPage = await openPage(browser, {
+        viewport: { width: 390, height: 844 },
+        theme: "light",
+        url: `${base}/?screen=project&look.projects=new&project-sharing=shared&long-share-name=1`,
+    });
+    try {
+        const { page } = projectPage;
+        await page.getByRole("button", { name: "Shared with Sam", exact: true }).click();
+        const more = page.getByRole("button", { name: `More for ${"Sam".repeat(75)}` });
+        await more.focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("menuitem", { name: "Stop sharing", exact: true }).click();
+        const heading = page.getByRole("heading", { name: /^Stop sharing with Sam/ });
+        const wraps = await heading.evaluate((el) => {
+            const close = el.nextElementSibling;
+            return (
+                el.scrollWidth <= el.clientWidth &&
+                el.getBoundingClientRect().right <= close.getBoundingClientRect().left
+            );
+        });
+        assert.equal(wraps, true, "The title wraps clear of the close button");
+        await page.getByRole("button", { name: "Cancel", exact: true }).click();
+        assert.equal(await more.evaluate((el) => el === document.activeElement), true);
+        assert.deepEqual(projectPage.errors, []);
+        console.log("PASS project-stop-focus-and-title");
+    } catch (e) {
+        failures.push(`project-stop-focus-and-title: ${e.message}`);
+        console.error("FAIL", failures.at(-1));
+    } finally {
+        await projectPage.context.close();
+    }
 } finally {
     await browser.close();
     server.close();

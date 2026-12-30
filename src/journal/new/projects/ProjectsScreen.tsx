@@ -72,6 +72,7 @@ import {
     sharedSummary,
     sharesFor,
     personName as sharedPeopleName,
+    projectKey,
     personKey as sharedKeyOf,
     SHARED_TABS,
     SIDEBAR_PEOPLE,
@@ -535,6 +536,7 @@ function SharedRow({
 function SharedLanding({
     rows,
     grants,
+    looseProjects,
     view,
     now,
     mediaUrl,
@@ -543,13 +545,14 @@ function SharedLanding({
 }: {
     rows: SharedMission[];
     grants?: Grant[];
+    looseProjects?: ReadonlySet<string>;
     view: ProjectsView;
     now: number;
     mediaUrl?: (blobId: string) => Promise<string>;
     onOpenProject?: (key: string) => void;
     onOpenMission?: (id: string) => void;
 }): React.ReactElement {
-    const people = sharedPeople(rows, grants);
+    const people = sharedPeople(rows, grants, looseProjects);
     const finished = finishedShares(rows);
     return (
         <>
@@ -1019,10 +1022,19 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
     let body: React.ReactNode;
     if (sharedPage) {
         body =
-            props.retryShares && props.shared === "error" ? null : (
+            props.retryShares && props.shared === "error" && !sharedGrants?.length ? null : (
                 <SharedLanding
                     rows={sharedShown}
                     grants={sharedGrants}
+                    looseProjects={
+                        new Set(
+                            props.sharedGrants?.flatMap((grant) =>
+                                grant.project && !sharedGrants?.includes(grant)
+                                    ? [projectKey(sharedKeyOf(grant), grant.project.id)]
+                                    : [],
+                            ),
+                        )
+                    }
                     view={view}
                     now={now}
                     mediaUrl={mediaUrl}

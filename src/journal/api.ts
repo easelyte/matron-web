@@ -1691,7 +1691,13 @@ export class JournalApi {
     /** PATCH /missions/:id — edit the mission title/body, or move it to another project. */
     public patchMission(
         id: string | number,
-        body: FactsPatch & { title?: string; body?: string; project?: string | number; kept_out?: boolean },
+        body: FactsPatch & {
+            title?: string;
+            body?: string;
+            project?: string | number;
+            kept_out?: boolean;
+            shared_seen?: (string | number)[];
+        },
         idemKey?: string,
     ): Promise<{ mission: Mission }> {
         return this.json<{ mission: Mission }>(`/missions/${encodeTrackerId(id)}`, {

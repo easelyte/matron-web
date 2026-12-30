@@ -20,7 +20,14 @@ import {
     PlusCircleIcon,
     ProjectsIcon,
 } from "../../icons";
-import type { Mission, Project, ProjectSection, TimelineProjectSummary } from "../../types";
+import type {
+    FilingShare,
+    Mission,
+    Project,
+    ProjectRecipient,
+    ProjectSection,
+    TimelineProjectSummary,
+} from "../../types";
 import { mergeTargets } from "../../tracker/ProjectFiling";
 import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
@@ -28,6 +35,7 @@ import type { DeferredStatus } from "../../lazy";
 import type { Feedback } from "../../feedback";
 import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
+import { filingNotice, filingShare } from "../sharing/filing";
 import { addableMissions } from "./model";
 import "../legacy-palette.pcss";
 import "./project.pcss";
@@ -42,8 +50,9 @@ export interface ProjectScreenProps extends Omit<
     returnFocus?: ProjectSection;
     onTransfer?: () => void;
     onShare?: () => void;
-    missionChats?: { id: string; title: string }[];
-    onCreateMission?: (title: string, chat: string, key: string) => Promise<string | null>;
+    missionChats?: { id: string; title: string; origin_private?: boolean }[];
+    onRefreshProjects?: () => void;
+    onCreateMission?: (title: string, chat: string, key: string, share?: FilingShare) => Promise<string | null>;
     transferStatus?: DeferredStatus;
     retryStatus?: () => void;
     /** Every known project: the merge choices are its open ones. */
@@ -54,7 +63,7 @@ export interface ProjectScreenProps extends Omit<
     onRetryMissions?: () => void;
     onBack: () => void;
     /** Each resolves to why it did not, or null once done. Without one, its action is not offered. */
-    onAddMission?: (missionId: string) => Promise<string | null>;
+    onAddMission?: (missionId: string, share?: FilingShare) => Promise<string | null>;
     onEditFacts?: SaveFacts;
     onEditStatus?: (status: string) => Promise<string | null>;
     onRename?: (title: string) => Promise<string | null>;
@@ -84,7 +93,7 @@ function ActionSheet({
     props: ProjectScreenProps;
     onNew: () => void;
     onDone: () => void;
-}): React.ReactElement {
+}): React.ReactElement | null {
     const [text, setText] = useState(
         kind === "rename" ? project.title : kind === "status" ? (project.status ?? "") : "",
     );
@@ -94,6 +103,8 @@ function ActionSheet({
     const [chat, setChat] = useState("");
     const request = useRef<{ title: string; chat: string; key: string } | undefined>(undefined);
     const [target, setTarget] = useState<Project | null>(null);
+    const [missionId, setMissionId] = useState<string>();
+    const [conflict, setConflict] = useState<ProjectRecipient[]>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const run = async (action: () => Promise<string | null>): Promise<void> => {
@@ -102,8 +113,8 @@ function ActionSheet({
         setError(null);
         const failure = await action();
         setBusy(false);
-        if (failure) setError(failure);
-        else onDone();
+        if (failure === null) onDone();
+        else setError(failure);
     };
     const cancel = (
         <PillButton variant="outline" onClick={onDone} disabled={busy}>
@@ -115,16 +126,27 @@ function ActionSheet({
             {error}
         </p>
     ) : null;
-    const choice = (key: string, label: React.ReactNode, act: () => void): React.ReactElement => (
-        <button key={key} type="button" className="mn_Choice" disabled={busy} onClick={act}>
+    const choice = (key: string, label: React.ReactNode, act: () => void, pressed?: boolean): React.ReactElement => (
+        <button
+            key={key}
+            type="button"
+            className={pressed === undefined ? "mn_Choice" : "mn_Choice mn_MissionChoice"}
+            aria-pressed={pressed}
+            disabled={busy}
+            onClick={act}
+        >
             <ProjectsIcon className="mn_Choice_icon" aria-hidden="true" />
             <span className="mn_Choice_title">{label}</span>
         </button>
     );
 
-    const recipients = props.onShare ? project.shared_with?.map(({ name }) => name).join(", ") : "";
-    if (kind === "new" && props.onCreateMission) {
+    const recipients = project.shared_with?.map(({ name }) => name).join(", ");
+    if (kind === "new") {
         const create = props.onCreateMission;
+        if (!create) return null;
+        const origin = props.missionChats?.find((row) => row.id === chat);
+        const rows = conflict ?? project.shared_with;
+        const notice = filingNotice(rows, origin, !!conflict);
         return (
             <Sheet
                 busy={busy}
@@ -141,7 +163,14 @@ function ActionSheet({
                                 if (request.current?.title !== title || request.current.chat !== chat)
                                     request.current = { title, chat, key: crypto.randomUUID() };
                                 const { key } = request.current;
-                                void run(() => create(title, chat, key));
+                                void run(() =>
+                                    create(
+                                        title,
+                                        chat,
+                                        key,
+                                        filingShare(rows, setConflict, conflict ? undefined : origin),
+                                    ),
+                                );
                             }}
                         >
                             Create mission
@@ -164,7 +193,10 @@ function ActionSheet({
                         className="mn_Field_input mn_Field_input_line"
                         value={chat}
                         disabled={busy}
-                        onChange={(event) => setChat(event.target.value)}
+                        onChange={(event) => {
+                            setChat(event.target.value);
+                            setConflict(undefined);
+                        }}
                     >
                         <option value="">Choose a chat</option>
                         {props.missionChats?.map((row) => (
@@ -175,7 +207,7 @@ function ActionSheet({
                     </select>
                 </label>
                 {!props.missionChats?.length && <p className="mn_SheetText">Start a chat before creating a mission.</p>}
-                {recipients && <p className="mn_SheetText">{recipients} will see this.</p>}
+                {notice && <p className="mn_SheetText">{notice}</p>}
                 {errorLine}
             </Sheet>
         );
@@ -183,16 +215,34 @@ function ActionSheet({
     if (kind === "add" && props.onAddMission) {
         const add = props.onAddMission;
         const choices = addableMissions(missions ?? [], detail);
+        const selected = choices.find((mission) => mission.id === missionId);
+        const notice = filingNotice(conflict ?? project.shared_with, selected, !!conflict);
+        const file = (id: string) =>
+            run(() =>
+                add(id, filingShare(conflict ?? project.shared_with, setConflict, conflict ? undefined : selected)),
+            );
         return (
-            <Sheet busy={busy} title="Add a mission" onClose={onDone} footer={cancel}>
+            <Sheet
+                busy={busy}
+                title="Add a mission"
+                onClose={onDone}
+                footer={
+                    <>
+                        {cancel}
+                        {selected && notice && (
+                            <PillButton disabled={busy} onClick={() => void file(selected.id)}>
+                                Add mission
+                            </PillButton>
+                        )}
+                    </>
+                }
+            >
                 {props.onCreateMission && (
-                    <PillButton variant="outline" onClick={onNew}>
+                    <PillButton variant="outline" onClick={onNew} disabled={busy}>
                         New mission
                     </PillButton>
                 )}
-                {recipients && (
-                    <p className="mn_SheetText">{recipients} will see this mission and everything already in it.</p>
-                )}
+                {notice && <p className="mn_SheetText">{notice}</p>}
                 <div className="mn_Choices" role="list" aria-label="Missions">
                     {props.missionsError && missions === undefined ? (
                         <>
@@ -216,7 +266,14 @@ function ActionSheet({
                                 <>
                                     <span className="mn_Num">#{mission.num}</span> {mission.title}
                                 </>,
-                                () => void run(() => add(mission.id)),
+                                () => {
+                                    if (mission.id === missionId && conflict) return;
+                                    setConflict(undefined);
+                                    setMissionId(mission.id);
+                                    if (!recipients)
+                                        void run(() => add(mission.id, filingShare(undefined, setConflict)));
+                                },
+                                recipients || conflict ? missionId === mission.id : undefined,
                             ),
                         )
                     )}
@@ -225,12 +282,14 @@ function ActionSheet({
             </Sheet>
         );
     }
-    if (kind === "merge" && props.onMerge) {
+    if (kind === "merge") {
         const merge = props.onMerge;
+        if (!merge) return null;
         if (target) {
-            const targetPeople = props.onShare ? target.shared_with?.map(({ name }) => name).join(", ") : "";
-            const count = detail.missions.filter((mission) => !mission.kept_out).length;
-            const sharedConflict = !!props.onShare && error?.startsWith("This project has a share.");
+            const targetPeople = (projects?.find((row) => row.id === target.id) ?? target).shared_with
+                ?.map(({ name }) => name)
+                .join(", ");
+            const sharedConflict = error?.startsWith("This project has a share.");
             const confirm = !!targetPeople || sharedConflict;
             return (
                 <Sheet
@@ -263,10 +322,9 @@ function ActionSheet({
                     <p className="mn_SheetText">
                         Merge “{project.title}” into “{target.title}”? Its missions move and {project.title} closes.
                     </p>
-                    {targetPeople && count > 0 && (
+                    {targetPeople && (
                         <p className="mn_SheetText">
-                            {targetPeople} will see {count} more {count === 1 ? "mission" : "missions"} and everything
-                            in {count === 1 ? "it" : "them"}.
+                            {targetPeople} can see eligible missions moved here and their shareable content.
                         </p>
                     )}
                     {recipients && <p className="mn_SheetText">{recipients} will stop seeing this project.</p>}
@@ -288,7 +346,14 @@ function ActionSheet({
     }
     const rename = kind === "rename";
     const editing = kind === "status";
-    const submit = rename ? props.onRename! : editing ? props.onEditStatus! : props.onCloseProject!;
+    const submit = rename
+        ? props.onRename
+        : editing
+          ? props.onEditStatus
+          : kind === "close"
+            ? props.onCloseProject
+            : undefined;
+    if (!submit) return null;
     const closed = editing && project.state === "closed";
     const edited = text !== statusBase.text;
     const advanced = statusBase.text !== liveStatus || statusBase.at !== statusAt;
@@ -385,6 +450,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
     const [sheet, setSheet] = useState<SheetKind | "facts" | null>(null);
+    if (sheet === "new" && !props.onCreateMission) setSheet(null);
     const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
     const [feedback, setFeedback] = useState<Feedback>();
 
@@ -410,6 +476,10 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
         setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
     };
 
+    const openAdd = () => {
+        props.onRefreshProjects?.();
+        setSheet("add");
+    };
     const openSharing = () => {
         setPanel("about");
         props.onShare?.();
@@ -423,7 +493,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             {
                                 label: "Add a mission",
                                 icon: <PlusCircleIcon />,
-                                onSelect: () => setSheet("add"),
+                                onSelect: openAdd,
                             },
                         ]
                       : []),
@@ -445,7 +515,16 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                       ? [{ label: "Rename…", icon: <FileEditIcon />, onSelect: () => setSheet("rename") }]
                       : []),
                   ...(onMerge && merges.length > 0
-                      ? [{ label: "Merge into…", icon: <SwapIcon />, onSelect: () => setSheet("merge") }]
+                      ? [
+                            {
+                                label: "Merge into…",
+                                icon: <SwapIcon />,
+                                onSelect: () => {
+                                    props.onRefreshProjects?.();
+                                    setSheet("merge");
+                                },
+                            },
+                        ]
                       : []),
                   ...(props.onEditFacts && "health" in project
                       ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
@@ -480,7 +559,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
 
     const addButton = (className?: string) =>
         open && onAddMission ? (
-            <PillButton className={className} variant="outline" onClick={() => setSheet("add")}>
+            <PillButton className={className} variant="outline" onClick={openAdd}>
                 <PlusCircleIcon aria-hidden="true" /> Mission
             </PillButton>
         ) : null;
@@ -580,6 +659,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                 )
             ) : sheet ? (
                 <ActionSheet
+                    key={sheet}
                     kind={sheet}
                     project={project}
                     detail={detail}

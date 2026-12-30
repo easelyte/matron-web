@@ -422,7 +422,7 @@ it("can decline an ownership raise still awaiting the owner's approval without r
     expect(container.textContent).toContain("Viewer · Active; Ownership transfer awaiting approval");
     await more();
     await click("Decline request");
-    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "decline" });
+    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "decline", level: "owner" });
     expect(container.textContent).toContain("Viewer · Active");
     expect(container.textContent).not.toContain("Ownership transfer");
 });
@@ -594,4 +594,83 @@ it("changes and stops a project grant on the project route", async () => {
     await click("Stop sharing");
     expect(stop).toHaveBeenCalledWith("fixture", grant.id, "project");
     expect(document.body.textContent).toContain("Not shared");
+});
+
+const projectSheet = async (projectShare?: "manage" | "pick", transfer?: boolean) =>
+    act(async () =>
+        root.render(
+            <ShareSurface
+                client={client}
+                kind="project"
+                id="fixture"
+                projectShare={projectShare}
+                transfer={transfer}
+                projectMissionIds={["ms_fixture"]}
+            />,
+        ),
+    );
+
+it("dismisses a project picker when capability is lost", async () => {
+    jest.spyOn(client, "projectShares").mockResolvedValue({ grants: [], preview: { missions: 0, finished: 0 } });
+    await projectSheet("pick");
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await projectSheet();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("ignores an overlap count from a cancelled recipient confirmation and restores focus", async () => {
+    const sam = {
+        ...grant,
+        id: "gr_sam",
+        contact_id: "ct_sam",
+        subject_kind: "project" as const,
+        grantee: { name: "Sam" },
+    };
+    jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [{ ...grant, subject_kind: "project" }, sam],
+        preview: { missions: 1, finished: 0 },
+    });
+    let finish!: (grants: Grant[]) => void;
+    jest.spyOn(client, "listGrants")
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+        .mockResolvedValue([]);
+    await projectSheet("manage");
+    await more();
+    await click("Stop sharing");
+    await click("Cancel");
+    const focus = document.activeElement?.getAttribute("aria-label");
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="More for Sam"]')!.click());
+    await click("Stop sharing");
+    await act(async () => finish([{ ...grant, subject_id: "ms_fixture" }]));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Any missions");
+    expect(focus).toBe("More for alice");
+});
+
+it("disables sharing a private project and transfer to an active recipient", async () => {
+    const eligible = jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [],
+        preview: { missions: 0, finished: 0, can_share: false, reason: "private_box" },
+    });
+    await projectSheet("pick");
+    const person = () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!;
+    expect(person().disabled).toBe(true);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toMatch(/private computer/i);
+    eligible.mockResolvedValue({
+        grants: [{ ...grant, contact_id: "ct_bob", subject_kind: "project" }],
+        preview: { missions: 0, finished: 0, blocked_owner_ids: ["ct_bob"] },
+    });
+    await projectSheet("pick", true);
+    expect(person().disabled).toBe(true);
+});
+
+it("does not refresh owner reads for incoming shared mission updates", async () => {
+    const projects = jest
+        .spyOn(client, "projectShares")
+        .mockResolvedValue({ grants: [], preview: { missions: 0, finished: 0 } });
+    await projectSheet("pick");
+    projects.mockClear();
+    const contacts = jest.mocked(client.listContacts).mockClear();
+    await act(async () => receive({ kind: "shared", event: "mission_updated", mission_id: "ms_sample" }));
+    expect(projects).not.toHaveBeenCalled();
+    expect(contacts).not.toHaveBeenCalled();
 });

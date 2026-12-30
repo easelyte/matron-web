@@ -172,7 +172,7 @@ describe("ProjectScreen", () => {
         click(byText('[role="menuitem"]', "Add a mission"));
         expect(text(".mn_Choice_title")).toEqual(["#201 Dense-row mock-ups", "#205 Retire the old status page"]);
         await act(async () => (document.querySelectorAll(".mn_Choice")[1] as HTMLElement).click());
-        expect(onAddMission).toHaveBeenCalledWith("ms_205");
+        expect(onAddMission).toHaveBeenCalledWith("ms_205", expect.objectContaining({ seen: [] }));
         expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
 
@@ -1204,4 +1204,72 @@ describe("project timeline reads", () => {
         click(container.querySelector('[title="launch-checklist.pdf"]'));
         expect(focus).toHaveBeenCalledWith("c-191", 6);
     });
+});
+
+it("dismisses New mission when creating is no longer available", () => {
+    const props = render({ onAddMission: jest.fn(), onCreateMission: jest.fn(), onCloseProject: jest.fn() });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Add a mission"));
+    click(byText('[role="dialog"] button', "New mission"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("New mission");
+    render({ ...props, onCreateMission: undefined });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("warns before retrying a merge into an accepted share with offers disabled", async () => {
+    const { detail, projects } = projectFixture(NOW);
+    const client = new MatronJournalClient();
+    const mergeProject = jest
+        .fn()
+        .mockRejectedValueOnce(
+            new JournalApiError("Conflict", 409, "conflict", undefined, { blocked_by: "shared_project" }),
+        )
+        .mockResolvedValue({ project: projects[1] });
+    Object.assign(client, { api: { mergeProject } });
+    jest.spyOn(client, "loadProjects").mockResolvedValue(undefined);
+    render({
+        detail,
+        projects,
+        onMerge: (id, confirmed) => client.mergeTrackerProject(detail.project.id, id, confirmed),
+    });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Merge into…"));
+    click(document.querySelector(".mn_Choice"));
+    await act(async () => byText('[role="dialog"] button', "Merge").click());
+    await act(async () => byText('[role="dialog"] button', "Merge").click());
+    expect(mergeProject.mock.lastCall?.[2]).toBe(true);
+});
+
+it("sends the sharing acknowledgements with a filing", async () => {
+    const client = new MatronJournalClient();
+    const patchMission = jest.fn().mockResolvedValue({});
+    Object.assign(client, { api: { patchMission } });
+    await client.moveTrackerMission("ms_sample", "pj_sample", { seen: ["ct_sam"], changed: jest.fn() });
+    expect(patchMission).toHaveBeenCalledWith(
+        "ms_sample",
+        { project: "pj_sample", shared_seen: ["ct_sam"] },
+        expect.any(String),
+    );
+});
+
+it("requires a fresh tap when a mission filing would expose it to a new recipient", async () => {
+    const client = new MatronJournalClient();
+    const patchMission = jest
+        .fn()
+        .mockRejectedValueOnce(
+            new JournalApiError("Conflict", 409, "shared_project", undefined, {
+                shared_with: [{ name: "Sam", contact_id: "ct_sam", level: "read" }],
+            }),
+        )
+        .mockResolvedValue({});
+    Object.assign(client, { api: { patchMission } });
+    render({ onAddMission: (id, share) => client.moveTrackerMission(id, "pj_sample", share) });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Add a mission"));
+    await act(async () => document.querySelector<HTMLButtonElement>(".mn_Choice")!.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sam will see this mission.");
+    expect(patchMission.mock.calls.map(([, body]) => body.shared_seen)).toEqual([[]]);
+    await act(async () => byText('[role="dialog"] button', "Add mission").click());
+    expect(patchMission.mock.calls.map(([, body]) => body.shared_seen)).toEqual([[], ["ct_sam"]]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
 });

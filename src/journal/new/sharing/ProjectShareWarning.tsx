@@ -17,9 +17,9 @@ export function ProjectShareWarning({
         <div className="mn_ShareWarning">
             {!!preview.missions && (
                 <p>
-                    {name} will see every mission in this project: {preview.missions} now
-                    {preview.finished ? `, ${preview.finished} of them finished` : ""}. That includes tasks, comments
-                    and attached files.
+                    {name} will see the shareable missions in this project: {preview.missions} now
+                    {preview.finished ? `, ${preview.finished} of them finished` : ""}. That includes their shareable
+                    tasks, comments and files.
                 </p>
             )}
             <p>
@@ -31,6 +31,9 @@ export function ProjectShareWarning({
                 Not shared: your chats, your documents
                 {preview.kept_out
                     ? `, and ${preview.kept_out} ${preview.kept_out === 1 ? "mission that is" : "missions that are"} kept out`
+                    : ""}
+                {preview.private_items
+                    ? `, and ${preview.private_items} private ${preview.private_items === 1 ? "item" : "items"}`
                     : ""}
                 .
             </p>

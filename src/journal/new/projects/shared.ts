@@ -62,12 +62,14 @@ export function sharesFor(
     grants?: Grant[],
 ): SharedMission[] {
     if (tab === "owner") return [];
-    const projects = new Set(grants?.map((grant) => grant.project?.id));
+    const projects = new Set(
+        grants?.flatMap((grant) => (grant.project ? [projectKey(personKey(grant), grant.project.id)] : [])),
+    );
     return rows.filter(
         (mission) =>
             (tab === "all" ||
                 accessOf(mission) === (tab === "editor" ? "contribute" : "read") ||
-                projects.has(mission.owner_project?.id)) &&
+                (mission.owner_project && projects.has(projectKey(personKey(mission), mission.owner_project.id)))) &&
             (person == null || personKey(mission) === person),
     );
 }
@@ -175,8 +177,16 @@ const byNeedThenRecent = <T extends { forYou: number; latest: number }>(a: T, b:
     Number(b.forYou > 0) - Number(a.forYou > 0) || b.latest - a.latest;
 
 /** People with an open share: those who need you first, then the most recently active. */
-export function sharedPeople(rows: SharedMission[], grants?: Grant[]): SharedPersonGroup[] {
-    const projects = [...sharedProjects(rows, grants).values()];
+export function sharedPeople(
+    rows: SharedMission[],
+    grants?: Grant[],
+    looseProjects?: ReadonlySet<string>,
+): SharedPersonGroup[] {
+    const isLoose = (row: SharedMission) =>
+        !row.owner_project || looseProjects?.has(projectKey(personKey(row), row.owner_project.id));
+    const projects = [
+        ...sharedProjects(looseProjects?.size ? rows.filter((row) => !isLoose(row)) : rows, grants).values(),
+    ];
     const people = new Map<string, SharedPersonGroup>();
     for (const mission of rows.filter(isOpen)) {
         const key = personKey(mission);
@@ -188,7 +198,7 @@ export function sharedPeople(rows: SharedMission[], grants?: Grant[]): SharedPer
         person.open++;
         person.forYou += forYouOf(mission);
         person.latest = Math.max(person.latest, sharedActivity(mission));
-        if (!mission.owner_project) person.loose.push(mission);
+        if (isLoose(mission)) person.loose.push(mission);
     }
     for (const project of projects) {
         if (!project.open.length && !project.grant) continue;

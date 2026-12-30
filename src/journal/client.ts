@@ -7310,10 +7310,11 @@ export class MatronJournalClient {
         title: string,
         convoId: string,
         key: string,
+        share?: import("./types").FilingShare,
     ): Promise<string | null> {
         const api = this.api;
         const { createProjectMission } = await import("./new/project/create-mission");
-        return createProjectMission(this, this.api === api ? api : undefined, project, title, convoId, key);
+        return createProjectMission(this, this.api === api ? api : undefined, project, title, convoId, key, share);
     }
 
     private async patchTrackerMission(
@@ -7376,12 +7377,24 @@ export class MatronJournalClient {
      * and the open project page (which it may just have left). Resolves to why it did not move, for
      * the sheet (which stays open over the pane's banner) to show, or null once moved.
      */
-    public async moveTrackerMission(missionId: string, projectId: string): Promise<string | null> {
+    public async moveTrackerMission(
+        missionId: string,
+        projectId: string,
+        share?: import("./types").FilingShare,
+    ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         try {
-            await api.patchMission(missionId, { project: projectId }, crypto.randomUUID());
+            await api.patchMission(
+                missionId,
+                { project: projectId, ...(share && { shared_seen: share.seen }) },
+                crypto.randomUUID(),
+            );
         } catch (error) {
+            if (share && error instanceof JournalApiError && error.status === 409 && error.code === "shared_project") {
+                share.changed((error.body?.shared_with as Project["shared_with"]) ?? []);
+                return "";
+            }
             return projectFilingFailure(error, "move");
         }
         if (this.api !== api) return null;
@@ -7411,16 +7424,8 @@ export class MatronJournalClient {
         if (sourceId === intoId) return "A project cannot merge into itself.";
         let into: Project;
         try {
-            ({ project: into } = await (confirmShared
-                ? api.mergeProject(sourceId, intoId, true)
-                : api.mergeProject(sourceId, intoId)));
+            ({ project: into } = await api.mergeProject(sourceId, intoId, confirmShared));
         } catch (error) {
-            if (
-                this.state.projectShareEnabled &&
-                error instanceof JournalApiError &&
-                error.body?.blocked_by === "shared_project"
-            )
-                return "This project has a share. Its recipients will see the missions you move here and everything in them.";
             return projectFilingFailure(error, "merge");
         }
         if (this.api !== api) return null;
@@ -9597,14 +9602,15 @@ export function sanitizeBriefingLatest(raw: unknown): BriefingLatest {
 export function projectFilingFailure(error: unknown, write: "move" | "merge"): string {
     if (error instanceof JournalApiError) {
         const blockedBy = error.body?.blocked_by;
-        if (error.status === 409 && (blockedBy === "project_closed" || blockedBy === "into_closed")) {
-            return "That project is closed, so nothing can move into it.";
-        }
-        // `closed` names the row the write addresses: the mission on a move, the source on a merge.
-        if (error.status === 409 && blockedBy === "closed") {
-            return write === "move"
-                ? "This mission is closed, so it stays where it is."
-                : "This project is already closed.";
+        if (error.status === 409) {
+            if (blockedBy === "project_closed" || blockedBy === "into_closed")
+                return "That project is closed, so nothing can move into it.";
+            if (blockedBy === "closed")
+                return write === "move"
+                    ? "This mission is closed, so it stays where it is."
+                    : "This project is already closed.";
+            if (blockedBy === "shared_project" || error.code === "shared_project")
+                return "This project has a share. Recipients can see eligible missions and their shareable content.";
         }
         if (error.status === 403 && error.body?.detail === "not_coordinator") {
             return "Only you or your Coordinator can merge projects.";

@@ -42,7 +42,7 @@ export function MissionMount({
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
-    const { projectShareEnabled } = client.getSnapshot();
+    const { projectShareEnabled, conversations } = client.getSnapshot();
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],
@@ -68,7 +68,11 @@ export function MissionMount({
             <MissionScreen
                 key={mission.id}
                 sharedWith={<ShareSurface key={mission.id} client={client} kind="mission" id={mission.id} />}
-                detail={detail}
+                detail={
+                    conversations.find((chat) => chat.id === mission.origin_convo_id)?.origin_private
+                        ? { ...detail, mission: { ...mission, origin_private: true } }
+                        : detail
+                }
                 project={project}
                 now={now}
                 onBack={onBack}
@@ -95,7 +99,10 @@ export function MissionMount({
                           }
                         : undefined
                 }
-                onMove={projects ? (projectId) => client.moveTrackerMission(mission.id, projectId) : undefined}
+                onRefreshProjects={() => void client.loadProjects()}
+                onMove={
+                    projects ? (projectId, share) => client.moveTrackerMission(mission.id, projectId, share) : undefined
+                }
                 onClose={(summary) => client.closeTrackerMission(mission.id, summary)}
                 onCopyLink={onCopyLink}
                 loadClosedItems={(cursor) => client.fetchMissionClosedItems(mission, cursor)}

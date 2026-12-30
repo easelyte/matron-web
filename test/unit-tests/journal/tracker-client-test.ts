@@ -2814,7 +2814,7 @@ describe("MatronJournalClient project filing", () => {
 
         await expect(client.mergeTrackerProject("pj_1", "pj_2")).resolves.toBeNull();
 
-        expect(state.api.mergeProject).toHaveBeenCalledWith("pj_1", "pj_2");
+        expect(state.api.mergeProject).toHaveBeenCalledWith("pj_1", "pj_2", undefined);
         expect(state.api.projects).toHaveBeenCalled();
         expect(client.getSnapshot().trackerView?.selectedProjectId).toBe(2);
     });

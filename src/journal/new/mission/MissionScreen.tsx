@@ -31,6 +31,8 @@ import {
     ShieldXIcon,
 } from "../../icons";
 import { MarkdownBody } from "../../markdown";
+import { filingNotice, filingShare } from "../sharing/filing";
+import type { FilingShare, Mission, ProjectRecipient } from "../../types";
 import type {
     MissionConversation,
     MissionDetail,
@@ -89,7 +91,8 @@ export interface MissionScreenProps {
     onKeepOut?: () => Promise<void>;
     /** Resolves to why it did not move, or null once moved. */
     onEditFacts?: SaveFacts;
-    onMove?: (projectId: string) => Promise<string | null>;
+    onRefreshProjects?: () => void;
+    onMove?: (projectId: string, share?: FilingShare) => Promise<string | null>;
     /** Resolves to why it did not close, or null once closed. */
     onClose?: (summary: string) => Promise<string | null>;
     onCopyLink?: () => void;
@@ -190,15 +193,15 @@ function CloseMissionSheet({
 
 function MoveSheet({
     currentProjectId,
-    shareWarning,
+    mission,
     targets,
     onMove,
     onDone,
 }: {
     currentProjectId: string | null | undefined;
-    shareWarning?: boolean;
+    mission: Mission;
     targets: Project[];
-    onMove: (projectId: string) => Promise<string | null>;
+    onMove: (projectId: string, share?: FilingShare) => Promise<string | null>;
     onDone: () => void;
 }): React.ReactElement {
     const [busy, setBusy] = useState(false);
@@ -213,16 +216,18 @@ function MoveSheet({
     const [selected, setSelected] = useState<string | null>(null);
     const target = targets.find((project) => project.id === selected && project.id !== currentProjectId);
     const projectId = target?.id;
-    const people = shareWarning && target?.shared_with?.map(({ name }) => name).join(", ");
+    const [conflict, setConflict] = useState<ProjectRecipient[]>();
+    const rows = conflict ?? target?.shared_with;
+    const notice = filingNotice(rows, mission, !!conflict);
     const move = async (): Promise<void> => {
         if (busy || !projectId) return;
         setBusy(true);
         setError(null);
-        const failure = await onMove(projectId);
+        const failure = await onMove(projectId, filingShare(rows, setConflict, conflict ? undefined : mission));
         if (!mounted.current) return;
         setBusy(false);
-        if (failure) setError(failure);
-        else onDone();
+        if (failure === null) onDone();
+        else setError(failure);
     };
     return (
         <Sheet
@@ -251,14 +256,17 @@ function MoveSheet({
                             aria-pressed={selected === project.id}
                             className="mn_Choice mn_MissionChoice"
                             disabled={busy}
-                            onClick={() => setSelected(project.id)}
+                            onClick={() => {
+                                setSelected(project.id);
+                                setConflict(undefined);
+                            }}
                         >
                             <ProjectsIcon className="mn_Choice_icon" aria-hidden="true" />
                             <span className="mn_Choice_title">{project.title}</span>
                         </button>
                     ))}
             </div>
-            {people && <p className="mn_SheetNote">{people} will see this mission and everything already in it.</p>}
+            {notice && <p className="mn_SheetNote">{notice}</p>}
             {error ? (
                 <p className="mn_SheetError" role="alert">
                     {error}
@@ -352,6 +360,7 @@ export function MissionScreen({
     projectShare,
     onKeepOut,
     onMove,
+    onRefreshProjects,
     onEditFacts,
     onClose,
     onCopyLink,
@@ -431,7 +440,18 @@ export function MissionScreen({
         ...(!closed && onEditFacts && "health" in mission
             ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
             : []),
-        ...(canMove ? [{ label: "Move to project…", icon: <ProjectsIcon />, onSelect: () => setSheet("move") }] : []),
+        ...(canMove
+            ? [
+                  {
+                      label: "Move to project…",
+                      icon: <ProjectsIcon />,
+                      onSelect: () => {
+                          onRefreshProjects?.();
+                          setSheet("move");
+                      },
+                  },
+              ]
+            : []),
         ...(onKeepOut
             ? [
                   {
@@ -715,7 +735,7 @@ export function MissionScreen({
             {sheet === "move" && onMove ? (
                 <MoveSheet
                     currentProjectId={mission.project_id}
-                    shareWarning={projectShare && !mission.kept_out}
+                    mission={mission}
                     targets={moveTargets}
                     onMove={onMove}
                     onDone={() => setSheet(null)}

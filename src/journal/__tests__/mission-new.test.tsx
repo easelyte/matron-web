@@ -354,7 +354,7 @@ describe("MissionScreen", () => {
         click(confirm);
         expectBusySheet();
         await act(async () => finish(null));
-        expect(onMove).toHaveBeenCalledWith("pj_2");
+        expect(onMove).toHaveBeenCalledWith("pj_2", expect.objectContaining({ seen: [] }));
         expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
 

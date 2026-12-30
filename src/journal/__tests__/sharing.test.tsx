@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
+import { JournalApiError } from "../api";
 import { NewSharingCard } from "../new/sharing/SharingCard";
 import { parsePeopleCard } from "../people-card";
 import { displayAddress } from "../new/sharing/address";
@@ -70,7 +71,7 @@ it("answers an incoming share on the card and removes the actions", async () => 
     const answer = jest.spyOn(client, "answerGrant").mockResolvedValue({ ...grant, state: "active" });
     await renderCard();
     await click("Accept");
-    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "approve" });
+    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "approve", level: "read" });
     expect(container.textContent).toContain("Accepted");
     expect(button("Accept")).toBeUndefined();
 });
@@ -172,4 +173,16 @@ it("names an incoming whole project and its future missions when supported", asy
     );
     expect(button("Accept")).toBeTruthy();
     expect(button("Decline")).toBeTruthy();
+});
+
+it("retires the card when the displayed offer has been replaced", async () => {
+    jest.spyOn(client, "loadGrant").mockResolvedValue(grant);
+    const answer = jest
+        .spyOn(client, "answerGrant")
+        .mockRejectedValue(new JournalApiError("Conflict", 409, "offer_changed", undefined, { level: "contribute" }));
+    await renderCard();
+    await click("Accept");
+    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "approve", level: "read" });
+    expect(button("Accept")).toBeUndefined();
+    expect(container.textContent).toContain("No longer available");
 });

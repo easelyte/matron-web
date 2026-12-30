@@ -33,6 +33,8 @@ import { EVERYONE, ProjectsScreen, type Loaded, type SharedView } from "./Projec
 import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
 import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
 import { sharingChanged } from "../sharing/share-model";
+import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
+import { ErrorView } from "../../error-view";
 import { JournalApiError } from "../../api";
 
 /** A shared page open in place of the main pane: an owner's project, or a mission. */
@@ -64,7 +66,11 @@ class ProjectsCache {
     moreWeeksError = false;
     shared: Loaded<SharedMission[]> = undefined;
     sharedGrants?: Grant[];
-    sharedError = false;
+    get sharedError(): boolean {
+        return this.grantsError || this.missionsError;
+    }
+    grantsError = false;
+    private missionsError = false;
     private sharedStarted = -Infinity;
     sharedView: SharedView = { tab: "owner", person: null };
     sharedOpen: SharedOpen | null = null;
@@ -190,31 +196,39 @@ class ProjectsCache {
     loadShared = (): Promise<void> =>
         this.read(
             "shared",
-            async () => {
+            () => {
                 this.sharedStarted = Date.now();
-                const enabled = this.client.getSnapshot().projectShareEnabled;
-                return Promise.all([
+                return Promise.allSettled([
                     this.client.fetchSharedMissions(),
-                    enabled ? this.client.listGrants("in") : undefined,
+                    this.client.getSnapshot().projectShareEnabled ? this.client.listGrants("in") : undefined,
                 ]);
             },
-            ([rows, grants]) => {
-                this.sharedError = false;
-                this.shared = rows;
-                this.sharedGrants = grants?.filter(
-                    (grant) =>
-                        grant.direction === "in" &&
-                        grant.subject_kind === "project" &&
-                        grant.state === "active" &&
-                        grant.level !== "owner" &&
-                        !!grant.project,
-                );
-                this.dropRevoked(rows);
+            ([missions, grants]) => {
+                this.missionsError = missions.status === "rejected";
+                this.grantsError = grants.status === "rejected";
+                if (missions.status === "fulfilled") this.shared = missions.value;
+                else if (!Array.isArray(this.shared)) this.shared = "error";
+                this.sharedGrants =
+                    grants.status === "fulfilled"
+                        ? grants.value?.filter(
+                              (grant) =>
+                                  grant.direction === "in" &&
+                                  grant.subject_kind === "project" &&
+                                  grant.state === "active" &&
+                                  grant.level !== "owner" &&
+                                  !!grant.project,
+                          )
+                        : undefined;
+                if (missions.status === "rejected" && this.sharedGrants && Array.isArray(this.shared)) {
+                    const visible = new Set(this.sharedGrants.map((grant) => grant.id));
+                    this.shared = this.shared.filter(
+                        (row) => row.grant?.subject_kind !== "project" || visible.has(row.grant.id),
+                    );
+                }
+                this.dropRevoked(Array.isArray(this.shared) ? this.shared : []);
+                if (this.sharedError) throw new Error();
             },
-            () => {
-                this.sharedError = true;
-                if (!Array.isArray(this.shared)) this.shared = "error";
-            },
+            () => {},
         );
 
     watchShares(): () => void {
@@ -247,6 +261,7 @@ class ProjectsCache {
     }
 
     async leaveProject(grant: Grant): Promise<string | null> {
+        const open = this.sharedOpen;
         try {
             await this.client.revokeGrant(grant.id);
         } catch (error) {
@@ -256,7 +271,7 @@ class ProjectsCache {
         await this.inFlight.get("shared");
         this.sharedGrants = this.sharedGrants?.filter((row) => row.id !== grant.id);
         if (Array.isArray(this.shared)) this.shared = this.shared.filter((row) => row.grant?.id !== grant.id);
-        this.openShared(null);
+        if (this.sharedOpen === open) this.openShared(null);
         void this.loadShared();
         return null;
     }
@@ -268,7 +283,7 @@ class ProjectsCache {
     private dropRevoked(rows: SharedMission[]): void {
         const open = this.sharedOpen;
         if (
-            (open?.kind === "project" && !sharedProjects(rows, this.sharedGrants).has(open.key)) ||
+            (open?.kind === "project" && !this.grantsError && !sharedProjects(rows, this.sharedGrants).has(open.key)) ||
             (open?.kind === "mission" && !rows.some((row) => row.id === open.id))
         ) {
             this.sharedOpen = null;
@@ -277,6 +292,7 @@ class ProjectsCache {
         if (
             person &&
             person !== EVERYONE &&
+            !this.grantsError &&
             !rows.some((row) => personKey(row) === person) &&
             !this.sharedGrants?.some((grant) => personKey(grant) === person)
         ) {
@@ -507,6 +523,7 @@ export function ProjectsMount({
                     now={now}
                     leave={group.grant ? () => cache.leaveProject(group.grant!) : undefined}
                     backLabel={backLabel}
+                    retry={cache.sharedError ? cache.loadShared : undefined}
                     onBack={() => cache.openShared(null)}
                     onOpenMission={(id) => cache.openShared({ kind: "mission", id, from: open.key })}
                 />
@@ -527,6 +544,19 @@ export function ProjectsMount({
                 />
             );
         }
+    }
+
+    if (open?.kind === "project" && cache.sharedError && !sharedDetail) {
+        sharedDetail = (
+            <ProjectSectionFrame
+                section="missions"
+                title="Shared project"
+                backLabel={backLabel}
+                onBack={() => cache.openShared(null)}
+            >
+                <ErrorView retry={cache.loadShared} />
+            </ProjectSectionFrame>
+        );
     }
 
     return (

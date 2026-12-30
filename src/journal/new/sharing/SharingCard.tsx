@@ -55,7 +55,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const wholeProject =
         client.getSnapshot().projectShareEnabled && share && valueOf(payload.subject, "kind") === "project";
     const projectTitle = valueOf(payload.subject, "title");
-    const preview = payload.preview as { missions?: number; finished?: number; kept_out?: number } | undefined;
+    const preview = payload.preview as Partial<import("../../types").ProjectSharePreview> | undefined;
     useEffect(() => {
         if (handover) return;
         let live = true;
@@ -118,8 +118,12 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
         setBusy(true);
         setError("");
         try {
+            const level = payload.level;
             const row = share
-                ? await client.answerGrant(id, { decision })
+                ? await client.answerGrant(id, {
+                      decision,
+                      level: level === "read" || level === "contribute" || level === "owner" ? level : undefined,
+                  })
                 : room
                   ? await client.answerPersonRoom(id, decision)
                   : await client.answerSessionShare(id, decision);
@@ -134,7 +138,8 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
             if (e instanceof JournalApiError && e.status === 404) {
                 setStatus("ended");
             } else if (e instanceof JournalApiError && e.status === 409) {
-                if (e.body?.blocked_by === "expired") setStatus("expired");
+                if (e.code === "offer_changed") setStatus("ended");
+                else if (e.body?.blocked_by === "expired") setStatus("expired");
                 else {
                     setStatus("loading");
                     setRevision((n) => n + 1);
@@ -194,6 +199,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                             missions: preview.missions ?? 0,
                             finished: preview.finished ?? 0,
                             kept_out: preview.kept_out,
+                            private_items: preview.private_items,
                         }}
                         level={payload.level === "contribute" ? "contribute" : "read"}
                     />
@@ -226,7 +232,9 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                         details={handover}
                         onPhase={setStatus}
                         loadGrant={(id) => client.loadGrant(id)}
-                        answerGrant={readOnly ? undefined : (id, body) => client.answerGrant(id, body)}
+                        answerGrant={
+                            readOnly ? undefined : (id, body) => client.answerGrant(id, { ...body, level: "owner" })
+                        }
                     />
                 )}
             </section>
