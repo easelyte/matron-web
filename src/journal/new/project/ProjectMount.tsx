@@ -180,6 +180,7 @@ export function ProjectMount({
             onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
             thumbUrl={thumbUrl}
             onAddMission={(missionId) => client.moveTrackerMission(missionId, id)}
+            onEditFacts={(fields) => client.setProjectFacts(id, fields)}
             onEditStatus={(status) => client.setProjectStatus(id, status)}
             onRename={(title) => client.renameTrackerProject(id, title)}
             onMerge={(intoId) => client.mergeTrackerProject(id, intoId)}

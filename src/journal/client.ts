@@ -142,6 +142,7 @@ import {
     isSubChat,
     type MatronLinkKind,
     type Mission,
+    type FactsPatch,
     type MissionDetail,
     type SharedMission,
     type NumberLinkOpenOutcome,
@@ -7282,16 +7283,30 @@ export class MatronJournalClient {
     public async saveMissionEdits(id: number | string, fields: { title?: string; body?: string }): Promise<boolean> {
         const api = this.api;
         if (!api) return false;
+        const failure = await this.patchTrackerMission(id, fields);
+        if (failure && this.api === api) this.patch({ trackerError: failure });
+        return failure === null;
+    }
+
+    public setMissionFacts(id: string | number, fields: FactsPatch): Promise<string | null> {
+        return this.patchTrackerMission(id, fields);
+    }
+
+    private async patchTrackerMission(
+        id: number | string,
+        fields: FactsPatch & { title?: string; body?: string },
+    ): Promise<string | null> {
+        const api = this.api;
+        if (!api) return "Not signed in.";
         try {
             await api.patchMission(id, fields, crypto.randomUUID());
         } catch (error) {
-            if (this.api === api) this.patch({ trackerError: errorMessage(error) });
-            return false;
+            return errorMessage(error);
         }
-        if (this.api !== api) return true;
+        if (this.api !== api) return null;
         if (this.isSelectedTrackerMission(id)) await this.loadMission(id);
         if (this.state.missions) await this.loadMissions();
-        return true;
+        return null;
     }
 
     public async closeTrackerMission(id: number | string, summary: string): Promise<string | null> {
@@ -7439,9 +7454,13 @@ export class MatronJournalClient {
         return this.patchTrackerProject(projectId, { status });
     }
 
+    public setProjectFacts(projectId: string, fields: FactsPatch): Promise<string | null> {
+        return this.patchTrackerProject(projectId, fields);
+    }
+
     private async patchTrackerProject(
         projectId: string,
-        fields: { title?: string; status?: string },
+        fields: FactsPatch & { title?: string; status?: string },
     ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";

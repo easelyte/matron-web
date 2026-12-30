@@ -345,9 +345,11 @@ const cases = [
         ["project merge confirmation", "project", "Merge into…"],
         ["mission close", "mission", "Close mission…"],
         ["mission move", "mission", "Move to project…"],
+        ["mission health", "mission", "Health and due date…"],
+        ["project health", "project", "Health and due date…"],
     ].map(([name, screen, action]) => [
         name,
-        "screen=" + screen,
+        "screen=" + screen + (action === "Health and due date…" ? "&facts=user" : ""),
         ".mn_Sheet_title",
         async (page) => {
             if (name === "project status") {

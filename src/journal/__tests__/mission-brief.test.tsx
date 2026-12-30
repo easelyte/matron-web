@@ -87,6 +87,71 @@ function render(props: Partial<MissionScreenProps> = {}): void {
 
 const one = (selector: string): Element | null => container.querySelector(selector);
 
+function openFacts(): void {
+    act(() => (one('[aria-label="Mission actions"]') as HTMLButtonElement).click());
+    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (item) => item.textContent === "Health and due date…",
+    );
+    expect(option).toBeDefined();
+    act(() => option!.click());
+}
+
+describe("mission facts", () => {
+    it.each([
+        ["On track", "on"],
+        ["At risk", "risk"],
+        ["Off track", "off"],
+    ])("saves %s without sending the date", async (label, health) => {
+        const save = jest.fn().mockResolvedValue(null);
+        render({ detail: detail({ health: null, due: "2026-01-20" }), onEditFacts: save });
+        openFacts();
+        const dialog = document.querySelector('[role="dialog"]')!;
+        act(() =>
+            (
+                [...dialog.querySelectorAll("label")].find((el) => el.textContent === label)!
+                    .control as HTMLInputElement
+            ).click(),
+        );
+        await act(async () => [...dialog.querySelectorAll("button")].find((el) => el.textContent === "Save")!.click());
+        expect(save).toHaveBeenCalledWith({ health });
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("keeps a date draft after failure and can hand both values back", async () => {
+        const save = jest.fn().mockResolvedValueOnce("Try again.").mockResolvedValue(null);
+        render({
+            detail: detail({ health: "on", health_by: "user", due: "2026-01-20", due_by: "user" }),
+            onEditFacts: save,
+        });
+        openFacts();
+        const dialog = document.querySelector('[role="dialog"]')!;
+        const date = dialog.querySelector('input[type="date"]') as HTMLInputElement;
+        const submit = [...dialog.querySelectorAll("button")].find((el) => el.textContent === "Save")!;
+        expect(dialog.textContent!.match(/Set by you/g)).toHaveLength(2);
+        expect(submit.disabled).toBe(true);
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(date, "2026-02-02");
+            date.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => submit.click());
+        expect(save).toHaveBeenLastCalledWith({ due: "2026-02-02" });
+        expect(dialog.querySelector('[role="alert"]')?.textContent).toBe("Try again.");
+        expect(date.value).toBe("2026-02-02");
+        for (const field of ["health", "due date"]) {
+            act(() => (dialog.querySelector(`[aria-label="Let Claude decide ${field}"]`) as HTMLButtonElement).click());
+        }
+        await act(async () => submit.click());
+        expect(save).toHaveBeenLastCalledWith({ health: null, due: null });
+    });
+
+    it.each([{}, { health: null, state: "closed" as const }])("omits editing for %j", (mission) => {
+        render({ detail: detail(mission), onEditFacts: jest.fn(), onClose: jest.fn() });
+        const menu = one('[aria-label="Mission actions"]') as HTMLButtonElement | null;
+        act(() => menu?.click());
+        expect(document.querySelector('[role="menu"]')?.textContent ?? "").not.toContain("Health and due date");
+    });
+});
+
 describe("brief model", () => {
     it("splits the status into the lead and the rest", () => {
         expect(splitStatus("One.\n\nTwo.\n \nThree.")).toEqual({ lead: "One.", rest: "Two.\n \nThree." });

@@ -1615,7 +1615,7 @@ export interface MissionLastMilestone {
     created_at: number;
 }
 
-export interface Mission {
+export interface Mission extends TrackerFacts {
     id: string;
     num: number;
     state: TrackerMissionState;
@@ -1657,12 +1657,14 @@ export interface Mission {
     status_contributor?: string;
     /** Set on a mission closed by handing it over to another person. */
     handed_over?: { to: string };
-    /** How the mission is going, set by an agent or a person, and who set it. Not sent by the
-     *  journal yet: the mission page draws nothing without it. */
-    health?: MissionHealth | null;
+}
+
+export type FactsPatch = { health?: MissionHealth | null; due?: string | null };
+
+/** Absent on servers that predate health and due dates. Due dates are calendar days (YYYY-MM-DD). */
+export interface TrackerFacts extends FactsPatch {
     health_by?: TrackerActor | null;
-    /** The day the mission is due (YYYY-MM-DD). Not sent by the journal yet; optional after. */
-    due?: string | null;
+    due_by?: TrackerActor | null;
 }
 
 /** A mission's health: on track, at risk or off track. */
@@ -1737,7 +1739,7 @@ export interface MissionConversation {
 }
 
 /** A project (journal `GET /projects`): groups missions; carries rollups of its missions. */
-export interface Project {
+export interface Project extends TrackerFacts {
     id: string;
     num: number;
     state: "open" | "closed";

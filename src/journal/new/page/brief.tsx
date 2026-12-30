@@ -7,11 +7,29 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { BranchIcon } from "../../icons";
-import type { MissionItemRef } from "../../types";
+import type { MissionItemRef, TrackerFacts } from "../../types";
 import { PillButton } from "../primitives/primitives";
-import type { PrLink } from "./brief-model";
+import { dueLabel, HEALTH_LABELS, missionHealth, type PrLink } from "./brief-model";
 import { waitingAsk, type WaitingAsk } from "./waiting";
 import "./brief.pcss";
+
+/** The head's quiet marks after the title: the health dot and the due date, each only when set. */
+export function BriefHeadMarks({ facts }: { facts: TrackerFacts }): React.ReactElement | null {
+    const health = missionHealth(facts);
+    const due = dueLabel(facts.due);
+    if (!health && !due) return null;
+    return (
+        <span className="mn_BriefMarks">
+            {health ? (
+                <span className="mn_BriefHealth" data-health={health}>
+                    <span className="mn_BriefHealth_dot" aria-hidden="true" />
+                    {HEALTH_LABELS[health]}
+                </span>
+            ) : null}
+            {due ? <span className="mn_BriefDue">{due}</span> : null}
+        </span>
+    );
+}
 
 export function BriefSection({
     title,

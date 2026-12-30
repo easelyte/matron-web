@@ -51,7 +51,9 @@ import {
     decidedItems,
     type MissionTab,
 } from "./model";
-import { BriefHeadMarks, BriefLead, DecisionList, DoneTimeline } from "./MissionBrief";
+import { BriefHeadMarks } from "../page/brief";
+import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
+import { BriefLead, DecisionList, DoneTimeline } from "./MissionBrief";
 import { BriefFoot, WaitingCard, type FootPill } from "../page/brief";
 import type { WaitingAsk } from "../page/waiting";
 import "../legacy-palette.pcss";
@@ -81,6 +83,7 @@ export interface MissionScreenProps {
     /** Open projects the mission could move to. Without any besides its own, no move. */
     moveTargets?: Project[];
     /** Resolves to why it did not move, or null once moved. */
+    onEditFacts?: SaveFacts;
     onMove?: (projectId: string) => Promise<string | null>;
     /** Resolves to why it did not close, or null once closed. */
     onClose?: (summary: string) => Promise<string | null>;
@@ -337,6 +340,7 @@ export function MissionScreen({
     onTrackerLink,
     moveTargets = [],
     onMove,
+    onEditFacts,
     onClose,
     onCopyLink,
     loadClosedItems,
@@ -349,7 +353,7 @@ export function MissionScreen({
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
-    const [sheet, setSheet] = useState<"close" | "move" | null>(null);
+    const [sheet, setSheet] = useState<"close" | "move" | "facts" | null>(null);
     const [panel, setPanel] = useState<FootPanel | null>(null);
     const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -411,6 +415,9 @@ export function MissionScreen({
     const canClose = !closed && !!onClose;
 
     const menuItems: MenuItem[] = [
+        ...(!closed && onEditFacts && "health" in mission
+            ? [{ label: "Health and due date…", onSelect: () => setSheet("facts") }]
+            : []),
         ...(canClose
             ? [{ label: "Close mission…", destructive: true, icon: <CloseIcon />, onSelect: () => setSheet("close") }]
             : []),
@@ -601,7 +608,7 @@ export function MissionScreen({
                         {project ? <span className="mn_Break mn_Break_crumb" aria-hidden="true" /> : null}
                         <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
                     </div>
-                    <BriefHeadMarks mission={mission} />
+                    <BriefHeadMarks facts={mission} />
                     {closed ? (
                         <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
                     ) : null}
@@ -658,6 +665,9 @@ export function MissionScreen({
                     }}
                 />
             ) : null}
+            {sheet === "facts" && onEditFacts && (
+                <FactsSheet facts={mission} onSave={onEditFacts} onDone={() => setSheet(null)} />
+            )}
             {sheet === "close" && onClose ? (
                 <CloseMissionSheet openItems={mission.open_items} onClose={onClose} onDone={() => setSheet(null)} />
             ) : null}
