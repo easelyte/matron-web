@@ -80,6 +80,9 @@ function ActionSheet({
     const [text, setText] = useState(
         kind === "rename" ? project.title : kind === "status" ? (project.status ?? "") : "",
     );
+    const liveStatus = project.status ?? "";
+    const statusAt = project.status_updated_at;
+    const [statusBase, setStatusBase] = useState({ text: liveStatus, at: statusAt });
     const [target, setTarget] = useState<Project | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -199,16 +202,27 @@ function ActionSheet({
     const rename = kind === "rename";
     const editing = kind === "status";
     const submit = rename ? props.onRename! : editing ? props.onEditStatus! : props.onCloseProject!;
+    const closed = editing && project.state === "closed";
+    const edited = text !== statusBase.text;
+    const advanced = statusBase.text !== liveStatus || statusBase.at !== statusAt;
+    if (editing && !closed && !edited && advanced) {
+        setStatusBase({ text: liveStatus, at: statusAt });
+        setText(liveStatus);
+    }
     const trimmed = text.trim();
     const length = trimmed.length;
     const valid =
         kind === "close" ||
-        (!!length && (rename ? trimmed !== project.title : length <= 600 && trimmed !== project.status?.trim()));
+        (!!length &&
+            (rename
+                ? trimmed !== project.title
+                : !closed && length <= 600 && trimmed !== statusBase.text.trim() && trimmed !== liveStatus.trim()));
     const save = () => void run(() => submit(trimmed));
     const input = {
         className: rename ? "mn_Field_input mn_Field_input_line" : "mn_Field_input",
         value: text,
         disabled: busy,
+        readOnly: closed,
         onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(event.target.value),
     };
     return (
@@ -241,6 +255,20 @@ function ActionSheet({
             {kind === "close" && (
                 <p className="mn_SheetText">Close “{project.title}”? Its missions stay as they are.</p>
             )}
+            {closed ? (
+                <p className="mn_SheetText" role="status">
+                    This project is closed.
+                </p>
+            ) : editing && edited && advanced ? (
+                <div role="status">
+                    <p className="mn_SheetText">
+                        {project.status_by === "agent"
+                            ? "Claude updated the status while you were typing."
+                            : "The status changed while you were typing."}
+                    </p>
+                    <p className="mn_SheetText">{liveStatus}</p>
+                </div>
+            ) : null}
             <label className="mn_Field">
                 <span className="mn_Field_label">
                     {rename ? "Name" : editing ? "Where we are" : "Summary (optional)"}

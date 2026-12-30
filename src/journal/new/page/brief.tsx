@@ -130,6 +130,11 @@ export function WaitingCard<T extends MissionItemRef>({
                                 {options.length ? "Reply" : "Open"}
                             </button>
                         </div>
+                        {sending && (
+                            <p className="mn_WaitAsk_from" role="status">
+                                Sending…
+                            </p>
+                        )}
                     </div>
                 );
             })}

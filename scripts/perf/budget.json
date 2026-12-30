@@ -51,6 +51,9 @@
         "projectsReadyMs": {
             "max": 500
         },
+        "projectReadyMs": {
+            "max": 500
+        },
         "missionReadyMs": {
             "max": 300
         }

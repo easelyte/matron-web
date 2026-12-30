@@ -12,7 +12,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { waitingItemFixture } from "../new/mission/fixtures";
+import { missionFixture, waitingItemFixture } from "../new/mission/fixtures";
+import { MissionMount } from "../new/mission/MissionMount";
 import { projectFixture, projectSummaryFixture } from "../new/project/fixtures";
 import { addableMissions, decisionWord } from "../new/project/model";
 import { MoreNavigationContext, type ShellHistoryControls } from "../new/shell/routes";
@@ -70,6 +71,13 @@ function byText(selector: string, label: string): HTMLElement {
     const found = [...document.querySelectorAll<HTMLElement>(selector)].find((el) => el.textContent === label);
     expect(found).toBeTruthy();
     return found!;
+}
+
+function typeStatus(textarea: HTMLTextAreaElement, value: string): void {
+    act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
 }
 
 describe("project model", () => {
@@ -415,6 +423,47 @@ describe("client project actions", () => {
         expect(loadProject).toHaveBeenCalledWith(project.num);
     });
 
+    it("keeps a newer live status in the detail and list after a late PATCH", async () => {
+        const { detail, projects } = projectFixture(NOW);
+        const { project } = detail;
+        const client = new MatronJournalClient();
+        let finish!: (value: { project: typeof project }) => void;
+        const live = { ...project, status: "Launched.", status_by: "agent" as const, status_updated_at: NOW + 2 };
+        const older = {
+            ...project,
+            status: "Ready to launch.",
+            status_by: "user" as const,
+            status_updated_at: NOW + 1,
+        };
+        Object.assign(client, {
+            state: { ...client.getSnapshot(), trackerProject: detail, projects },
+            api: {
+                patchProject: () => new Promise((resolve) => (finish = resolve)),
+                project: jest
+                    .fn()
+                    .mockResolvedValueOnce({ ...detail, project: live })
+                    .mockRejectedValueOnce(new Error("offline"))
+                    .mockResolvedValueOnce({ ...detail, project: older }),
+                projects: jest
+                    .fn()
+                    .mockResolvedValueOnce({ projects: [live] })
+                    .mockRejectedValueOnce(new Error("offline"))
+                    .mockResolvedValueOnce({ projects: [older] }),
+            },
+        });
+        const saved = client.setProjectStatus(project.id, "Ready to launch.");
+        await Promise.all([client.loadProject(project.num), client.loadProjects()]);
+        finish({ project: older });
+        await expect(saved).resolves.toBeNull();
+        const expectLive = () => {
+            expect(client.getSnapshot().trackerProject?.project.status).toBe(live.status);
+            expect(client.getSnapshot().projects?.find((entry) => entry.id === project.id)?.status).toBe(live.status);
+        };
+        expectLive();
+        await Promise.all([client.loadProject(project.num), client.loadProjects()]);
+        expectLive();
+    });
+
     it("closes through POST /projects/:id/close with a summary", async () => {
         const { client, api } = signedIn();
         expect(await client.closeTrackerProject("pj_1", "")).toBeNull();
@@ -592,10 +641,45 @@ describe("project summary", () => {
         expect(text(".mn_WaitAsk")).toHaveLength(5);
         expect(document.activeElement?.closest(".mn_WaitAsk")).toBe(document.querySelectorAll(".mn_WaitAsk")[3]);
         await act(async () => byText("button", "Seen").click());
-        expect(seen).toHaveBeenCalledWith(detail.needs_you[4].num);
+        expect(seen).toHaveBeenCalledWith(detail.needs_you[4].num, expect.any(String));
         click(byText("button", "Show less"));
         expect(text(".mn_WaitAsk")).toHaveLength(3);
         expect(read).toHaveBeenCalledTimes(5);
+    });
+
+    it("shows a pending answer after returning from Reply and retries with the same key", async () => {
+        const client = new MatronJournalClient();
+        const { detail } = projectFixture(NOW);
+        jest.spyOn(client, "fetchTimelineProject").mockImplementation(() => new Promise(() => undefined));
+        jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
+            item: waitingItemFixture(
+                detail.needs_you.find((ref) => ref.num === num)!,
+                NOW,
+            ),
+            comments: [],
+        }));
+        jest.spyOn(client, "openTrackerItem").mockImplementation(() => root.render(null));
+        let finish!: (ok: boolean) => void;
+        const answer = jest
+            .spyOn(client, "answerConsentItem")
+            .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+            .mockResolvedValueOnce(true);
+        const mount = () =>
+            act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
+        await mount();
+        click(byText("button", "Keep it"));
+        click(container.querySelector(".mn_WaitAsk_reply"));
+        const mission = missionFixture(NOW);
+        mission.detail.items = [detail.needs_you[0]];
+        await act(async () => root.render(<MissionMount client={client} detail={mission.detail} onBack={jest.fn()} />));
+        expect(container.querySelector(".mn_WaitAsk")?.textContent).toContain("Sending…");
+        await mount();
+        expect(container.querySelector(".mn_WaitAsk")?.textContent).toContain("Sending…");
+        click(byText("button", "Keep it"));
+        expect(answer).toHaveBeenCalledTimes(1);
+        await act(async () => finish(false));
+        await act(async () => byText("button", "Keep it").click());
+        expect(answer.mock.calls[0]).toEqual(answer.mock.calls[1]);
     });
 
     it("validates the status sheet, preserves a failed draft, and shows the saved status", async () => {
@@ -604,11 +688,7 @@ describe("project summary", () => {
         const props = render({ detail, onEditStatus: save });
         click(container.querySelector(".mn_PjEdit"));
         const textarea = document.querySelector("textarea")!;
-        const input = (value: string) =>
-            act(() => {
-                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
-                textarea.dispatchEvent(new Event("input", { bubbles: true }));
-            });
+        const input = (value: string) => typeStatus(textarea, value);
         const button = byText("button", "Save") as HTMLButtonElement;
         expect(button.disabled).toBe(true);
         input("  ");
@@ -626,6 +706,53 @@ describe("project summary", () => {
         expect(document.querySelector('[role="dialog"]')).toBeNull();
         render({ ...props, detail: { ...detail, project: { ...detail.project, status: "The launch is ready." } } });
         expect(text(".mn_PjStatus .mn_BriefLead_big")).toEqual(["The launch is ready."]);
+    });
+
+    it("follows live status while untouched and preserves edits after a live change", async () => {
+        const { detail } = projectFixture(NOW);
+        const save = jest.fn().mockResolvedValue(null);
+        const props = render({ detail, onEditStatus: save });
+        click(container.querySelector(".mn_PjEdit"));
+        const textarea = document.querySelector("textarea")!;
+        const button = byText("button", "Save") as HTMLButtonElement;
+        const refresh = (status: string, status_by: "agent" | "user", status_updated_at: number) =>
+            render({
+                ...props,
+                detail: { ...detail, project: { ...detail.project, status, status_by, status_updated_at } },
+            });
+
+        refresh("Waiting for review.", "agent", NOW + 1);
+        expect(button.disabled).toBe(true);
+        expect(textarea.value).toBe("Waiting for review.");
+        typeStatus(textarea, "Ready to launch.");
+        refresh("Review complete.", "agent", NOW + 2);
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+            "Claude updated the status while you were typing.Review complete.",
+        );
+        refresh("Launch approved.", "user", NOW + 3);
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+            "The status changed while you were typing.Launch approved.",
+        );
+        expect(textarea.value).toBe("Ready to launch.");
+        expect(button.disabled).toBe(false);
+        await act(async () => button.click());
+        expect(save).toHaveBeenCalledWith("Ready to launch.");
+    });
+
+    it("keeps a status draft readable and blocks Save when the project closes", () => {
+        const { detail } = projectFixture(NOW);
+        const save = jest.fn().mockResolvedValue(null);
+        const props = render({ detail, onEditStatus: save });
+        click(container.querySelector(".mn_PjEdit"));
+        const textarea = document.querySelector("textarea")!;
+        typeStatus(textarea, "Draft status.");
+        render({ ...props, detail: { ...detail, project: { ...detail.project, state: "closed" } } });
+        const button = byText("button", "Save") as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        expect(textarea.value).toBe("Draft status.");
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This project is closed.");
+        click(button);
+        expect(save).not.toHaveBeenCalled();
     });
 
     it("orders the Now lane and limits it to five missions", () => {

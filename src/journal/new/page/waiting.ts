@@ -5,10 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { snippetText } from "../../plain-text";
-import { needsApprovalKey, newestActionSet, offeredItemActions, recommendedReason } from "../../tracker/format";
+import {
+    needsApprovalKey,
+    needsUser,
+    newestActionSet,
+    offeredItemActions,
+    recommendedReason,
+} from "../../tracker/format";
 import type { MissionItemRef, TrackerComment, TrackerItem } from "../../types";
 import { rowOffersItemAnswers } from "../for-you/model";
 
@@ -80,9 +86,8 @@ function useWaitingAsks(
     client: MatronJournalClient,
     waiting: readonly MissionItemRef[],
 ): ReadonlyMap<number, WaitingAsk> {
-    const [read, setRead] = useState<
-        ReadonlyMap<number, { key: string; item: TrackerItem; comments: TrackerComment[] }>
-    >(() => new Map());
+    const account = client.sessionGeneration;
+    const [read, setRead] = useState<ReadonlyMap<number, { key: string; ask: WaitingAsk }>>(() => new Map());
     const requested = useRef(new Map<number, string>());
     const mounted = useRef(true);
     useEffect(() => {
@@ -93,81 +98,136 @@ function useWaitingAsks(
     }, []);
     useEffect(() => {
         for (const ref of waiting) {
-            const key = `${ref.id}:${ref.updated_at}`;
+            const key = `${account}:${ref.id}:${ref.updated_at}`;
             if (requested.current.get(ref.num) === key) continue;
             requested.current.set(ref.num, key);
             client.readItem(ref.num).then(
                 (detail) => {
                     if (!mounted.current || !detail || requested.current.get(ref.num) !== key) return;
-                    setRead((current) =>
-                        new Map(current).set(ref.num, { key, item: detail.item, comments: detail.comments }),
-                    );
+                    const ask = waitingAsk(ref, detail.item, detail.comments);
+                    setRead((current) => new Map(current).set(ref.num, { key, ask }));
                 },
                 () => {
                     if (requested.current.get(ref.num) === key) requested.current.delete(ref.num);
                 },
             );
         }
-    }, [client, waiting]);
+    }, [account, client, waiting]);
     return useMemo(() => {
         const asks = new Map<number, WaitingAsk>();
         for (const ref of waiting) {
             const entry = read.get(ref.num);
             // A read from before the item's last change is not offered: its answers may be gone.
-            if (entry && entry.key === `${ref.id}:${ref.updated_at}`)
-                asks.set(ref.num, waitingAsk(ref, entry.item, entry.comments));
+            if (entry?.key === `${account}:${ref.id}:${ref.updated_at}`) asks.set(ref.num, entry.ask);
         }
         return asks;
-    }, [waiting, read]);
+    }, [account, waiting, read]);
+}
+
+function answerSet(replyTo: string | null | undefined, options: string[]): string {
+    return JSON.stringify([replyTo ?? null, [...options].sort()]);
+}
+
+interface WaitingAnswer {
+    ref: MissionItemRef;
+    set: string;
+    keys: Map<string, string>;
+    state: "sending" | "sent" | "retry";
+}
+
+/** Owned by the client for one account, shared by every mounted Waiting card. */
+export class WaitingAnswers {
+    private readonly entries = new Map<number, WaitingAnswer>();
+    private readonly listeners = new Set<() => void>();
+    private revision = 0;
+
+    readonly snapshot = () => this.revision;
+    readonly subscribe = (listener: () => void) => {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    };
+
+    private changed(): void {
+        this.revision++;
+        for (const listener of this.listeners) listener();
+    }
+
+    get(num: number): WaitingAnswer | undefined {
+        return this.entries.get(num);
+    }
+
+    clear(): void {
+        this.entries.clear();
+        this.changed();
+    }
+
+    observe(item: TrackerItem, comments?: TrackerComment[]): void {
+        const entry = this.get(item.num);
+        if (!entry || entry.ref.id !== item.id || item.updated_at < entry.ref.updated_at) return;
+        const live =
+            comments && item.kind !== "notice" ? newestActionSet(item, offeredItemActions(item), comments) : undefined;
+        if (!needsUser(item) || live === null || live?.answered) {
+            this.finish(entry, true);
+        } else if (live && answerSet(live.commentId, live.actions) !== entry.set) {
+            this.entries.delete(item.num);
+            this.changed();
+        }
+    }
+
+    private finish(entry: WaitingAnswer, sent: boolean): void {
+        entry.state = sent || entry.state === "sent" ? "sent" : "retry";
+        if (entry.state === "sent") entry.keys.clear();
+        this.changed();
+    }
+
+    async submit(client: MatronJournalClient, ref: MissionItemRef, ask: WaitingAsk, label: string): Promise<void> {
+        const previous = this.get(ref.num);
+        const set = answerSet(ask.replyTo, ask.options);
+        const same = previous?.ref.id === ref.id && previous.set === set;
+        if (
+            same &&
+            (previous.state === "sending" || (previous.state === "sent" && previous.ref.updated_at === ref.updated_at))
+        )
+            return;
+        const keys = same ? previous.keys : new Map<string, string>();
+        const key = keys.get(label) ?? crypto.randomUUID();
+        keys.set(label, key);
+        const entry: WaitingAnswer = { ref, set, keys, state: "sending" };
+        this.entries.set(ref.num, entry);
+        this.changed();
+        const sent = await (
+            ask.notice ? client.markItemSeen(ref.num, key) : client.answerConsentItem(ref.num, label, key, ask.replyTo)
+        ).catch(() => false);
+        if (this.get(ref.num) === entry) this.finish(entry, sent);
+    }
 }
 
 export function useWaitingCard(client: MatronJournalClient, waiting: readonly MissionItemRef[], reload: () => void) {
     const read = useWaitingAsks(client, waiting);
-    // An answered item keeps no buttons until the page's next read moves it on (or back).
-    const [sent, setSent] = useState<ReadonlyMap<number, number>>(() => new Map());
-    const asks = useMemo(() => {
-        const out = new Map(read);
+    const store = (client.waitingAnswers ??= new WaitingAnswers());
+    const revision = useSyncExternalStore(store.subscribe, store.snapshot);
+    const { asks, answering } = useMemo(() => {
+        const asks = new Map(read);
+        const answering = new Set<number>();
         for (const ref of waiting) {
-            const ask = out.get(ref.num);
-            if (ask && sent.get(ref.num) === ref.updated_at) out.set(ref.num, { ...ask, options: [] });
+            const entry = store.get(ref.num);
+            if (entry?.ref.id !== ref.id) continue;
+            const ask = asks.get(ref.num);
+            if (ask?.options.length && entry.set !== answerSet(ask.replyTo, ask.options)) continue;
+            if (entry.state === "sending") answering.add(ref.num);
+            if (ask && entry.state === "sent" && entry.ref.updated_at === ref.updated_at)
+                asks.set(ref.num, { ...ask, options: [] });
         }
-        return out;
-    }, [read, sent, waiting]);
-    const updatedAt = useRef(new Map<number, number>());
-    updatedAt.current = new Map(waiting.map((ref) => [ref.num, ref.updated_at]));
-    // One idempotency key per answer slot until it lands, so a retried tap is not a second answer.
-    const keys = useRef(new Map<string, string>());
-    const [answering, setAnswering] = useState<ReadonlySet<number>>(() => new Set());
-    const answeringRef = useRef(answering);
-    answeringRef.current = answering;
-    const onAnswer = useCallback(
-        (ask: WaitingAsk, label: string): void => {
-            if (answeringRef.current.has(ask.num)) return;
-            const slot = `${ask.num}\n${ask.replyTo ?? ""}\n${label}`;
-            const key = keys.current.get(slot) ?? crypto.randomUUID();
-            keys.current.set(slot, key);
-            setAnswering((current) => new Set(current).add(ask.num));
-            // The item as tapped: a read that has already moved on is not hidden.
-            const at = updatedAt.current.get(ask.num);
-            const sent = ask.notice
-                ? client.markItemSeen(ask.num)
-                : client.answerConsentItem(ask.num, label, key, ask.replyTo);
-            void sent
-                .then((ok) => {
-                    reload();
-                    if (!ok) return;
-                    keys.current.delete(slot);
-                    if (at !== undefined) setSent((current) => new Map(current).set(ask.num, at));
-                })
-                .finally(() =>
-                    setAnswering((current) => {
-                        const next = new Set(current);
-                        next.delete(ask.num);
-                        return next;
-                    }),
-                );
-        },
-        [client, reload],
-    );
+        return { asks, answering };
+    }, [store, revision, read, waiting]);
+
+    const onAnswer = (ask: WaitingAsk, label: string): void => {
+        const ref = waiting.find((entry) => entry.num === ask.num);
+        if (!ref) return;
+        const account = client.sessionGeneration;
+        void store.submit(client, ref, ask, label).then(() => {
+            if (client.sessionGeneration === account) reload();
+        });
+    };
     return { asks, answering, onAnswer };
 }

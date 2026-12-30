@@ -625,7 +625,7 @@ describe("Waiting on you", () => {
             trackerView: { open: true, view: "missions", selectedMissionId: 9 },
         } as ClientState);
         await tap("Seen");
-        expect(seen).toHaveBeenCalledWith(3);
+        expect(seen).toHaveBeenCalledWith(3, expect.any(String));
         expect(reload).toHaveBeenCalledTimes(2);
         // The item changes: read again, and its answers come back.
         const moved = detail({}, { items: [waitingRef({ updated_at: NOW })] });

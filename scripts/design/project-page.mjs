@@ -131,6 +131,37 @@ async function main() {
                         await host.locator(".mn_BriefLead_big a").waitFor();
                         if ((await measure(page)).overflow)
                             list.push("long title or status causes horizontal scrolling");
+                        const title = await host.getByRole("heading", { level: 1 }).evaluate((el) => {
+                            const { whiteSpace, textOverflow, overflowX, lineHeight, paddingTop, paddingBottom } =
+                                getComputedStyle(el);
+                            return {
+                                length: el.textContent.length,
+                                whiteSpace,
+                                textOverflow,
+                                overflowX,
+                                lines:
+                                    (el.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) /
+                                    parseFloat(lineHeight),
+                                width: el.clientWidth,
+                                textWidth: el.scrollWidth,
+                            };
+                        });
+                        if (
+                            title.length !== 200 ||
+                            title.whiteSpace !== "nowrap" ||
+                            title.textOverflow !== "ellipsis" ||
+                            title.overflowX !== "hidden" ||
+                            !(Math.abs(title.lines - 1) <= 0.1) ||
+                            title.width === 0 ||
+                            title.textWidth <= title.width
+                        )
+                            list.push(`200-character title does not ellipsize on one line (${JSON.stringify(title)})`);
+                        const actions = host.getByRole("button", { name: "Project actions" });
+                        const box = await actions.boundingBox();
+                        if (!box || box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height)
+                            list.push("Project actions is clipped on the phone");
+                        await actions.click({ timeout: 2000 });
+                        await page.getByRole("menu").waitFor({ timeout: 2000 });
                     }
                     found += list.length;
                     console.log(`${list.length ? "FAIL" : "ok  "} ${platform} ${width} ${theme}`);
