@@ -83,6 +83,28 @@ it.each([404, 405, 0])("tries the original after preview status %s", async (stat
     expect(reason()).toBeUndefined();
 });
 
+it("does not fall back using the next session after a retried preview fails", async () => {
+    jest.useFakeTimers();
+    let generation = 1;
+    Object.defineProperty(client, "sessionGeneration", { get: () => generation });
+    let fail!: (error: Error) => void;
+    preview.mockReturnValue(
+        new Promise((_resolve, reject) => {
+            fail = reject;
+        }),
+    );
+    await render();
+    await act(async () => jest.advanceTimersByTime(20_000));
+    const retry = container.querySelector<HTMLButtonElement>(".mn_MediaRecovery")!;
+    expect(retry.textContent).toBe("Retry");
+    await act(async () => retry.click());
+    expect(preview).toHaveBeenCalledTimes(2);
+
+    generation++;
+    await act(async () => fail(new JournalApiError("Sample preview unavailable", 404)));
+    expect(original).not.toHaveBeenCalled();
+});
+
 it("falls back once after an image decode error, then shows the unavailable face", async () => {
     await render();
     expect(original).not.toHaveBeenCalled();

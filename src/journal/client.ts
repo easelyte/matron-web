@@ -828,6 +828,18 @@ function sameFields(left: Conversation, right: Conversation): boolean {
 // How long an unanswered media request is shared before a new call fetches again.
 const MEDIA_REQUEST_STALE_MS = 20_000;
 
+// A transport can ignore the abort signal. Race the deadline as well so the caller still settles.
+function requestWithin<T>(request: Promise<T>, controller: AbortController, ms: number, message: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+            reject(new Error(message));
+            controller.abort();
+        }, ms);
+    });
+    return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
+}
+
 export class MatronJournalClient {
     private state = blankState();
     // The `/u/<name>/<n>` link the page was opened at, until the first sign-in opens it.
@@ -847,7 +859,6 @@ export class MatronJournalClient {
     // The in-flight message-search request, so a superseding query / clear / logout can abort it
     // (bounded exit — a stalled /search never leaves the section stuck "Searching…").
     private searchAbort?: AbortController;
-    private globalSearchSeq = 0;
     private globalSearchAbort?: AbortController;
     private database?: JournalDatabase;
     private connection?: JournalConnection;
@@ -1544,6 +1555,8 @@ export class MatronJournalClient {
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
         this.loggingOut = true;
+        this.globalSearchAbort?.abort();
+        this.globalSearchAbort = undefined;
         this.waitingAnswers?.clear();
         this.peopleReplay?.controller.abort();
         this.peopleReplay = undefined;
@@ -1641,8 +1654,11 @@ export class MatronJournalClient {
     }
 
     public async listAgents(): Promise<DeviceDTO[]> {
-        if (!this.api) throw new Error("Not signed in.");
-        const response = await this.readDevices(this.api);
+        const api = this.api;
+        if (!api) throw new Error("Not signed in.");
+        const gen = this.sessionGen;
+        const response = await this.readDevices(api);
+        if (this.sessionGen !== gen || this.loggingOut) return [];
         this.rememberBoxStatuses(response.devices);
         const sessionBoxes = new Set(
             this.state.conversations.flatMap((conversation) =>
@@ -1894,20 +1910,13 @@ export class MatronJournalClient {
         const controller = new AbortController();
         this.searchAbort = controller;
         this.patch({ messageSearch: { query, hits: [], loading: true, failed: false } });
-        // A request can outlive the deadline on a transport that ignores the abort signal (Electron
-        // journalRequest observes no signal), so the bounded exit comes from a transport-independent
-        // Promise.race — mirroring devices(). The abort still fires to free the browser fetch.
-        const searchCall = this.api.search(query, MESSAGE_SEARCH_LIMIT, controller.signal);
-        void searchCall.catch(() => undefined);
-        let timeoutTimer: ReturnType<typeof setTimeout>;
-        const timeoutReject = new Promise<never>((_resolve, reject) => {
-            timeoutTimer = setTimeout(() => {
-                reject(new Error("timeout"));
-                controller.abort();
-            }, MESSAGE_SEARCH_TIMEOUT_MS);
-        });
         try {
-            const response = await Promise.race([searchCall, timeoutReject]);
+            const response = await requestWithin(
+                this.api.search(query, MESSAGE_SEARCH_LIMIT, controller.signal),
+                controller,
+                MESSAGE_SEARCH_TIMEOUT_MS,
+                "timeout",
+            );
             if (seq !== this.searchSeq) return;
             // Defensive parse: the /search producer is a separate service, so guard against a
             // version-skewed or malformed success (hits not an array, a hit missing fields) rather
@@ -1917,7 +1926,6 @@ export class MatronJournalClient {
             if (seq !== this.searchSeq) return;
             this.patch({ messageSearch: { query, hits: [], loading: false, failed: true } });
         } finally {
-            clearTimeout(timeoutTimer!);
             if (this.searchAbort === controller) this.searchAbort = undefined;
         }
     }
@@ -1989,6 +1997,8 @@ export class MatronJournalClient {
      * applies, a prior one is aborted, a timeout bounds it, and a failure is a "failed" state.
      */
     public async searchEverything(rawQuery: string): Promise<void> {
+        const api = this.api;
+        if (!api || this.loggingOut) return;
         const query = rawQuery.trim();
         // The same text again (a trailing space, a return to the page) keeps the request in
         // flight or the answer on screen; aborting it here would report an outage.
@@ -1996,27 +2006,21 @@ export class MatronJournalClient {
         this.globalSearchAbort?.abort();
         this.globalSearchAbort = undefined;
         if (!query || query.length > MESSAGE_SEARCH_MAX_QUERY_LEN) {
-            this.globalSearchSeq += 1;
             if (this.state.globalSearch) this.patch({ globalSearch: undefined });
             return;
         }
-        if (!this.api) return;
-        const seq = ++this.globalSearchSeq;
+        const gen = this.sessionGen;
         const controller = new AbortController();
         this.globalSearchAbort = controller;
         this.patch({ globalSearch: { query, results: [], chats: [], loading: true, failed: false } });
-        const call = this.api.searchAll(query, GLOBAL_SEARCH_LIMIT, controller.signal);
-        void call.catch(() => undefined);
-        let timeoutTimer: ReturnType<typeof setTimeout>;
-        const timeoutReject = new Promise<never>((_resolve, reject) => {
-            timeoutTimer = setTimeout(() => {
-                reject(new Error("timeout"));
-                controller.abort();
-            }, MESSAGE_SEARCH_TIMEOUT_MS);
-        });
         try {
-            const response = await Promise.race([call, timeoutReject]);
-            if (seq !== this.globalSearchSeq) return;
+            const response = await requestWithin(
+                api.searchAll(query, GLOBAL_SEARCH_LIMIT, controller.signal),
+                controller,
+                MESSAGE_SEARCH_TIMEOUT_MS,
+                "timeout",
+            );
+            if (this.globalSearchAbort !== controller || this.sessionGen !== gen) return;
             this.patch({
                 globalSearch: {
                     query,
@@ -2027,10 +2031,9 @@ export class MatronJournalClient {
                 },
             });
         } catch {
-            if (seq !== this.globalSearchSeq) return;
+            if (this.globalSearchAbort !== controller || this.sessionGen !== gen) return;
             this.patch({ globalSearch: { query, results: [], chats: [], loading: false, failed: true } });
         } finally {
-            clearTimeout(timeoutTimer!);
             if (this.globalSearchAbort === controller) this.globalSearchAbort = undefined;
         }
     }
@@ -6351,14 +6354,7 @@ export class MatronJournalClient {
     /** Snapshot GET that aborts and rejects with `message` after `ms`. */
     private snapshotWithin(api: JournalApi, ms: number, message: string): Promise<SnapshotResponse> {
         const controller = new AbortController();
-        let timer: number | undefined;
-        const timeout = new Promise<never>((_resolve, reject) => {
-            timer = window.setTimeout(() => {
-                controller.abort();
-                reject(new Error(message));
-            }, ms);
-        });
-        return Promise.race([api.snapshot(controller.signal), timeout]).finally(() => window.clearTimeout(timer));
+        return requestWithin(api.snapshot(controller.signal), controller, ms, message);
     }
 
     public async loadMemories(): Promise<void> {

@@ -5191,6 +5191,26 @@ describe("box status", () => {
         expect(listener).toHaveBeenCalled();
     });
 
+    it("drops a retried roster that resolves after sign-out", async () => {
+        let finish!: (response: { devices: DeviceDTO[] }) => void;
+        const client = boxClient([]);
+        internals(client).api = {
+            devices: jest
+                .fn()
+                .mockRejectedValueOnce(new Error("Sample read failure"))
+                .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve))),
+        };
+        await expect(client.listAgents()).rejects.toThrow("Sample read failure");
+        const retry = client.listAgents();
+        await client.logout();
+        internals(client).state = signedInState(client);
+        internals(client).api = { devices: jest.fn().mockResolvedValue({ devices: [] }) };
+
+        finish({ devices: [{ ...AGENT, status: STATUS }] });
+        await expect(retry).resolves.toEqual([]);
+        expect(client.getSnapshot().boxStatuses).toEqual({});
+    });
+
     it("applies a box_status frame as a full replacement and moves the as-of time forward", async () => {
         const client = boxClient([{ ...AGENT, status: STATUS }]);
         await client.listAgents();

@@ -264,7 +264,7 @@ export interface ObjectUrlState {
 }
 
 export function useObjectUrl(
-    client?: MediaUrlSource & Partial<Pick<MatronJournalClient, "mediaPreviewUrl">>,
+    client?: MediaUrlSource & Partial<Pick<MatronJournalClient, "mediaPreviewUrl" | "sessionGeneration">>,
     mediaId?: string,
     preview = false,
     timeout = 0,
@@ -274,16 +274,20 @@ export function useObjectUrl(
     useEffect(() => {
         if (!client || !mediaId) return;
         let cancelled = false;
+        const gen = client.sessionGeneration;
+        const current = () => !cancelled && client.sessionGeneration === gen;
         let original = !preview;
         setState({ loading: true });
         const timer = timeout
-            ? setTimeout(() => setState({ loading: true, error: "Couldn't load" }), timeout)
+            ? setTimeout(() => {
+                  if (current()) setState({ loading: true, error: "Couldn't load" });
+              }, timeout)
             : undefined;
         const previewUrl = preview ? client.mediaPreviewUrl?.bind(client) : undefined;
         const request = previewUrl
             ? previewUrl(mediaId).catch((error: unknown) => {
                   if (
-                      !cancelled &&
+                      current() &&
                       ((error instanceof JournalApiError && [0, 404, 405].includes(error.status)) ||
                           error instanceof TypeError)
                   ) {
@@ -296,11 +300,11 @@ export function useObjectUrl(
         request.then(
             (url) => {
                 clearTimeout(timer);
-                if (!cancelled) setState({ url, loading: false, original });
+                if (current()) setState({ url, loading: false, original });
             },
             (error: unknown) => {
                 clearTimeout(timer);
-                if (!cancelled)
+                if (current())
                     setState({ loading: false, error: errorText(error), expired: isMediaExpiredError(error) });
             },
         );
