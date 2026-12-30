@@ -80,6 +80,7 @@ try {
                         assert.equal(await sheet.locator("h2").innerText(), "Stop sharing with alice?");
                         assert.ok((await sheet.innerText()).includes("They lose access now."));
                     } else if (state !== "shared" && state !== "reshare") {
+                        if (state === "project") await page.getByRole("button", { name: "About", exact: true }).click();
                         await section
                             .getByRole("button", {
                                 name: state === "project" ? "Transfer ownership" : "Share",

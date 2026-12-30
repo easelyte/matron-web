@@ -337,6 +337,7 @@ const cases = [
         },
     ],
     ...[
+        ["project status", "project", "Edit status"],
         ["project rename", "project", "Rename…"],
         ["add mission", "project", "Add a mission"],
         ["project close", "project", "Close project…"],
@@ -349,6 +350,10 @@ const cases = [
         "screen=" + screen,
         ".mn_Sheet_title",
         async (page) => {
+            if (name === "project status") {
+                await page.getByRole("button", { name: action, exact: true }).click();
+                return;
+            }
             const trigger = page.getByRole("button", {
                 name: screen === "project" ? "Project actions" : "Mission actions",
             });

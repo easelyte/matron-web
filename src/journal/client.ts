@@ -9,6 +9,7 @@ import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
+import type { WaitingAnswers } from "./new/page/waiting";
 import type { SessionOptions } from "./new-session";
 import { newestSeq } from "./stay-reading";
 import {
@@ -106,7 +107,6 @@ import {
     writeSince,
 } from "./server-archive";
 import { parseDisplayMode } from "./display-mode";
-import { appendFeedPage, kindsWithMore } from "./tracker/projectActivity";
 import { CHAT_TASKS_DONE_FETCH, chatTaskSections, planTaskMove } from "./tracker/chat-tasks";
 import { doneSortKey, inDone } from "./tracker/format";
 import {
@@ -1543,6 +1543,7 @@ export class MatronJournalClient {
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
         this.loggingOut = true;
+        this.waitingAnswers?.clear();
         this.peopleReplay?.controller.abort();
         this.peopleReplay = undefined;
         this.approvalKeysRead = undefined;
@@ -6136,7 +6137,15 @@ export class MatronJournalClient {
         try {
             const { projects } = await api.projects();
             if (this.api !== api || this.trackerProjectsGen !== gen) return;
-            this.patch({ projects, projectsError: undefined, projectsUnsupported: false });
+            const previous = new Map(this.state.projects?.map((project) => [project.id, project]));
+            const shown = this.state.trackerProject?.project;
+            this.patch({
+                projects: projects.map((project) =>
+                    keepNewerProjectStatus(keepNewerProjectStatus(project, previous.get(project.id)), shown),
+                ),
+                projectsError: undefined,
+                projectsUnsupported: false,
+            });
         } catch (error) {
             if (this.api !== api || this.trackerProjectsGen !== gen) return;
             // An older journal has no /projects: show the missions list instead of a retry that
@@ -6157,6 +6166,10 @@ export class MatronJournalClient {
         try {
             const detail = await api.project(id);
             if (this.api !== api || this.trackerProjectGen !== gen) return;
+            const project = keepNewerProjectStatus(
+                keepNewerProjectStatus(detail.project, this.state.trackerProject?.project),
+                this.state.projects?.find((entry) => entry.id === detail.project.id),
+            );
             // A merged project answers with the project it went into: follow it, so the page's
             // number guard matches instead of spinning on "Loading…".
             const view = this.state.trackerView;
@@ -6164,7 +6177,7 @@ export class MatronJournalClient {
                 detail.merged_from && view?.selectedProjectId === Number(key) && detail.project.num !== Number(key);
             this.trackerProjectFeedRequest = undefined;
             this.patch({
-                trackerProject: detail,
+                trackerProject: { ...detail, project },
                 ...(this.state.trackerProjectFeedLoading ? { trackerProjectFeedLoading: false } : {}),
                 projectLoadError: undefined,
                 ...(followMerge && view ? { trackerView: { ...view, selectedProjectId: detail.project.num } } : {}),
@@ -6183,12 +6196,15 @@ export class MatronJournalClient {
         const api = this.api;
         const detail = this.state.trackerProject;
         if (!api || !detail || this.trackerProjectFeedRequest === detail) return;
-        const kinds = only ? (detail[only]?.next_before ? [only] : []) : kindsWithMore(detail);
-        if (kinds.length === 0) return;
+        if (only && !detail[only]?.next_before) return;
         const gen = this.trackerProjectGen;
         this.trackerProjectFeedRequest = detail;
-        this.patch({ trackerProjectFeedLoading: true });
         try {
+            const { appendFeedPage, kindsWithMore } = await import("./tracker/TrackerPane");
+            if (this.api !== api || this.trackerProjectGen !== gen || this.state.trackerProject !== detail) return;
+            const kinds = only ? [only] : kindsWithMore(detail);
+            if (kinds.length === 0) return;
+            this.patch({ trackerProjectFeedLoading: true });
             const pages = await Promise.all(
                 kinds.map(
                     async (kind) =>
@@ -6208,7 +6224,7 @@ export class MatronJournalClient {
         } finally {
             if (this.api === api && this.trackerProjectFeedRequest === detail) {
                 this.trackerProjectFeedRequest = undefined;
-                this.patch({ trackerProjectFeedLoading: false });
+                if (this.state.trackerProjectFeedLoading) this.patch({ trackerProjectFeedLoading: false });
             }
         }
     }
@@ -6428,6 +6444,7 @@ export class MatronJournalClient {
             // Guard both API identity (logout/re-login) AND request identity: a superseded/out-of-
             // order response must never patch a newer selection's detail (F1).
             if (this.api !== api || this.trackerItemGen !== gen) return;
+            this.waitingAnswers?.observe(detail.item, detail.comments);
             this.keepForOffline(`item:${detail.item.num}`, detail);
             this.patch({
                 trackerItem: detail,
@@ -6459,9 +6476,16 @@ export class MatronJournalClient {
         }
     }
 
+    public waitingAnswers?: WaitingAnswers;
+
     /** One item and its thread, for a view that keeps its own copy (the chat's task sidebar). */
     public async readItem(num: number, signal?: AbortSignal): Promise<NonNullable<ClientState["trackerItem"]> | null> {
-        return this.api ? this.api.item(num, signal) : null;
+        const api = this.api;
+        if (!api) return null;
+        const detail = await api.item(num, signal);
+        if (this.api !== api || this.loggingOut) return null;
+        this.waitingAnswers?.observe(detail.item, detail.comments);
+        return detail;
     }
 
     public async loadMission(id: number | string): Promise<void> {
@@ -6964,8 +6988,8 @@ export class MatronJournalClient {
 
     /** The one-tap "Seen" on a notice: an item action tap, which the journal answers by closing the
      *  item as done. */
-    public markItemSeen(id: number | string): Promise<boolean> {
-        return this.commentItem(id, { action: SEEN_ACTION, body: SEEN_ACTION });
+    public markItemSeen(id: number | string, key?: string): Promise<boolean> {
+        return this.commentItem(id, { action: SEEN_ACTION, body: SEEN_ACTION }, key);
     }
 
     /**
@@ -6998,6 +7022,7 @@ export class MatronJournalClient {
         const inbox = this.state.inboxItems;
         const detail = this.state.trackerItem;
         if (detail?.item.id === item.id && detail.item.updated_at > item.updated_at) item = detail.item;
+        this.waitingAnswers?.observe(item);
         const comments = detail?.comments;
         const added = comment && comments && !comments.some((row) => row.id === comment.id);
         if (this.inboxWalking) {
@@ -7173,13 +7198,15 @@ export class MatronJournalClient {
     ): Promise<boolean> {
         const api = this.api;
         if (!api) return false;
+        let closed;
         try {
-            await api.closeItem(id, { resolution, comment }, crypto.randomUUID());
+            closed = await api.closeItem(id, { resolution, comment }, crypto.randomUUID());
         } catch (error) {
             if (this.api === api) this.patch({ trackerError: errorMessage(error) });
             return false;
         }
         if (this.api !== api) return true;
+        if (closed) this.waitingAnswers?.observe(closed.item);
         if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
         if (this.inboxTracked()) await this.loadInbox();
         if (this.state.inboxDone) void this.loadInboxDone();
@@ -7404,19 +7431,31 @@ export class MatronJournalClient {
      * "Rename…" on a project page: renames the project, then refetches the page and the projects
      * list. Resolves to why it did not, for the sheet to show, or null once renamed.
      */
-    public async renameTrackerProject(projectId: string, title: string): Promise<string | null> {
+    public renameTrackerProject(projectId: string, title: string): Promise<string | null> {
+        return this.patchTrackerProject(projectId, { title: title.trim() });
+    }
+
+    public setProjectStatus(projectId: string, status: string): Promise<string | null> {
+        return this.patchTrackerProject(projectId, { status });
+    }
+
+    private async patchTrackerProject(
+        projectId: string,
+        fields: { title?: string; status?: string },
+    ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
-        const name = title.trim();
-        if (!name) return "A project needs a name.";
+        if (fields.title === "") return "A project needs a name.";
         let project: Project;
         try {
-            ({ project } = await api.patchProject(projectId, { title: name }));
+            ({ project } = await api.patchProject(projectId, fields));
         } catch (error) {
             return errorMessage(error);
         }
         if (this.api !== api) return null;
         const detail = this.state.trackerProject;
+        const listed = this.state.projects?.find((entry) => entry.id === projectId);
+        project = keepNewerProjectStatus(keepNewerProjectStatus(project, detail?.project), listed);
         this.patch({
             projects: this.state.projects?.map((entry) => (entry.id === projectId ? project : entry)),
             trackerProject: detail?.project.id === projectId ? { ...detail, project } : detail,
@@ -7467,7 +7506,11 @@ export class MatronJournalClient {
     // scheduleInboxRefetch). The missions list refetch is coalesced the same way. `mission` is treated as pure invalidation. Item/mission numbers on the
     // wire are the human #num; milestone markers carry `mission_num` for their parent mission.
     private handleTrackerMarker(event: JournalEvent): void {
-        if (event.type === "item") this.bumpTrackerItemRevision(asNumber(event.payload.num));
+        if (event.type === "item") {
+            const num = asNumber(event.payload.num);
+            this.bumpTrackerItemRevision(num);
+            this.waitingAnswers?.refresh(this, num);
+        }
         // The inbox feeds the For you badge on the rail, so it follows item markers even while the
         // pane is closed; everything else is refetched only for an open pane.
         if (event.type === "item" && (this.inboxTracked() || this.state.inboxDone)) this.scheduleInboxRefetch();
@@ -7591,6 +7634,7 @@ export class MatronJournalClient {
 
     private async startSession(session: Session): Promise<void> {
         this.sessionGen += 1;
+        this.waitingAnswers?.clear();
         this.approvalKeysRead = undefined;
         if (this.state.approvalSetupEligible) this.patch({ approvalSetupEligible: undefined });
         this.avatarPreviews?.clear();
@@ -9618,6 +9662,15 @@ function sortsAfter(row: TrackerItem, mark: TrackerItem): boolean {
     const r = doneSortKey(row);
     const m = doneSortKey(mark);
     return r < m || (r === m && row.num < mark.num);
+}
+
+function keepNewerProjectStatus(project: Project, previous?: Project): Project {
+    // The journal clears status_updated_at along with the status. The row still dates that write.
+    return previous &&
+        previous.id === project.id &&
+        (previous.status_updated_at ?? previous.updated_at) > (project.status_updated_at ?? project.updated_at)
+        ? previous
+        : project;
 }
 
 /** Done rows in the journal's `sort=acted` order. */

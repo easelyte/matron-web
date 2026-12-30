@@ -95,8 +95,12 @@
         "colour": 0,
         "spacing": 1
     },
+    "src/journal/tracker/project-page.pcss": {
+        "colour": 2,
+        "spacing": 35
+    },
     "src/journal/tracker/projects.pcss": {
-        "colour": 8,
-        "spacing": 79
+        "colour": 6,
+        "spacing": 44
     }
 }

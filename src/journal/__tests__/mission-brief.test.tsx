@@ -12,20 +12,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
 import { getLook, lookStorageKey, reloadLooks } from "../look";
 import { DoneTimeline } from "../new/mission/MissionBrief";
+import { claudeNow, decisionWords, doneRows, missionActivity } from "../new/mission/model";
 import {
-    claudeNow,
-    decisionWords,
-    doneRows,
     dueLabel,
-    fixedWhen,
-    missionActivity,
     missionHealth,
-    prLinks,
     splitStatus,
     timelineWhen,
-    waitingAsk,
     withoutPrUrls,
-} from "../new/mission/model";
+    fixedWhen,
+    prLinks,
+} from "../new/page/brief-model";
+import { waitingAsk } from "../new/page/waiting";
 import { MissionMount } from "../new/mission/MissionMount";
 import { MissionScreen, type MissionScreenProps } from "../new/mission/MissionScreen";
 import type { ClientState, Milestone, MissionDetail, TrackerItem } from "../types";
@@ -206,7 +203,9 @@ describe("MissionScreen, brief layout", () => {
     });
 
     it("sets the brief in the five roles and their gaps, with no 11 (brief.pcss)", () => {
-        const css = readFileSync("src/journal/new/mission/brief.pcss", "utf8");
+        const css = ["mission", "page"]
+            .map((dir) => readFileSync(`src/journal/new/${dir}/brief.pcss`, "utf8"))
+            .join("\n");
         expect(css).not.toMatch(/--matron-type-(label|title|page|item-title)\b/);
         for (const role of ["bar", "row-title", "body", "meta"]) expect(css).toContain(`--matron-type-${role})`);
     });
@@ -626,7 +625,7 @@ describe("Waiting on you", () => {
             trackerView: { open: true, view: "missions", selectedMissionId: 9 },
         } as ClientState);
         await tap("Seen");
-        expect(seen).toHaveBeenCalledWith(3);
+        expect(seen).toHaveBeenCalledWith(3, expect.any(String));
         expect(reload).toHaveBeenCalledTimes(2);
         // The item changes: read again, and its answers come back.
         const moved = detail({}, { items: [waitingRef({ updated_at: NOW })] });

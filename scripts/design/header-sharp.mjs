@@ -28,7 +28,7 @@ const titles = [
     ["memory", ".mn_MemBar_title", [".mn_MemBar_back", ".mn_MemBar_actions"]],
     ["settings", ".mn_SetHead_title", [".mn_SetScreenBack"]],
     ["projects", ".mn_PxBar_title", [".mn_PxBar_back"]],
-    ["project", ".mn_PageTitle", [".mn_PageHead .mn_Back"], ['.mn_PjTitle button[aria-label="Project actions"]']],
+    ["project", ".mn_PageTitle", [".mn_PageHead .mn_Back"], ['.mn_PageHead button[aria-label="Project actions"]']],
     ["mission", ".mn_PageTitle", [".mn_PageHead .mn_Back", ".mn_PageHead > .mn_IconButton"]],
     ["viewer-wide", ".mj_MediaViewer_name", [".mj_MediaViewer_download", ".mj_MediaViewer_close"]],
     ["for-you-item-opened", ".mj_TrackerItemHead_kind", [".mj_TrackerBack", ".mj_TrackerMenu_button"]],
