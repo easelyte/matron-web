@@ -53,7 +53,7 @@ import { newReplyCount, replyBaseline, sendDecision, type ReplyBaseline } from "
 import { CHATS_FIELD_MAX_PX } from "../chats-look";
 import { NewVoiceRecordingBar } from "../new/chats/NewVoiceRecordingBar";
 import { ComposerAttach, useFileDrop } from "../composer-attachments";
-import { isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
+import { holdComposerFont, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
 import {
@@ -2518,6 +2518,7 @@ function ItemThread({
             }
             value={reply}
             disabled={busy}
+            onFocus={holdComposerFont}
             onChange={(event) => editReply(event.target.value)}
             onPaste={(event) => {
                 const files = event.clipboardData ? namedPastedFiles(event.clipboardData) : [];

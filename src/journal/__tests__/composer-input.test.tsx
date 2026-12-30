@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import {
     COMPOSER_MAX_HEIGHT_PX,
+    holdComposerFont,
     isImeComposing,
     isSendKey,
     isTouchTyping,
@@ -215,6 +216,30 @@ describe("useAutoGrow", () => {
         heightPerLine = 30;
         await act(async () => observerCallback?.([], {} as ResizeObserver));
         expect(node.style.height).toBe("80px");
+    });
+});
+
+describe("holdComposerFont", () => {
+    it.each(["Inter, sans-serif", '"Inter", sans-serif'])("holds the fallback until the next focus: %s", (family) => {
+        const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+        const check = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
+        Object.defineProperty(document, "fonts", { configurable: true, value: { check } });
+        const holder = document.createElement("div");
+        const field = document.createElement("textarea");
+        field.style.fontFamily = family;
+        holder.append(field);
+        document.body.append(holder);
+        const focus = { currentTarget: field } as React.FocusEvent<HTMLTextAreaElement>;
+        try {
+            holdComposerFont(focus);
+            expect(holder.style.getPropertyValue("--mj-font-draft")).toBe("sans-serif");
+            holdComposerFont(focus);
+            expect(holder.style.getPropertyValue("--mj-font-draft")).toBe("");
+        } finally {
+            holder.remove();
+            if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+            else Reflect.deleteProperty(document, "fonts");
+        }
     });
 });
 

@@ -1886,6 +1886,24 @@ describe("slash command palette", () => {
         expect(document.getElementById(descriptionId!)?.textContent).toContain("/ commands · shift+enter for newline");
     });
 
+    it("updates the fallback's sizing text without writing the live field's height", async () => {
+        jest.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(30);
+        rendered = await renderClient(signedInClient());
+        const field = composer();
+        await act(async () => inputTextarea(field, "sample"));
+
+        const writes: MutationRecord[] = [];
+        const observer = new MutationObserver((records) => writes.push(...records));
+        observer.observe(field, { attributes: true, attributeFilter: ["style"] });
+        await act(async () => inputTextarea(field, "sample draft"));
+        writes.push(...observer.takeRecords());
+        observer.disconnect();
+
+        expect(writes).toHaveLength(0);
+        const measured = field.parentElement?.querySelector<HTMLTextAreaElement>("[data-composer-measure]");
+        expect(measured?.value).toBe("sample draft");
+    });
+
     it("opens command rows for a slash-command prefix", async () => {
         rendered = await renderClient(signedInClient());
 

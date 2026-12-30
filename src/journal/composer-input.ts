@@ -5,11 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/*
- * Text-box behaviour for the chat composer: which keypress sends, and how the box grows with its
- * content.
- */
-
 import type React from "react";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -130,13 +125,7 @@ export function useAutoGrow(
         const doc = node.ownerDocument;
         const view = doc.defaultView!;
         const fonts = doc.fonts;
-        const gauge = doc.createElement("textarea");
-        gauge.className = node.className;
-        gauge.wrap = node.wrap;
-        gauge.dir = node.dir;
-        gauge.rows = 1;
-        gauge.tabIndex = -1;
-        gauge.readOnly = true;
+        const gauge = node.cloneNode() as HTMLTextAreaElement;
         gauge.setAttribute("aria-hidden", "true");
         gauge.dataset.composerMeasure = "";
         gauge.style.cssText =
@@ -157,14 +146,9 @@ export function useAutoGrow(
         const fitWidth = (): void => {
             gauge.style.width = view.getComputedStyle(node).width;
         };
-        let fontReady: Promise<FontFaceSet> | undefined;
-        let disposed = false;
         const waitForFonts = (): void => {
-            if (fonts?.status !== "loading" || fontReady === fonts.ready) return;
-            fontReady = fonts.ready;
-            void fontReady.then(() => {
-                if (!disposed) measure();
-            });
+            // After cleanup the detached copy measures 0, so a late answer changes nothing.
+            if (fonts?.status === "loading") void fonts.ready.then(measure);
         };
 
         fitWidth();
@@ -188,7 +172,6 @@ export function useAutoGrow(
         fonts?.addEventListener("loadingdone", measure);
         view.addEventListener("resize", measure);
         return () => {
-            disposed = true;
             resize.current = undefined;
             observer?.disconnect();
             fonts?.removeEventListener("loading", waitForFonts);
@@ -201,4 +184,13 @@ export function useAutoGrow(
     useLayoutEffect(() => resize.current?.(), [node, value, maxPx]);
 
     return attach;
+}
+
+/** If the preload is still pending, keep the current fallback for this focus session. */
+export function holdComposerFont({ currentTarget: field }: React.FocusEvent<HTMLTextAreaElement>): void {
+    const fallback =
+        document.fonts?.check("13px Inter") === false
+            ? getComputedStyle(field).fontFamily.replace(/"?Inter"?,/, "")
+            : "";
+    field.parentElement!.style.setProperty("--mj-font-draft", fallback);
 }

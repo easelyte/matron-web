@@ -28,16 +28,6 @@
                 // Capture failures before the initial app scripts run.
                 const controller = new AbortController();
                 const options = { signal: controller.signal, capture: true };
-                // Start the composer font after the critical stylesheet finishes downloading.
-                document.addEventListener(
-                    "load",
-                    ({ target }) => {
-                        if (target instanceof HTMLLinkElement && target.rel === "stylesheet") {
-                            document.querySelector("link[data-composer-font]")?.removeAttribute("media");
-                        }
-                    },
-                    options,
-                );
                 const boot = () => document.getElementById("boot-splash");
                 const finish = () => {
                     boot()?.remove();
