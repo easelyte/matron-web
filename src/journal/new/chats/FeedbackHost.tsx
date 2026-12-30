@@ -17,11 +17,13 @@ export function FeedbackHost({
     client,
     state,
     feedback,
+    composerVisible,
     show,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     feedback?: Feedback;
+    composerVisible: boolean;
     show: (feedback: Feedback | undefined) => void;
 }): React.ReactElement {
     const event = state.feedback;
@@ -57,9 +59,9 @@ export function FeedbackHost({
         if (state.controlError) show({ message: state.controlError, failed: true });
     }, [state.controlError, state.controlErrorSeq, show]);
     useEffect(() => {
-        if (state.connectionError && state.connection === "online")
+        if (!composerVisible && state.connectionError && state.connection === "online")
             show({ message: state.connectionError, failed: true });
-    }, [state.connectionError, state.connectionErrorSeq, state.connection, show]);
+    }, [state.connectionError, state.connectionErrorSeq, state.connection, composerVisible, show]);
 
     return feedback ? <FeedbackToast feedback={feedback} onExpire={() => show(undefined)} /> : <></>;
 }

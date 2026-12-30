@@ -26,7 +26,7 @@ const states = {
     ended: "This chat has ended.",
     cooldown: "You can ask Priya again tomorrow.",
     "switched-off": "People chats are turned off on this Matron.",
-    offline: "You’re offline.",
+    offline: "Offline",
 };
 
 const disabledReasons = {
@@ -553,7 +553,7 @@ try {
                 assert.ok(titleBounds.x - headerBounds.x < 120, `${width} ${variant}: title near leading edge`);
                 const chat = page.locator(".mj_ChatView_body");
                 if (variant === "offline") {
-                    await chat.getByText(/^You’re offline/).waitFor();
+                    await chat.getByText("Offline", { exact: true }).waitFor();
                     assert.ok(await chat.getByRole("button", { name: "Send message" }).isDisabled());
                 }
                 assert.ok((await chat.innerText()).includes(copy), variant);
@@ -617,7 +617,7 @@ try {
                     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
                     await chat.locator("button.mj_ComposerSend:disabled").waitFor();
                     assert.equal(await composer.isDisabled(), false);
-                    assert.equal(await chat.getByText(/^You’re offline/).count(), 0);
+                    assert.equal(await chat.getByText("Offline", { exact: true }).count(), 0);
                     assert.equal(await composer.inputValue(), "/compact");
                     await page.evaluate(() => window.dispatchEvent(new Event("online")));
                     await chat.locator("button.mj_ComposerSend:not(:disabled)").waitFor();

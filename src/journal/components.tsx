@@ -8780,17 +8780,25 @@ function Timeline({
         const node = scrollRef.current;
         if (!node || typeof ResizeObserver === "undefined") return;
         let height = node.clientHeight;
+        let top = node.offsetTop;
         const observer = new ResizeObserver(() => {
             const { clientHeight, scrollHeight, scrollTop } = node;
-            if (clientHeight === height) return;
+            const shift = node.offsetTop - top;
+            top = node.offsetTop;
+            if (clientHeight === height && !shift) return;
             // WebKit can resize the timeline before delivering its scroll event at the tail.
             const wasAtTail = chatsSkin && isNearBottom(scrollTop, scrollHeight, height, 1);
             height = clientHeight;
             if (
                 (followingTail.current || wasAtTail) &&
                 (!chatsSkin || !isNearBottom(scrollTop, scrollHeight, height, 1))
-            )
+            ) {
                 node.scrollTop = scrollHeight;
+            } else if (shift && !followingTail.current && !wasAtTail) {
+                // A strip above the timeline changes its origin. Keep the same text in view.
+                node.scrollTop += shift;
+                lastScrollTop.current = node.scrollTop;
+            }
         });
         observer.observe(node);
         return () => observer.disconnect();
@@ -9967,31 +9975,20 @@ function Composer({
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
-                {(people ? state.connection === "online" : !chatsSkin || state.connection !== "online") &&
-                    state.connectionError &&
-                    state.connectionErrorSeq !== dismissedSeq && (
-                        <div className="mj_ConnectionError">
-                            <span role="status">{state.connectionError}</span>
-                            {state.connection !== "online" && (
-                                <button
-                                    className="mj_ConnectionError_reconnect"
-                                    type="button"
-                                    onClick={() => client.reconnect()}
-                                >
-                                    Reconnect
-                                </button>
-                            )}
-                            <button
-                                className="mj_ConnectionError_dismiss"
-                                type="button"
-                                aria-label="Dismiss error"
-                                title="Dismiss error"
-                                onClick={() => setDismissedSeq(state.connectionErrorSeq)}
-                            >
-                                <CloseIcon />
-                            </button>
-                        </div>
-                    )}
+                {state.connectionError && state.connectionErrorSeq !== dismissedSeq && (
+                    <div className="mj_ConnectionError">
+                        <span role="status">{state.connectionError}</span>
+                        <button
+                            className="mj_ConnectionError_dismiss"
+                            type="button"
+                            aria-label="Dismiss error"
+                            title="Dismiss error"
+                            onClick={() => setDismissedSeq(state.connectionErrorSeq)}
+                        >
+                            <CloseIcon />
+                        </button>
+                    </div>
+                )}
                 {people && (
                     <people.Picker
                         {...people.picker}
@@ -11253,7 +11250,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
 
-    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound);
+    const connectionInChat = chatOnScreen && !addressNotFound;
+    const connectionBanner = <ConnectionBanner client={client} connection={state.connection} skin={chatsSkin} />;
     const dropAllowed = !peopleChat && (!chatsSkin || (!shellSteps.phone && !childMode));
     const drop = useFileDrop(
         dropAllowed,
@@ -11300,6 +11298,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         render={(header, timeline, composer) => (
                             <>
                                 <ChatHeader client={client} state={state} peopleHeader={header} />
+                                {connectionInChat && connectionBanner}
                                 <Timeline client={client} state={state} people={timeline} />
                                 <Composer
                                     client={client}
@@ -11329,6 +11328,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 }
                             />
                         )}
+                        {connectionInChat && connectionBanner}
                         {narrowDocs && docs?.selected && (
                             <>
                                 <docs.ui.DocsPhoneSwitch docs={docs} />
@@ -11350,7 +11350,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {!chatsSkin && subagentStrip}
                         {!chatsSkin && pinnedSummary}
                         {!chatsSkin && findInChat}
-                        {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                         <RichTextContext.Provider value={Boolean(chatsSkin)}>
                             <Timeline client={client} state={state} isReadOnly={childMode} />
                         </RichTextContext.Provider>
@@ -11395,9 +11394,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    {!(connectionInChat || (peopleChat && chatOnScreen && !addressNotFound)) && (
-                        <ConnectionBanner client={client} state={state} skin={chatsSkin} />
-                    )}
+                    {!connectionInChat && connectionBanner}
                     <UpdatePrompt skin={chatsSkin} />
                     {state.session &&
                         state.passkey?.key &&
@@ -11559,6 +11556,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                     client={client}
                                     state={state}
                                     feedback={feedback}
+                                    composerVisible={connectionInChat && !childMode}
                                     show={showFeedback}
                                 />
                             ) : feedback ? (

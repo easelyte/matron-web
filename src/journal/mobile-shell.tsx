@@ -54,35 +54,25 @@ export function useConnectionWarning(connection: ClientState["connection"]): boo
 
 export function ConnectionBanner({
     client,
-    state,
+    connection,
     skin,
 }: {
     client: MatronJournalClient;
-    state: ClientState;
-    /** The new Chats look's chunk, when that look is on: the warning shows as its strip. */
+    connection: ConnectionState;
     skin?: ChatsSkin;
 }): React.ReactElement | null {
-    if (!useConnectionWarning(state.connection)) return null;
-    if (skin)
-        return (
-            <skin.ConnectionToast
-                connection={state.connection === "offline" ? "offline" : "connecting"}
-                error={state.connectionError}
-            />
-        );
+    if (!useConnectionWarning(connection)) return null;
+    const offline = connection === "offline";
+    if (skin) return <skin.ConnectionToast connection={offline ? "offline" : "connecting"} />;
     return (
-        <div
-            className={`mj_ConnectionBanner mj_ConnectionBanner_${state.connection}`}
-            role="status"
-            title={state.connectionError}
-        >
+        <div className={`mj_ConnectionBanner mj_ConnectionBanner_${connection}`} role="status">
             <span className="mj_ConnectionBanner_dot" aria-hidden="true" />
-            <span className="mj_ConnectionBanner_text">
-                {state.connection === "offline" ? "Offline" : "Reconnecting…"}
-            </span>
-            <button type="button" className="mj_ConnectionBanner_action" onClick={() => client.reconnect()}>
-                Reconnect
-            </button>
+            <span className="mj_ConnectionBanner_text">{connectionLabel(connection)}</span>
+            {!offline && (
+                <button type="button" className="mj_ConnectionBanner_action" onClick={() => client.reconnect()}>
+                    Reconnect
+                </button>
+            )}
         </div>
     );
 }

@@ -7823,7 +7823,7 @@ export class MatronJournalClient {
             onRevoked: () => {
                 if (current()) void this.logout("This device was revoked. Sign in again to continue.");
             },
-            onState: (connection, error) => {
+            onState: (connection) => {
                 if (!current()) return;
                 // Whatever was sent on the previous connection may not have arrived: the next
                 // welcome sends the outbox again, in order, before anything newer.
@@ -7834,7 +7834,7 @@ export class MatronJournalClient {
                     void this.failStaleCommands();
                 }
                 this.outboxFlushing = connection === "online";
-                this.patch({ connection, connectionError: error });
+                this.patch({ connection });
             },
             onSuspend: () => {
                 if (current()) this.suspendLiveStreams();
@@ -8275,8 +8275,7 @@ export class MatronJournalClient {
                 this.clearRpcCreateStall();
                 return;
             }
-            // Stay armed until a frame for the convo (or logout / snapshot replace) clears it: a
-            // reconnect resets connectionError, which must not silently retire the warning.
+            // Stay armed until a frame for the convo (or logout / snapshot replace) clears it.
             this.armRpcCreateWatchdog(conversationId);
             // Never replace an error already on screen (e.g. the first-task send refused while the
             // convo was still unknown): the later clear would then hide that failure too.
@@ -8343,7 +8342,7 @@ export class MatronJournalClient {
         // Timers and half-finished requests of the old connection go now, as they always did; what
         // the user is looking at, and what the open chats have loaded, does not.
         this.resetTransientSyncState(true);
-        this.patch({ connection: "connecting", connectionError: undefined });
+        this.patch({ connection: "connecting" });
         // Fetched before anything is let go: while it is on its way, and if it fails, the chats and
         // messages already on screen (and stored for offline reading) stay exactly as they are.
         const avatarsSince = this.boxAvatarClock;

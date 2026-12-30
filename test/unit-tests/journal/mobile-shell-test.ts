@@ -153,10 +153,9 @@ describe("connection banner (only when there is a problem)", () => {
         expect(banner(container)).toBeNull();
     });
 
-    it("appears after the grace delay when offline, with a Reconnect action", async () => {
+    it("says Offline without a reconnect action after the grace delay", async () => {
         jest.useFakeTimers();
         const client = signedInClient({ connection: "offline" });
-        const reconnect = jest.spyOn(client, "reconnect").mockImplementation(() => undefined);
         const container = await render(client);
         expect(banner(container)).toBeNull();
 
@@ -164,9 +163,8 @@ describe("connection banner (only when there is a problem)", () => {
             jest.advanceTimersByTime(3_000);
         });
 
-        expect(banner(container)?.textContent).toContain("Offline");
-        await act(async () => banner(container)!.querySelector<HTMLButtonElement>("button")!.click());
-        expect(reconnect).toHaveBeenCalledTimes(1);
+        expect(banner(container)?.textContent).toBe("Offline");
+        expect(banner(container)?.querySelector("button")).toBeNull();
     });
 
     it("waits out a brief connecting blip before showing, and clears on reconnect", async () => {

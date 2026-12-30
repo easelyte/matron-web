@@ -4315,32 +4315,26 @@ describe("attachment composer", () => {
         });
     });
 
-    describe("offline notice", () => {
-        it("says messages will wait and offers a Reconnect button, which goes once back online", async () => {
+    describe("operation errors", () => {
+        it("keeps a failed operation by the composer when the connection changes", async () => {
             const client = signedInClient();
             internals(client).state = {
                 ...client.getSnapshot(),
-                connection: "offline",
-                connectionError: "Offline: messages will send when you're back.",
+                connection: "connecting",
+                connectionError: "Could not load message history",
                 connectionErrorSeq: 1,
             };
-            const reconnect = jest.spyOn(client, "reconnect").mockImplementation(() => undefined);
             rendered = await renderClient(client);
 
-            expect(rendered.container.querySelector(".mj_ConnectionError")?.textContent).toContain(
-                "Offline: messages will send when you're back.",
-            );
-            const control = rendered.container.querySelector<HTMLButtonElement>(".mj_ConnectionError_reconnect");
-            expect(control?.textContent).toBe("Reconnect");
-            await act(async () => control?.click());
-            expect(reconnect).toHaveBeenCalledTimes(1);
-
-            // A notice that outlives the outage (a refused send, say) has nothing to reconnect.
+            const error = () => rendered.container.querySelector(".mj_ConnectionError");
+            expect(error()?.textContent).toBe("Could not load message history");
             await act(async () => {
                 internals(client).state = { ...client.getSnapshot(), connection: "online" };
                 (client as unknown as { emit(): void }).emit();
             });
-            expect(rendered.container.querySelector(".mj_ConnectionError_reconnect")).toBeNull();
+            expect(error()?.textContent).toBe("Could not load message history");
+            await act(async () => error()?.querySelector("button")?.click());
+            expect(error()).toBeNull();
         });
     });
 
