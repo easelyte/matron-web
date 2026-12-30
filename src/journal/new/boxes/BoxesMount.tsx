@@ -78,7 +78,11 @@ export function BoxesMount({
     }, [devices, live, stored, now, zone]);
 
     const notice = error
-        ? { text: devices ? `Couldn't refresh the boxes: ${error}` : error, tone: "error" as const }
+        ? {
+              text: devices ? `Couldn't refresh the boxes: ${error}` : error,
+              tone: "error" as const,
+              retry: reload && (() => void reload()),
+          }
         : devices === null
           ? { text: "Loading boxes…" }
           : rows.length === 0

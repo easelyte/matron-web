@@ -287,12 +287,14 @@ describe("SheetFrame", () => {
         document.body.append(opener);
         opener.focus();
         const onClose = jest.fn();
+        const retry = jest.fn();
         const frame = (failed: boolean): React.ReactElement => (
             <SheetFrame
                 scrimClassName="mj_SettingsScrim"
                 sheetClassName="mj_SettingsSheet"
                 label="Settings"
                 failed={failed}
+                retry={retry}
                 onClose={onClose}
             />
         );
@@ -323,6 +325,10 @@ describe("SheetFrame", () => {
 
         act(() => root.render(frame(true)));
         expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/Couldn't load/);
+        act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true })));
+        expect(document.activeElement?.textContent).toBe("Retry");
+        act(() => (document.activeElement as HTMLButtonElement).click());
+        expect(retry).toHaveBeenCalledTimes(1);
         opener.remove();
     });
 });
@@ -353,9 +359,21 @@ describe("pane frames", () => {
         act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
         expect(close).toHaveBeenCalledTimes(1);
 
-        act(() => root.render(<Frame close={close} failed />));
+        act(() => root.render(<Frame close={close} failed retry={jest.fn()} />));
         expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/Couldn't load/);
     });
+});
+
+it("the full-screen Settings frame says it is loading, then offers Retry", () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() => root.render(<TrackerFrame close={jest.fn()} failed={false} retry={jest.fn()} settings />));
+    const status = container.querySelector('[role="status"][aria-label="Settings"][aria-busy="true"]');
+    expect(status?.textContent).toBe("Loading…");
+    act(() => root.render(<TrackerFrame close={jest.fn()} failed retry={jest.fn()} settings />));
+    expect(container.querySelector('[role="status"][aria-label="Settings"]')).toBeNull();
+    expect(container.textContent).toContain("Retry");
+    act(() => root.unmount());
 });
 
 describe("tasks frame on a narrow window", () => {

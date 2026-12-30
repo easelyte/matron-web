@@ -9,7 +9,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { CONNECTION_BANNER_DELAY_MS, ConnectionBanner } from "../mobile-shell";
+import { ConnectionBanner } from "../mobile-shell";
 import * as skin from "../new/chats/skin";
 import type { ClientState } from "../types";
 
@@ -35,9 +35,13 @@ afterEach(() => {
 });
 
 function show(connection: ClientState["connection"], withSkin: boolean): void {
-    const state = { connection, connectionError: "socket closed" } as ClientState;
-    act(() => root.render(<ConnectionBanner client={client} state={state} skin={withSkin ? skin : undefined} />));
-    act(() => jest.advanceTimersByTime(CONNECTION_BANNER_DELAY_MS));
+    act(() =>
+        root.render(
+            connection === "online" ? null : (
+                <ConnectionBanner client={client} connection={connection} skin={withSkin ? skin : undefined} />
+            ),
+        ),
+    );
 }
 
 describe("connection warning in the new Chats look", () => {
@@ -45,9 +49,9 @@ describe("connection warning in the new Chats look", () => {
         show("offline", true);
         const strip = host.querySelector(".mn_ConnectionStrip")!;
         expect(strip).not.toBeNull();
-        expect(strip.getAttribute("role")).toBe("alert");
+        expect(strip.hasAttribute("role")).toBe(false);
         expect(strip.closest("[data-look='new']")).not.toBeNull();
-        expect(strip.textContent).toBe("Offline. Reconnecting…");
+        expect(strip.textContent).toBe("Offline");
         expect(strip.querySelector("svg")).not.toBeNull();
         expect(strip.querySelector("button")).toBeNull();
         expect(host.querySelector(".mj_ConnectionBanner, .mn_Toast")).toBeNull();
@@ -56,7 +60,7 @@ describe("connection warning in the new Chats look", () => {
     it("reads as reconnecting, without an icon, until online", () => {
         show("connecting", true);
         const strip = host.querySelector(".mn_ConnectionStrip")!;
-        expect(strip.getAttribute("role")).toBe("status");
+        expect(strip.hasAttribute("role")).toBe(false);
         expect(strip.textContent).toBe("Reconnecting…");
         expect(strip.querySelector("svg")).toBeNull();
         show("online", true);
@@ -71,7 +75,9 @@ describe("connection warning in the new Chats look", () => {
     it("keeps the current banner when the look is off", () => {
         show("offline", false);
         expect(document.querySelector(".mn_Toast, .mn_ConnectionStrip")).toBeNull();
-        expect(host.querySelector(".mj_ConnectionBanner")!.textContent).toContain("Offline");
+        expect(host.querySelector(".mj_ConnectionBanner")!.textContent).toBe("Offline");
+        expect(host.querySelector(".mj_ConnectionBanner_action")).toBeNull();
+        show("connecting", false);
         act(() => host.querySelector<HTMLButtonElement>(".mj_ConnectionBanner_action")!.click());
         expect(reconnect).toHaveBeenCalledTimes(1);
     });

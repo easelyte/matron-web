@@ -38,7 +38,7 @@ export interface JournalConnectionCallbacks {
      */
     needsSnapshot?(): boolean;
     onRevoked(): void;
-    onState(state: ConnectionState, error?: string): void;
+    onState(state: ConnectionState): void;
     /** Whether an active push subscription permits closing the hidden tab's socket. Defaults to false. */
     canSuspend?(): boolean;
     /** The socket was closed because the tab stayed hidden: views fed by the live socket (tool
@@ -80,8 +80,6 @@ const PING_ID_PREFIX = "ping:";
 
 // What the connection banner says. Close reasons and errors ("welcome timeout", "malformed snapshot
 // seq") are for diagnosis, not for the person reading the banner: they go to the console instead.
-export const RECONNECTING_NOTICE = "Connection lost. Reconnecting…";
-export const OFFLINE_NOTICE = "Offline: messages will send when you're back.";
 
 export class JournalConnection {
     private socket?: WebSocket;
@@ -94,7 +92,6 @@ export class JournalConnection {
     private welcomed = false;
     // A loss has been announced and no welcome has come since: each attempt to reconnect repeats
     // the notice, so the banner and its Reconnect button stay up until the connection is back.
-    private lossAnnounced = false;
     private welcomeTimer?: number;
     private pingTimer?: number;
     private pongTimer?: number;
@@ -155,7 +152,6 @@ export class JournalConnection {
 
     public stop(): void {
         this.stopped = true;
-        this.lossAnnounced = false;
         this.replacingSnapshot = false;
         this.resyncStreak = 0;
         window.clearTimeout(this.retryTimer);
@@ -409,7 +405,7 @@ export class JournalConnection {
             this.reportState("offline", "no network");
             return;
         }
-        this.callbacks.onState("connecting", this.lossAnnounced ? RECONNECTING_NOTICE : undefined);
+        this.callbacks.onState("connecting");
         const socket = new WebSocket(websocketUrl(this.serverUrl));
         this.socket = socket;
         this.welcomed = false;
@@ -574,7 +570,6 @@ export class JournalConnection {
                 this.armPing();
                 this.retryAttempt = 0;
                 this.resyncStreak = 0;
-                this.lossAnnounced = false;
                 this.callbacks.onState("online");
                 await this.callbacks.onReady(frame);
                 return;
@@ -729,15 +724,9 @@ export class JournalConnection {
         console.warn("matron:rpc", { event, request_id: requestId });
     }
 
-    // Publish a state change. The technical reason is logged; the banner gets plain words.
     private reportState(state: ConnectionState, reason?: string): void {
-        if (reason === undefined) {
-            this.callbacks.onState(state);
-            return;
-        }
-        console.warn("matron:connection", { state, reason });
-        this.lossAnnounced = true;
-        this.callbacks.onState(state, navigator.onLine ? RECONNECTING_NOTICE : OFFLINE_NOTICE);
+        if (reason !== undefined) console.warn("matron:connection", { state, reason });
+        this.callbacks.onState(state);
     }
 
     // Forget the current socket, marking it abandoned. The caller closes it.

@@ -28,6 +28,8 @@ import {
     KebabIcon,
     ProjectsIcon,
 } from "../../icons";
+import type { MatronJournalClient } from "../../client";
+import { MissionFiles } from "./MissionFiles";
 import { MarkdownBody } from "../../markdown";
 import type {
     MissionConversation,
@@ -98,12 +100,14 @@ export interface MissionScreenProps {
     asks?: ReadonlyMap<number, WaitingAsk>;
     answering?: ReadonlySet<number>;
     onAnswer?: (ask: WaitingAsk, label: string) => void;
-    /** The brief's Files pill: the files of the mission's project. Without it, no Files pill. */
+    documents?: React.ReactNode;
+    filesClient?: MatronJournalClient;
+    /** Older journals send Files to the project. */
     onOpenFiles?: () => void;
 }
 
 /** The brief's footer panels: what a pill opens under the footer. */
-type FootPanel = "chats" | "decisions" | "about";
+type FootPanel = "chats" | "decisions" | "about" | "files";
 
 function ConvoRow({ convo, onOpen }: { convo: MissionConversation; onOpen: (id: string) => void }): React.ReactElement {
     const title = conversationTitle(convo);
@@ -452,6 +456,8 @@ export function MissionScreen({
     answering,
     onAnswer,
     onOpenFiles,
+    filesClient,
+    documents,
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
@@ -462,6 +468,7 @@ export function MissionScreen({
     const host = useRef<HTMLDivElement>(null);
     const [sheet, setSheet] = useState<"close" | "move" | "facts" | null>(null);
     const [panel, setPanel] = useState<FootPanel | null>(null);
+    const [fileCount, setFileCount] = useState<number | null>();
     const menuTrigger = useRef<HTMLButtonElement>(null);
     const timeline = useRef<HTMLElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -562,9 +569,21 @@ export function MissionScreen({
             count: detail.items.length,
             onSelect: () => selectTab("board"),
         },
-        ...(onOpenFiles
-            ? [{ id: "files", label: "Files", icon: <ImageFileIcon aria-hidden="true" />, onSelect: onOpenFiles }]
-            : []),
+        ...(filesClient && fileCount !== null
+            ? [
+                  {
+                      id: "files",
+                      label: "Files",
+                      icon: <ImageFileIcon aria-hidden="true" />,
+                      count: fileCount,
+                      expanded: panel === "files",
+                      controls: panelId("files"),
+                      onSelect: toggle("files"),
+                  },
+              ]
+            : onOpenFiles
+              ? [{ id: "files", label: "Files", icon: <ImageFileIcon aria-hidden="true" />, onSelect: onOpenFiles }]
+              : []),
         {
             id: "decisions",
             label: "Decisions",
@@ -584,6 +603,7 @@ export function MissionScreen({
         },
     ];
     const panelTitle: Record<FootPanel, string> = {
+        files: "Files",
         chats: "Chats",
         decisions: "Decisions",
         about: "About this mission",
@@ -593,6 +613,20 @@ export function MissionScreen({
             <h2 className="mn_BriefH">
                 <span className="mn_BriefH_title">{panelTitle[panel]}</span>
             </h2>
+            {panel === "files" && filesClient && (
+                <MissionFiles
+                    client={filesClient}
+                    id={mission.id}
+                    now={now}
+                    onOpenItem={onOpenItem}
+                    onTotal={setFileCount}
+                    onUnsupported={() => {
+                        setFileCount(null);
+                        setPanel(null);
+                        onOpenFiles?.();
+                    }}
+                />
+            )}
             {panel === "chats" ? chatRows : null}
             {panel === "decisions" ? (
                 <DecisionList
@@ -734,6 +768,7 @@ export function MissionScreen({
                                 onJump={onJump}
                                 onOpenItem={onOpenItem}
                             />
+                            {documents}
                         </div>
                         <BriefFoot pills={pills} onClose={canClose ? () => setSheet("close") : undefined} />
                         {footPanel}

@@ -95,13 +95,20 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font: inherit;
     text-align: start;
+}
+
+[data-look="new"] .mn_MissionDocs .mn_DocRow {
+    padding-inline: 0;
+}
+
+[data-look="new"] button.mn_DocRow {
     cursor: pointer;
 }
 
-[data-look="new"] .mn_DocRow:hover,
-[data-look="new"] .mn_DocRow:focus-visible,
-.mn_DocsMenu[data-look="new"] .mn_DocRow:hover,
-.mn_DocsMenu[data-look="new"] .mn_DocRow:focus-visible {
+[data-look="new"] button.mn_DocRow:hover,
+[data-look="new"] button.mn_DocRow:focus-visible,
+.mn_DocsMenu[data-look="new"] button.mn_DocRow:hover,
+.mn_DocsMenu[data-look="new"] button.mn_DocRow:focus-visible {
     background: var(--matron-surface-sunken);
 }
 
@@ -188,7 +195,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     .mj_ChatView_body:has(> .mn_DocsPhoneSwitch[data-reading="true"])
-        > :not(.mj_ChatHeader, .mn_DocsPhoneSwitch, .mn_DocsPanel) {
+        > :not(.mj_ChatHeader, .mn_ConnectionStrip, .mn_DocsPhoneSwitch, .mn_DocsPanel) {
         display: none;
     }
 }

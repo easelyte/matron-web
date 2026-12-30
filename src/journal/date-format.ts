@@ -61,8 +61,8 @@ export function dateTimeFormat(locale: string | undefined, options: Intl.DateTim
 }
 
 /** A timestamp's clock time in the user's locale, e.g. "3:00 PM". */
-export function formatClockTime(timestamp: number): string {
-    return dateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(timestamp));
+export function formatClockTime(timestamp: number, locale?: string): string {
+    return dateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(timestamp);
 }
 
 /** A timestamp's day and month in the user's locale, e.g. "7 Nov". */

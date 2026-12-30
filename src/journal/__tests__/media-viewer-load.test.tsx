@@ -113,7 +113,7 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
     });
 });
 
-it("fetches the chunk again when the media is opened after a failed load", async () => {
+it("fetches the chunk again from Retry in the same viewer", async () => {
     mockFailures = 1;
     mockLoads.mockClear();
     const container = document.createElement("div");
@@ -133,8 +133,9 @@ it("fetches the chunk again when the media is opened after a failed load", async
         await act(async () => root.render(viewer));
         expect(container.querySelector('.mj_MediaViewer_scrim [role="alert"]')).not.toBeNull();
         expect(mockLoads).toHaveBeenCalledTimes(1);
-        await act(async () => root.render(<></>));
-        await act(async () => root.render(viewer));
+        const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry");
+        expect(retry).toBeDefined();
+        await act(async () => retry!.click());
         expect(mockLoads).toHaveBeenCalledTimes(2);
         expect(container.querySelector(".test-panel")?.textContent).toBe("viewer");
         expect(container.querySelector('[role="alert"]')).toBeNull();

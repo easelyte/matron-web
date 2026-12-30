@@ -94,8 +94,23 @@ test("in-memory value survives a throwing setItem and flips durability non-durab
     s.setDraft("c1", "kept");
     expect(() => s.persist("c1")).not.toThrow();
     expect(s.read("c1")).toEqual({ text: "kept", ok: true });
-    expect(s.durability("c1")).toBe("non-durable");
+    expect(s.durability("c1")).toBe("quota");
     spy.mockRestore();
+});
+
+test("denied storage keeps the draft with a generic non-durable status", () => {
+    const store = makeDraftStore(SESSION);
+    const write = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+    });
+    try {
+        store.setDraft("c1", "kept");
+        store.persist("c1");
+        expect(store.durability("c1")).toBe("non-durable");
+        expect(store.hasMemoryOnlyDrafts()).toBe(true);
+    } finally {
+        write.mockRestore();
+    }
 });
 
 test("durability recovers to ok after a failed persist followed by a successful one", () => {
@@ -105,7 +120,7 @@ test("durability recovers to ok after a failed persist followed by a successful 
     });
     s.setDraft("c1", "text");
     s.persist("c1"); // fails → non-durable
-    expect(s.durability("c1")).toBe("non-durable");
+    expect(s.durability("c1")).toBe("quota");
     spy.mockRestore();
     s.persist("c1"); // succeeds → ok
     expect(s.durability("c1")).toBe("ok");
@@ -223,7 +238,7 @@ test("migration: a failed entry retains the v1 blob and stays readable via the v
     expect(localStorage.getItem(LEGACY_KEY)).not.toBeNull(); // v1 retained
     expect(s.read("a").text).toBe("one"); // migrated to v2
     expect(s.read("b").text).toBe("two"); // still readable via v1 fallback
-    expect(s.durability("b")).toBe("non-durable");
+    expect(s.durability("b")).toBe("quota");
 });
 
 test("migration: an over-cap v1 blob (>50) migrates up to the cap, refuses the rest, retains v1", () => {

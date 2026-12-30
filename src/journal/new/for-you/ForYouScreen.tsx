@@ -413,8 +413,12 @@ export function ForYouScreen({
                             {notice.retry && (
                                 <>
                                     {" "}
-                                    <button type="button" className="mn_FyNotice_retry" onClick={notice.retry}>
-                                        Try again
+                                    <button
+                                        type="button"
+                                        className="mn_FyNotice_retry mj_RetryButton"
+                                        onClick={notice.retry}
+                                    >
+                                        Retry
                                     </button>
                                 </>
                             )}
@@ -424,8 +428,12 @@ export function ForYouScreen({
                         <div className="mn_FyEmpty" role="status">
                             <p className="mn_FyEmpty_title">{listStatus.title}</p>
                             {listStatus.retry && (
-                                <button type="button" className="mn_FyNotice_retry" onClick={listStatus.retry}>
-                                    Try again
+                                <button
+                                    type="button"
+                                    className="mn_FyNotice_retry mj_RetryButton"
+                                    onClick={listStatus.retry}
+                                >
+                                    Retry
                                 </button>
                             )}
                         </div>

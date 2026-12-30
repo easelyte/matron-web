@@ -302,10 +302,15 @@ try {
                 const image = drawing.getByRole("img", { name: "Grandma’s route", exact: false });
                 await expect(image).toBeVisible();
                 await expect(drawing).toHaveCSS("background-color", "rgb(255, 255, 255)");
-                const size = await image.evaluate((img) => [img.naturalWidth, img.clientWidth, img.clientHeight]);
-                const room = await drawing.evaluate((box) => box.clientWidth);
-                assert.ok(size[0] > 0 && size[1] <= room && size[1] > room * 0.8, `drawing size ${size} in ${room}`);
-                assert.ok(Math.abs(size[1] / size[2] - 320 / 200) < 0.05, `drawing shape ${size}`);
+                // The reader can replace the drawing just after it becomes visible.
+                await expect(async () => {
+                    const { size, room } = await image.evaluate((img) => ({
+                        size: [img.naturalWidth, img.clientWidth, img.clientHeight],
+                        room: img.parentElement.clientWidth,
+                    }));
+                    assert.ok(size[0] > 0 && size[1] <= room && size[1] > room * 0.8, `drawing size ${size} in ${room}`);
+                    assert.ok(Math.abs(size[1] / size[2] - 320 / 200) < 0.05, `drawing shape ${size}`);
+                }).toPass({ timeout: 5000 });
                 await screenshot(page, `drawing-${width < 600 ? "iphone" : "mac"}${theme === "dark" ? "-dark" : ""}`);
             },
             theme,

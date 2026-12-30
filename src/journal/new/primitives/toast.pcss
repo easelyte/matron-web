@@ -152,6 +152,21 @@
 }
 
 @media (max-width: 599px) {
+    [data-look="new"] .mn_Toast_action {
+        flex: none;
+        position: relative;
+    }
+
+    [data-look="new"] .mn_Toast_action::after {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: var(--matron-height-glass);
+        transform: translate(-50%, -50%);
+        content: "";
+    }
+
     [data-look="new"].mn_ToastRegion {
         left: 0;
         right: 0;

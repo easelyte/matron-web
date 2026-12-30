@@ -28,7 +28,8 @@ import { stepSentence } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
 import { plainNotice } from "./event-labels";
 import { legacyHousekeepingNotice, quietSystemEvent } from "./quiet-system";
-import { eventTime, RunningNotice } from "./QuietLine";
+import { formatClockTime } from "../../date-format";
+import { RunningNotice } from "./QuietLine";
 
 export function SystemCard({
     icon,
@@ -159,7 +160,7 @@ export function SystemGroup({
                         )}
                         {!!failed && <span className="mj_QuietLine_failed"> · {failed} failed</span>}
                     </span>
-                    <time>{eventTime(ts)}</time>
+                    <time>{formatClockTime(ts)}</time>
                 </summary>
                 <ol>{children}</ol>
             </details>
@@ -351,7 +352,7 @@ export function QuietFold({
         const expanded = expandedEntries.has(event.seq);
         const columns = (
             <>
-                <time dateTime={new Date(event.ts).toISOString()}>{eventTime(event.ts)}</time>
+                <time dateTime={new Date(event.ts).toISOString()}>{formatClockTime(event.ts)}</time>
                 <span aria-hidden="true">{glyph}</span>
             </>
         );
@@ -416,7 +417,7 @@ export function QuietFold({
                     <span>
                         {events.length} background {events.length === 1 ? "event" : "events"}: {breakdown.join(", ")}
                     </span>
-                    <time dateTime={new Date(first.ts).toISOString()}>{eventTime(first.ts)}</time>
+                    <time dateTime={new Date(first.ts).toISOString()}>{formatClockTime(first.ts)}</time>
                 </summary>
                 <ol>{rows}</ol>
             </details>

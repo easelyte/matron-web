@@ -5,10 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { viewerRetypeMime, useTypedMediaUrl } from "../../media-playback";
 import React, { useEffect, useRef, useState } from "react";
 import { ExpiredFile, ExpiredImage } from "../../expired-media";
 import { MediaActionPair } from "../media-actions";
-import { durationLabel, VoicePlayer } from "./VoicePlayer";
+import { saveBlobUrl } from "../../tracker/ItemAttachments";
+import { VoicePlayer } from "./VoicePlayer";
+import { durationLabel } from "./voice-wave";
 import "./audio-card.pcss";
 import { PrototypeIcon } from "../prototype-icon";
 import type { MatronJournalClient } from "../../client";
@@ -17,8 +20,6 @@ import {
     buildMediaCorpus,
     formatMediaSize,
     useMediaViewer,
-    viewerRetypeMime,
-    useTypedMediaUrl,
     useNearMedia,
     useObjectUrl,
     type MediaItem,
@@ -66,7 +67,14 @@ function useTileUrl(client: MatronJournalClient, item: MediaItem, enabled: boole
                   : "Image unavailable"
               : undefined;
     const onError = () => setMode(mode || state.original ? 2 : 1);
-    return { url, reason, onError };
+    const retry =
+        !expired && !state.expired && reason && (mode !== 2 || !video)
+            ? () => {
+                  setMode(video ? 1 : 0);
+                  state.retry();
+              }
+            : undefined;
+    return { url, reason, onError, retry, unsupported: video && mode === 2 };
 }
 
 export function AttachmentThumb({ client, item }: { client: MatronJournalClient; item: MediaItem }) {
@@ -176,7 +184,7 @@ export function MediaTile({
     const viewer = useMediaViewer();
     const [playing, setPlaying] = useState(false);
     const [duration, setDuration] = useState<string>();
-    const { url, reason, onError } = useTileUrl(
+    const { url, reason, onError, retry, unsupported } = useTileUrl(
         client,
         item,
         !hidden && (playing || (near && (!video || automatic))),
@@ -216,13 +224,35 @@ export function MediaTile({
             <PrototypeIcon name="play" />
         </button>
     );
+    const recovery = Boolean(retry) || unsupported;
     const face = !ready && (
-        <span className="mn_MediaNoPreview">
-            {video ? playButton : <PrototypeIcon name="image" />}
+        <span className="mn_MediaNoPreview" data-media-failed={recovery ? "" : undefined}>
+            {!recovery && (video ? playButton : <PrototypeIcon name="image" />)}
             <span className="mn_MediaNoPreview_name">{label}</span>
             <span className="mn_MediaNoPreview_reason">
                 {reason ?? (video && !automatic && !playing ? sizeLabel : "Loading…")}
             </span>
+            {recovery && (
+                <span className="mn_MediaRecovery_row">
+                    <button
+                        className="mn_MediaRecovery mj_RetryButton"
+                        type="button"
+                        onClick={() => {
+                            if (retry) {
+                                if (video) setPlaying(true);
+                                retry();
+                            } else {
+                                void client.mediaUrl(item.mediaId).then(
+                                    (downloadUrl) => saveBlobUrl(downloadUrl, label),
+                                    () => undefined,
+                                );
+                            }
+                        }}
+                    >
+                        {retry ? "Retry" : "Download"}
+                    </button>
+                </span>
+            )}
         </span>
     );
     const handlers = tileHandlers(rowHandlers, event, ref);
@@ -231,9 +261,10 @@ export function MediaTile({
             className={`mn_MediaTile${hidden ? " mn_MediaTile_hidden" : ""}`}
             ref={ref}
             data-media-event={event.seq}
+            data-media-recovery={recovery ? "" : undefined}
             {...mediaRowAttrs(event, anchorSeq, findMatch)}
             onClick={
-                video && !playing && !hidden
+                video && !playing && !hidden && !recovery
                     ? (e) => {
                           if (!(e.target as Element).closest("button")) play(e.currentTarget);
                       }
@@ -276,6 +307,8 @@ export function MediaTile({
                         </>
                     )}
                 </>
+            ) : retry ? (
+                face
             ) : (
                 <button
                     className="mn_MediaImageButton"
@@ -299,7 +332,7 @@ export function MediaTile({
                     {face}
                 </button>
             )}
-            {!hidden && <MediaActionPair client={client} item={item} overlay />}
+            {!hidden && <MediaActionPair client={client} item={item} downloadable={!unsupported} overlay />}
             {!!more && (
                 <button
                     className="mn_MediaMore"

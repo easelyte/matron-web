@@ -161,6 +161,32 @@ function cardEvent(num: number, seq: number): JournalEvent {
     };
 }
 
+test.each(["reopened", "closed"] as const)("a bodyless %s card has no extra row", async (action) => {
+    const client = new MatronJournalClient();
+    const closed = action === "closed";
+    jest.spyOn(client, "readItem").mockResolvedValue({
+        item: closed ? { ...item, state: "closed", resolution: "done" } : item,
+        comments: [],
+    });
+    const event = cardEvent(item.num, 1);
+    event.payload = { ...event.payload, action, comment: closed ? { body: " \n " } : undefined };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(<ReplyCard client={client} event={event} />));
+        const head = host.querySelector(".mj_ReplyCard_head")!;
+        expect(host.querySelector(".mj_ReplyCard_body")).toBeNull();
+        if (closed) {
+            expect(head.nextElementSibling).toBeNull();
+        } else {
+            expect(host.textContent?.match(/Reopened/g)).toEqual(["Reopened"]);
+            expect(head.nextElementSibling?.className).toBe("mj_ReplyCard_actions");
+        }
+    } finally {
+        act(() => root.unmount());
+    }
+});
+
 test("a reply card on an approval uses the follow-up's recommendation", async () => {
     const client = new MatronJournalClient();
     jest.spyOn(client, "readItem").mockResolvedValue({

@@ -36,6 +36,8 @@ import { ELEMENTS as PROJECT_ELEMENTS, GAPS as PROJECT_GAPS, problems as project
 import { problems as trackProblems } from "./mission-track.mjs";
 import { findings as typeRoleFindings } from "./type-roles.mjs";
 
+import { measure as measureStatus, pending, problems as statusProblems } from "./status-states.mjs";
+
 let failures = 0;
 function expect(name, cond, detail = "") {
     console.log(`${cond ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
@@ -43,6 +45,33 @@ function expect(name, cond, detail = "") {
 }
 
 ensureDesign();
+
+const intactStatus = {
+    phone: true,
+    controls: [{ label: "Retry", hits: true, contrast: 5 }],
+    overflow: [],
+    warnings: 1,
+    expectedWarnings: 1,
+};
+expect("status states accept one warning and a usable Retry", statusProblems(intactStatus).length === 0);
+expect(
+    "status states reject a clipped Retry, low contrast, overflow and a second warning",
+    statusProblems({
+        ...intactStatus,
+        controls: [{ label: "Retry", hits: false, contrast: 1.74 }],
+        overflow: ["box row"],
+        warnings: 2,
+    }).length === 4,
+);
+
+expect(
+    "status states reject a visibly enlarged action and a misaligned send caption",
+    statusProblems({
+        ...intactStatus,
+        controls: [{ label: "Retry", hits: true, contrast: 5, compact: true, bounds: [44, 44] }],
+        alignment: ["pending caption is misaligned"],
+    }).length === 2,
+);
 
 // 1. Comparison primitives.
 expect("icon path normalises separators and decimals", normalizePath("M1.0,2l-.5 3") === "M 1 2 l -0.5 3");
@@ -423,6 +452,32 @@ expect(
             wrong.join("; "),
         );
         expect("phone: a raw SVG stroke fails", has("path stroke rgb(18,52,86)"), wrong.join("; "));
+        await page.goto(`${base}/?errors=generic&theme=dark`);
+        await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
+        const actualRetry = () => measureStatus(page, ".mn_ErrorButton", 0);
+        expect("status states accept the rendered phone Retry", statusProblems(await actualRetry()).length === 0);
+        await page.addStyleTag({
+            content:
+                ".mn_ErrorButton { min-width: 8px !important; min-height: 8px !important; padding: 0 !important; color: white !important; background: white !important; }",
+        });
+        const broken = statusProblems(await actualRetry());
+        expect(
+            "status states detect the shrunken, low-contrast rendered Retry",
+            broken.length === 2,
+            broken.join(", "),
+        );
+        await page.goto(`${base}/?look.shell=new&look.chats=new&screen=chats&status-states&theme=light`);
+        await page.locator('html[data-ready="1"]').waitFor({ state: "attached" });
+        await pending(page, "text", false);
+        const sendRecovery = () => measureStatus(page, ".mj_AttachmentChip_actions button", 0, "Failed.");
+        expect("status states accept compact, aligned send recovery", statusProblems(await sendRecovery()).length === 0);
+        await page.addStyleTag({
+            content: `.mj_EventTile_pending > .mj_AttachmentChip_error { align-self: flex-start; }
+                      .mj_AttachmentChip_actions button { min-height: 44px !important; }`,
+        });
+        const brokenSend = statusProblems(await sendRecovery());
+        expect("status states detect visible button growth", brokenSend.some((issue) => issue.includes("exceeds 32px")));
+        expect("status states detect a shifted caption", brokenSend.some((issue) => issue.includes("right edge")));
         await context.close();
     } finally {
         await browser.close();

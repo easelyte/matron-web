@@ -70,6 +70,7 @@ test("a successful resend clears the composer error", async () => {
         await act(async () => button.click());
         expect(send).toHaveBeenCalledTimes(2);
         expect(rootNode.textContent).not.toContain("Couldn't send the message.");
+        jest.useFakeTimers();
         await act(async () => internal.patch({ connection: "connecting" }));
         expect(field.disabled).toBe(false);
         expect(rootNode.textContent).not.toContain("You’re offline");
@@ -94,7 +95,6 @@ test("a successful resend clears the composer error", async () => {
         expect(field.value).toBe("Keep these words");
         expect(rootNode.textContent).toContain("This chat has ended.");
 
-        jest.useFakeTimers();
         await act(async () =>
             internal.patch({
                 connection: "offline",

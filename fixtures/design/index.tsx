@@ -412,6 +412,12 @@ function spawnRequestId(num: number): string {
 
 const SPAWN_REASON = "The task follows the project rules.";
 
+function designClient(): MatronJournalClient {
+    const client = new MatronJournalClient();
+    if (new URLSearchParams(location.search).has("status-states")) Object.assign(window, { statusStateClient: client });
+    return client;
+}
+
 /** The spawn request behind each fixture approval, as the journal's permission_request event. */
 function stubSpawnRequests(client: MatronJournalClient, data: DesignItems, state: string | null): void {
     const automatic = state === "auto-approved";
@@ -878,7 +884,7 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             });
         }
     }
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     // The brief reads decisions on open and resolves the waiting items into live answers.
     if (getLook("mission") === "new") {
@@ -1132,6 +1138,49 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
+        if (params.has("missionDocs")) {
+            state.docsEnabled = true;
+            state.session = { ...SESSION, serverUrl: window.location.origin };
+            state.conversations = [
+                {
+                    id: detail.conversations[0].id,
+                    title: "Reconnect trace",
+                    mission_num: detail.mission.num,
+                    created_at: now,
+                    last_seq: 0,
+                    read_up_to_seq: 0,
+                    unread_count: 0,
+                    snippet: "",
+                    session_state: "idle",
+                },
+            ];
+        }
+        const files = params.get("missionFiles");
+        client.fetchMissionFiles = async (_id, before) => {
+            if (files === "loading") return new Promise(() => {});
+            if (files === "failed") throw new Error("Unavailable");
+            if (!files) throw new JournalApiError("Not found", 404);
+            const rows =
+                files === "empty"
+                    ? []
+                    : [
+                          { blob_id: "fixture-docs-chart", name: "trace-chart.svg", content_type: "image/svg+xml" },
+                          { blob_id: "fixture-soak", name: "soak-report.md", content_type: "text/markdown" },
+                          { blob_id: "fixture-docs-palette", name: "trace-key.svg", content_type: "image/svg+xml" },
+                          { blob_id: "fixture-log", name: "reconnect.log", content_type: "text/plain" },
+                      ].map((file, index) => ({
+                          ...file,
+                          mission_num: detail.mission.num,
+                          posted_at: now - (index + 1) * 3600000,
+                          source: { item_num: detail.items[0]?.num ?? 1 },
+                      }));
+            return {
+                rows: before ? rows.slice(3) : rows.slice(0, 3),
+                total: rows.length,
+                next_before: !before && rows.length > 3 ? "older" : null,
+            };
+        };
+        if (files) client.mediaUrl = async (id) => projectArtwork[id] ?? "";
     }
     // Open the selected project or mission item through the live navigation path.
     if (params.has("edge-nav"))
@@ -1190,7 +1239,7 @@ function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
     }
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     if (["timeline", "lane"].includes(params.get("parts") ?? "")) client.sendQueuedReply = () => true;
     const stub = client as unknown as Record<string, unknown>;
@@ -2656,6 +2705,56 @@ function mountChats(): void {
                           : []),
                   ];
     }
+    if (params.has("chatFix")) {
+        const sample = params.get("chatFix");
+        const ts = Date.parse("2026-06-10T13:27:00Z");
+        const item = { ...chatsDemoItems()[0], title: "Review the release notes", awaiting: "user" as const };
+        const comment = {
+            id: "sample-comment",
+            item_id: item.id,
+            author: "agent" as const,
+            device_id: 1,
+            kind: "comment" as const,
+            body: "The updated release notes are ready for review.",
+            created_at: ts,
+            attachments: [],
+        };
+        client.readItem = async () => ({ item, comments: [comment] });
+        const event = (seq: number, type: string, payload: JournalEvent["payload"], sender = "agent:alice") => ({
+            seq,
+            ts: ts + seq * 1000,
+            convo_id: selected,
+            sender,
+            type,
+            payload,
+        });
+        const marker = {
+            num: item.num,
+            item_id: item.id,
+            title: item.title,
+            kind: item.kind,
+            awaiting: item.awaiting,
+            by: "agent",
+        };
+        state.coordinatorConvoId = selected;
+        state.conversations = state.conversations.map((conversation) =>
+            conversation.id === selected
+                ? { ...conversation, title: "Coordinator", session_state: "idle" }
+                : conversation,
+        );
+        state.events =
+            sample === "cards" || sample === "body"
+                ? [
+                      event(1, "item", { ...marker, action: "reopened" }),
+                      ...(sample === "cards" ? [event(2, "item", { ...marker, action: "commented", comment })] : []),
+                  ]
+                : [
+                      event(1, "text", { body: "Can you check the notes?", from: "user" }, "user:" + SESSION.username),
+                      event(2, "text", { body: "I checked the release notes.", from: "assistant" }),
+                      event(3, "text", { body: "The examples are ready to review.", from: "assistant" }),
+                      event(4, "memory", { action: "saved", name: "Release review summary" }),
+                  ];
+    }
     if (params.has("itemLinkAny")) {
         state.events = [
             {
@@ -3307,7 +3406,7 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
 function mountMemories(): void {
     const now = Date.now();
     const empty = params.get("empty");
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     const memories = memoriesDemo(now);
     const boxNotes = params.get("box-notes");
@@ -3598,7 +3697,7 @@ async function mountScreen(): Promise<void> {
         // Serve the harness at its usual URL, then let the shell resolve the item address at boot.
         history.replaceState(null, "", `/u/${encodeURIComponent(SESSION.username)}/${st.selected_id}`);
     }
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     stubSpawnRequests(client, data, spawnState);
     if (approvalSetupMode) {
@@ -3917,7 +4016,7 @@ async function mountScreen(): Promise<void> {
 /** Gallery entries, keyed by the component id the design repo uses. Each `probe` names the
  *  element the fingerprint check reads computed styles from. */
 function Gallery({ items }: { items: TrackerItem[] }): React.ReactElement {
-    const client = new MatronJournalClient();
+    const client = designClient();
     stubClient(client);
     const noop = (): void => undefined;
     const question = items.find(
