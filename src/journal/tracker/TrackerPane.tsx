@@ -591,7 +591,7 @@ export function TrackerPane({
             </div>
         ) : null;
         if (view === "missions") {
-            return process.env.MATRON_FIXTURES !== "false" && projectsMode ? (
+            return projectsMode ? (
                 <>
                     {state.projectsError ? (
                         <div className="mj_TrackerStaleNotice" role="status">

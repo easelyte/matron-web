@@ -7414,10 +7414,6 @@ export class MatronJournalClient {
         return this.api?.missionFiles(...args);
     }
 
-    public async fetchProjectSuggestions() {
-        return this.api?.items({ label: "suggested", state: "open", kind: "task", limit: 500, sort: "updated" });
-    }
-
     public async fetchTimelineProject(id: string): Promise<TimelineProjectSummary> {
         return this.timelineApi().timelineProject(id);
     }

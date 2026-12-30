@@ -907,36 +907,6 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
             }
             return { item, comments: [] };
         };
-        const suggestions = params.get("suggestions");
-        client.fetchProjectSuggestions = async () => {
-            if (suggestions === "loading") return new Promise(() => {});
-            if (!suggestions || suggestions === "empty") return { items: [], next_cursor: null };
-            const mission = project.detail.missions.find(({ state }) => state === "open");
-            const items = [
-                ["Check reconnect on a slow network", "Compare the trace with the foreground run."],
-                ["Write the rollout checklist", "Record the settings and the expected wakeups."],
-                ["Review the overnight soak", "Check whether each session kept its turn."],
-            ].map(
-                ([title, body], index) =>
-                    ({
-                        title,
-                        body,
-                        id: `suggestion-${index}`,
-                        num: 801 + index,
-                        labels: ["suggested"],
-                        created_at: now - index * 60000,
-                        state: "open",
-                        kind: "task",
-                        mission_id: mission?.id,
-                    }) as TrackerItem,
-            );
-            return { items, next_cursor: null };
-        };
-        if (suggestions) {
-            client.commentItem = async () => suggestions !== "failed";
-            client.setItemLabels = async () => true;
-            client.closeTrackerItem = async () => true;
-        }
         const selected = project.detail.project;
         selected.needs_you = fixture.summary.needs_you_total;
         state.projects = state.projects?.map((row) => (row.id === selected.id ? selected : row));

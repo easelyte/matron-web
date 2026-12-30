@@ -142,7 +142,6 @@ export function ProjectMount({
     return (
         <ProjectScreen
             key={id}
-            suggestionClient={client}
             sharedWith={
                 <ShareSurface
                     key={id}
