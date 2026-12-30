@@ -36,6 +36,7 @@ import {
     isSampleStale,
     normalizePercent,
     resetDisplay,
+    resetTitle,
     sampleAgeMs,
     usageLevel,
 } from "../../status";
@@ -582,7 +583,9 @@ function UsageDetailRow({
                     {meter.id === "context" && norm !== null && <UsageRing percent={norm} />}
                     {label}
                 </b>
-                <span className="mn_UsageDetail_value">{detail && !stale ? `${value} \u00b7 ${detail}` : value}</span>
+                <span className="mn_UsageDetail_value" title={resetTitle(meter.resets_at, meter.resets_at_ms)}>
+                    {detail && !stale ? `${value} \u00b7 ${detail}` : value}
+                </span>
                 {onCompact && meter.id === "context" && (
                     <button type="button" className="mn_UsageDetail_compact" onClick={onCompact}>
                         <CompactIcon aria-hidden />

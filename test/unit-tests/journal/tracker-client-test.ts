@@ -1015,6 +1015,28 @@ describe("MatronJournalClient tracker mutations", () => {
         expect(state.api.postItemComment).toHaveBeenCalledWith(1, { body: "landed" }, "k");
     });
 
+    it("finishes a confirmed card write and shows its reply even if the item reread stalls", async () => {
+        const { client, state } = makeClient();
+        const card = item({ consent: "chat", num: 7 });
+        const comment = { id: "sample-comment", author: "user", kind: "comment", body: "Yes" };
+        client.openTrackerItem(7);
+        client["patch"]({ trackerItem: { item: card, comments: [] } });
+        const never = new Promise(() => undefined);
+        state.api = {
+            postItemComment: jest.fn().mockResolvedValue({ item: card, comment }),
+            item: jest.fn().mockReturnValue(never),
+            items: jest.fn(),
+        };
+        const { signal } = new AbortController();
+        const write = { body: "Yes" };
+        await expect(client.postTrackerComment(7, write, "retry-key", undefined, signal)).resolves.toEqual({
+            ok: true,
+        });
+        expect(state.api.postItemComment).toHaveBeenCalledWith(7, write, "retry-key", signal);
+        expect(state.api.item).toHaveBeenCalledWith(7);
+        expect(client.getSnapshot().trackerItem?.comments).toEqual([comment]);
+    });
+
     // The user can go Back and open another item while a write is in flight. Refetching the mutated
     // item then would bump the detail generation and drop the newer selection's load.
     it.each([

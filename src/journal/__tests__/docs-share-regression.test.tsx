@@ -863,7 +863,19 @@ it.each(["For you", "chat", "item"])(
         expect(post).not.toHaveBeenCalled();
         if (surface === "chat") expect(read).toHaveBeenCalledWith(item.num);
         await click("Decline");
-        expect(post).toHaveBeenCalledWith(item.num, { action: "Decline", body: "Decline" }, expect.any(String));
+        expect(post).toHaveBeenCalledTimes(1);
+        const decline = { action: "Decline", body: "Decline" };
+        if (surface === "item") {
+            expect(post).toHaveBeenCalledWith(
+                item.num,
+                decline,
+                expect.any(String),
+                undefined,
+                expect.any(AbortSignal),
+            );
+        } else {
+            expect(post).toHaveBeenCalledWith(item.num, decline, expect.any(String));
+        }
     },
 );
 

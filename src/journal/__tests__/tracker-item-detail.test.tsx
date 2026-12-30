@@ -962,6 +962,30 @@ describe("ItemDetail", () => {
             }
         });
 
+        it.each(["text", ""])("renders a consent reason (%s fence) as a literal quote", async (language) => {
+            const reason = "**literal** [link](https://example.com)\nSecond line";
+            const body =
+                "**Why, in Coordinator's words:**\n\n" +
+                "```" +
+                language +
+                "\n" +
+                reason +
+                "\n```\n\n" +
+                "```js\nconst sample = 1;\n```";
+            view = await mount(
+                <ItemDetail
+                    item={trackerItem({ body, labels: ["consent"] })}
+                    comments={[trackerComment({ body: "```text\nComment code\n```" })]}
+                    client={fakeClient() as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />,
+            );
+            const quote = view.container.querySelector("blockquote.mj_LiteralQuote")!;
+            expect(quote.textContent).toBe(reason);
+            expect(quote.children).toHaveLength(0);
+            expect(view.container.querySelectorAll('[aria-label="Copy code"]')).toHaveLength(2);
+        });
+
         it("copies markdown minus trailing line breaks without appending attachments and briefly confirms", async () => {
             const body = " \n**Bold** and [link](https://example.com)\n\n```ts\nconst n = 1;\n```";
             await show(trackerComment({ body: body + "\r\n\n", attachments: [attachment] }));
@@ -2160,6 +2184,130 @@ describe("ItemDetail buttons on the item itself", () => {
         expect(itemButtons(container).every((b) => !b.disabled)).toBe(true);
     });
 
+    it.each(["offline", "timeout", "background", "dropped", "5xx"] as const)(
+        "keeps the tapped approval visible and the retry safe after %s",
+        async (failure) => {
+            jest.useFakeTimers();
+            const online = jest.spyOn(navigator, "onLine", "get").mockReturnValue(failure !== "offline");
+            const client = fakeClient();
+            const never = new Promise<boolean>(() => undefined);
+            client.commentItem.mockImplementation(() =>
+                failure === "5xx" ? Promise.reject(new JournalApiError("unavailable", 503)) : never,
+            );
+            const item = question({ consent: "chat", labels: ["consent"], actions: ["Approve", "Decline"] });
+            const yes = trackerComment({ author: "user", body: "Yes" });
+            const hint = "This card needs a tap on Approve or Decline.";
+            const { container, root } = await mount(
+                <DetailVariantContext.Provider value="new">
+                    {detail(client, item, [yes])}
+                </DetailVariantContext.Provider>,
+            );
+            try {
+                expect(container.textContent).toContain(hint);
+                await act(async () => itemButtons(container)[0].click());
+                expect(container.textContent).not.toContain(hint);
+                if (failure === "timeout" || failure === "dropped" || failure === "background") {
+                    expect(itemButtons(container).map((button) => [button.textContent, button.disabled])).toEqual([
+                        ["Sending…", true],
+                        ["Decline", true],
+                    ]);
+                    await act(async () => {
+                        if (failure === "dropped") {
+                            online.mockReturnValue(false);
+                            window.dispatchEvent(new Event("offline"));
+                        } else if (failure === "background") {
+                            jest.setSystemTime(Date.now() + 10_000);
+                            document.dispatchEvent(new Event("visibilitychange"));
+                        } else jest.advanceTimersByTime(10_000);
+                    });
+                    expect(client.commentItem.mock.calls[0][3].aborted).toBe(true);
+                }
+                expect(container.querySelector('.mj_TrackerActions_keyNote[role="alert"]')?.textContent).toBe(
+                    "Didn't send. Try again.",
+                );
+                expect(container.textContent).not.toContain(hint);
+                expect(itemButtons(container).every((button) => !button.disabled)).toBe(true);
+                if (failure === "offline") expect(client.commentItem).not.toHaveBeenCalled();
+                const originalKey = client.commentItem.mock.calls[0]?.[2];
+                online.mockReturnValue(true);
+                client.commentItem.mockResolvedValueOnce(true);
+                await act(async () => itemButtons(container)[0].click());
+                if (originalKey) expect(client.commentItem.mock.lastCall[2]).toBe(originalKey);
+                expect(container.textContent).not.toContain("Didn't send. Try again.");
+            } finally {
+                await act(async () => root.unmount());
+                online.mockRestore();
+                jest.useRealTimers();
+            }
+        },
+    );
+
+    it("reports an already answered card without offering a second answer", async () => {
+        const client = fakeClient();
+        client.commentItem.mockRejectedValue(
+            new JournalApiError("conflict", 409, "conflict", undefined, {
+                reason: "already_answered",
+                message: "Already answered: this request was declined.",
+            }),
+        );
+        const { container } = await mount(
+            detail(client, question({ actions: ["Approve", "Decline"], consent: "chat" })),
+        );
+        await act(async () => itemButtons(container)[0].click());
+        expect(itemButtons(container)).toHaveLength(0);
+        expect(container.textContent).toContain("Already answered: this request was declined.");
+        expect(container.textContent).not.toContain("Didn't send.");
+    });
+
+    it("tells a room approval's author to tap after a typed yes while the card waits", async () => {
+        const client = fakeClient();
+        const item = question({
+            actions: ["Approve", "Decline"],
+            consent: "chat",
+            labels: ["consent"],
+            origin_convo_id: "room",
+            working: { state: "queued", since: Date.now(), until: Date.now() + 60_000 },
+        });
+        const comment = trackerComment({ author: "user", body: "Yes" });
+        const { container, root } = await mount(detail(client, item, [comment]));
+        expect(container.textContent).toContain("This card needs a tap on Approve or Decline.");
+        expect(container.querySelector("textarea")?.placeholder).toBe("Tap to decide…");
+        expect(container.querySelector(".mj_TrackerWorking")).toBeNull();
+        expect(itemButtons(container).every((button) => !button.disabled)).toBe(true);
+        expect(client.commentItem).not.toHaveBeenCalled();
+        await act(async () => root.render(detail(client, { ...item, state: "closed" }, [comment])));
+        expect(container.textContent).not.toContain("This card needs a tap on Approve or Decline.");
+    });
+
+    it("keeps a timed-out typed approval reply as a draft and retries it as text", async () => {
+        jest.useFakeTimers();
+        const client = fakeClient();
+        client.postTrackerComment.mockReturnValueOnce(new Promise(() => undefined));
+        const item = question({ actions: ["Approve", "Decline"], consent: "chat", labels: ["consent"] });
+        const { container, root } = await mount(detail(client, item));
+        try {
+            const field = container.querySelector("textarea")!;
+            const send = container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_send")!;
+            const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+            await act(async () => {
+                setValue.call(field, "Yes");
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => send.click());
+            await act(async () => jest.advanceTimersByTime(10_000));
+            expect(field.value).toBe("Yes");
+            expect(container.textContent).toContain("Didn't send. Try again.");
+            await act(async () => send.click());
+            const [first, retry] = client.postTrackerComment.mock.calls;
+            expect(first[1]).toEqual({ body: "Yes" });
+            expect(retry[2]).toBe(first[2]);
+            expect(client.commentItem).not.toHaveBeenCalled();
+        } finally {
+            await act(async () => root.unmount());
+            jest.useRealTimers();
+        }
+    });
+
     it("does nothing when the chosen button is tapped again", async () => {
         const client = fakeClient();
         const { container } = await mount(detail(client, question({ awaiting: "agent", chosen_action: "Option A" })));
@@ -2617,6 +2765,33 @@ describe("ItemDetail spawn consent", () => {
 
         expect(container.querySelector(".mj_TrackerConsent .mj_PromptResolved_pending")?.textContent).toBe("Sending…");
         expect(button(container, "Approve")!.disabled).toBe(true);
+    });
+
+    it("replaces a spawn approval's tap hint with its sending or failure state", async () => {
+        const client = fakeClient();
+        client.spawnConsentRows.mockResolvedValue(rows());
+        let fail!: (error: Error) => void;
+        client.answerSpawnConsent.mockReturnValue(new Promise<void>((_, reject) => (fail = reject)));
+        const hint = "This card needs a tap on Approve or Decline.";
+        const { container, root } = await mount(
+            <ItemDetail
+                item={consentItem({ consent: "spawn", awaiting: "user" })}
+                comments={[trackerComment({ author: "user", body: "Yes" })]}
+                client={client as unknown as MatronJournalClient}
+                onBack={jest.fn()}
+            />,
+        );
+        try {
+            expect(container.textContent).toContain(hint);
+            await act(async () => button(container, "Approve")!.click());
+            expect(container.textContent).toContain("Sending…");
+            expect(container.textContent).not.toContain(hint);
+            await act(async () => fail(new JournalApiError("unavailable", 503)));
+            expect(container.querySelector('[role="alert"] .mj_Error')?.textContent).toBe("Didn't send. Try again.");
+            expect(container.textContent).not.toContain(hint);
+        } finally {
+            await act(async () => root.unmount());
+        }
     });
 
     it("says what the user did once the journal closes the item after an accepted approval", async () => {

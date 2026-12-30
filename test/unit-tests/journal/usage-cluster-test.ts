@@ -53,7 +53,8 @@ describe("UsageCluster", () => {
 
         const rows = container.querySelectorAll(".mj_UsageRow");
         expect(rows[0].querySelector(".mj_UsageReset")).toBeNull();
-        expect(rows[1].querySelector(".mj_UsageReset")?.textContent).toBe("3h20");
+        expect(rows[1].querySelector(".mj_UsageReset")?.textContent).toBe("11:20am");
+        expect(rows[1].getAttribute("title")?.replace(/\s/g, " ")).toBe("resets Wed Jul 15, 11:20 AM UTC");
         // No parseable timestamp: the raw text the bridge scraped, as the Mac shows it.
         expect(rows[2].querySelector(".mj_UsageReset")?.textContent).toBe("Jul 18");
         // Visible only; the progressbar already announces it.

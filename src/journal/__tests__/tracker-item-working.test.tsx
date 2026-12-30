@@ -9,7 +9,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import type { TrackerWorking } from "../types";
+import type { TrackerItem, TrackerWorking } from "../types";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { workingLabel } from "../tracker/working";
 import { fakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
@@ -31,10 +31,14 @@ function fakeClient(): MatronJournalClient {
     } as unknown as MatronJournalClient;
 }
 
-function detail(working: TrackerWorking | null | undefined, client: MatronJournalClient): React.ReactElement {
+function detail(
+    working: TrackerWorking | null | undefined,
+    client: MatronJournalClient,
+    consent?: TrackerItem["consent"],
+): React.ReactElement {
     return (
         <ItemDetail
-            item={trackerItem({ working })}
+            item={trackerItem({ working, consent })}
             comments={[trackerComment({ id: "ic_1", body: "On it" })]}
             client={client}
             onBack={jest.fn()}
@@ -42,13 +46,16 @@ function detail(working: TrackerWorking | null | undefined, client: MatronJourna
     );
 }
 
-async function mount(working: TrackerWorking | null | undefined): Promise<{ container: HTMLDivElement; root: Root }> {
+async function mount(
+    working: TrackerWorking | null | undefined,
+    consent?: TrackerItem["consent"],
+): Promise<{ container: HTMLDivElement; root: Root }> {
     const container = document.createElement("div");
     document.body.append(container);
     let root!: Root;
     await act(async () => {
         root = createRoot(container);
-        root.render(detail(working, fakeClient()));
+        root.render(detail(working, fakeClient(), consent));
     });
     return { container, root };
 }
@@ -136,6 +143,12 @@ describe("ItemDetail working indicator", () => {
         await act(async () => {
             jest.advanceTimersByTime(1_100);
         });
+        expect(indicator(container)).toBeNull();
+        act(() => root.unmount());
+    });
+
+    it("does not show a room's chat consent reply as starting a session", async () => {
+        const { container, root } = await mount({ state: "queued", since: NOW, until: NOW + 60_000 }, "chat");
         expect(indicator(container)).toBeNull();
         act(() => root.unmount());
     });

@@ -804,11 +804,11 @@ describe("HeaderShell", () => {
         });
         const collapsedUsage = container.querySelector(".mj_UsageCluster_collapsed");
 
-        expect(collapsedUsage?.getAttribute("aria-label")).toBe("Usage — worst limit 72%, resets 3m");
+        expect(collapsedUsage?.getAttribute("aria-label")).toBe("Usage — worst limit 72%, resets 12:03pm");
 
-        await act(async () => jest.advanceTimersByTime(60_000));
+        await act(async () => jest.advanceTimersByTime(180_000));
 
-        expect(collapsedUsage?.getAttribute("aria-label")).toBe("Usage — worst limit 72%, resets 2m");
+        expect(collapsedUsage?.getAttribute("aria-label")).toBe("Usage — worst limit 72%, resets now");
     });
 
     it("pins the collapsed stack to ctx + 5h by id, not by grid position", async () => {

@@ -285,6 +285,9 @@ export class PasskeyCancelled extends Error {
     }
 }
 
+/** Runs a prompt that waits for the person, not the network, outside a send's time limit. */
+export type OffClock = <T>(prompt: () => Promise<T>) => Promise<T>;
+
 function cancelled(error: unknown): boolean {
     return error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError");
 }
@@ -328,11 +331,17 @@ export async function createPasskey(username: string, exclude: readonly string[]
  * string, so the authenticator's signature covers the nonce and everything else in it. Only the
  * named credential may answer, and only with user verification.
  */
-export async function signWithPasskey(credentialId: string, statement: string): Promise<PasskeyApproval> {
+export async function signWithPasskey(
+    credentialId: string,
+    statement: string,
+    signal?: AbortSignal,
+): Promise<PasskeyApproval> {
     const challenge = await sha256(new TextEncoder().encode(statement));
+    signal?.throwIfAborted();
     let credential: Credential | null;
     try {
         credential = await navigator.credentials.get({
+            signal,
             publicKey: {
                 rpId: window.location.hostname,
                 challenge,

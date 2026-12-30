@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 // Strict check: on Boxes → Now, each account's reset shows once, on its heading ("CLAUDE ·
-// resets Sat 9pm", the reset in plain case and weight), and not again under each meter.
+// resets in 4 days", the reset in plain case and weight), and not again under each meter.
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";

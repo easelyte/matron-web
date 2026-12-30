@@ -276,6 +276,7 @@ interface MarkdownBodyProps {
     text: string;
     streaming?: boolean;
     chatMessage?: boolean;
+    consentQuote?: boolean;
     label: string;
     // Optional in-app handler for `matron://item/<N>`, `matron://mission/<N>`,
     // `matron://project/<N>` and `matron://convo/<id>` deep links (parseMatronHref). Wired only at
@@ -682,6 +683,7 @@ function componentsFor(
     richText = false,
     // Where the new look is on, a link to a numbered record is its pill in any prose, not only in chat messages.
     pillSkin: ChatsSkin | undefined = skin,
+    consentQuote = false,
 ) {
     // Keep short single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
@@ -707,6 +709,19 @@ function componentsFor(
             );
         },
         pre(props) {
+            if (consentQuote && props.node) {
+                const language = fenceLanguage(props.node, source);
+                const start = props.node.position?.start.offset;
+                const raw = fencedCodeSource(props.node, source);
+                // Older journals left the reason's fence unlabelled.
+                const legacyReason =
+                    start !== undefined &&
+                    !language &&
+                    /(?:^|\n)\*\*Why, in [^\n]+\*\*\s*$/.test(source.slice(0, start));
+                if (raw !== undefined && (language === "text" || legacyReason)) {
+                    return <blockquote className="mj_LiteralQuote">{stripTrailingLineBreaks(raw)}</blockquote>;
+                }
+            }
             return <CodeBlock {...props} source={source} />;
         },
         code({ node: _node, className, children }) {
@@ -864,6 +879,7 @@ function MarkdownBodyComponent({
     drawing,
     skipHtml,
     chatMessage = false,
+    consentQuote = false,
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
     const skin = useContext(ChatsLookContext);
@@ -881,6 +897,7 @@ function MarkdownBodyComponent({
         chatMessage ? skin : undefined,
         richText && !isDocument,
         skin,
+        consentQuote,
     );
     const markdown =
         skin && chatMessage && !isDocument
@@ -918,5 +935,6 @@ export const MarkdownBody = memo(
         previous.variant === next.variant &&
         previous.drawing === next.drawing &&
         previous.chatMessage === next.chatMessage &&
+        previous.consentQuote === next.consentQuote &&
         (previous.variant !== "document" || previous.onTrackerLink === next.onTrackerLink),
 );

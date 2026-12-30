@@ -25,6 +25,7 @@ import { useLook } from "../look";
 import { useTasksLook } from "../tasks-look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
+import { SHELL_PHONE_MAX, useWindowAtMost } from "../new/shell/shell-layout";
 import { MissionMount } from "../new/mission/MissionMount";
 import { ProjectMount } from "../new/project/ProjectMount";
 import { ProjectsMount } from "../deferred-ui";
@@ -92,6 +93,8 @@ export function TrackerPane({
     // The new tasks look (the app provides the `new` variant while it is on): the item detail and
     // the briefing wear the item skin here, except inside the new For you, which wraps its own.
     const forYouHostsDetail = forYouLook === "new" && view === "inbox" && selectedProjectId == null;
+    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
+    const phoneForYou = phone && forYouHostsDetail;
     const tasksLook = useTasksLook();
     const itemSkin = tasksLook && !forYouHostsDetail;
     const skinned = (detail: React.ReactElement): React.ReactElement =>
@@ -177,6 +180,13 @@ export function TrackerPane({
         if (asksForKey && !passkeyKnown) void client.loadApprovalKeys();
     }, [asksForKey, passkeyKnown, client]);
     const selectedItemLoadFailed = selectedItemId != null && state.itemLoadError?.id === String(selectedItemId);
+    const itemDetail = shownItem && shownItem.item.num === selectedItemId ? shownItem : undefined;
+    // The inbox already has the item's header. Keep it on screen while the thread loads.
+    const previewItem =
+        phoneForYou && !itemDetail && !selectedItemLoadFailed && selectedItemId != null
+            ? (state.inboxItems?.find((item) => item.num === selectedItemId) ??
+              state.inboxDone?.items.find((item) => item.num === selectedItemId))
+            : undefined;
     const retryItem = (): void => {
         if (selectedItemId != null) void client.loadItem(selectedItemId);
     };
@@ -275,38 +285,32 @@ export function TrackerPane({
                 </div>
             );
         }
-        // Render a cached detail ONLY when it belongs to the current selection. A detail loaded for
-        // a previously selected row is cleared to null on selection change (openTracker*), but the
-        // id/num match here is the belt-and-braces guard so a stale record can never drive the detail
-        // (whose action handlers close/reopen by that record's num) against the new selection (F1).
-        if (
-            view === "inbox" &&
-            selectedItemId != null &&
-            state.trackerItem &&
-            state.trackerItem.item.num === selectedItemId
-        ) {
-            // A failed refresh keeps the loaded record (loaders never clear data on failure), but
-            // says it may be out of date and offers a retry, which a later load's banner reset
-            // would otherwise take away.
+        // A refresh failure keeps the record and offers a retry beside the thread. On a
+        // phone the notice goes below the title so an offline read keeps the same header.
+        const item = itemDetail?.item ?? previewItem;
+        if (view === "inbox" && item) {
+            const staleNotice = selectedItemLoadFailed ? (
+                <div className="mj_TrackerStaleNotice" role="status">
+                    {state.trackerItemLoadedAt === undefined
+                        ? "Couldn't refresh this item, so it may be out of date."
+                        : `Couldn't refresh this item. Showing what was loaded ${loadedAgo(state.trackerItemLoadedAt)} ago.`}{" "}
+                    <button type="button" className="mj_TrackerTextButton" onClick={retryItem}>
+                        Try again
+                    </button>
+                </div>
+            ) : null;
             return (
                 <>
-                    {selectedItemLoadFailed ? (
-                        <div className="mj_TrackerStaleNotice" role="status">
-                            {state.trackerItemLoadedAt === undefined
-                                ? "Couldn't refresh this item, so it may be out of date."
-                                : `Couldn't refresh this item. Showing what was loaded ${loadedAgo(state.trackerItemLoadedAt)} ago.`}{" "}
-                            <button type="button" className="mj_TrackerTextButton" onClick={retryItem}>
-                                Try again
-                            </button>
-                        </div>
-                    ) : null}
+                    {phoneForYou ? null : staleNotice}
                     {skinned(
                         <ItemDetail
-                            item={state.trackerItem.item}
-                            comments={state.trackerItem.comments}
+                            item={item}
+                            comments={itemDetail?.comments ?? []}
                             client={client}
                             onBack={backFromItem}
-                            openAtLatest={forYouHostsDetail}
+                            openAtLatest={forYouHostsDetail && !!itemDetail && !(phoneForYou && selectedItemLoadFailed)}
+                            loading={!itemDetail}
+                            refreshNotice={phoneForYou ? staleNotice : undefined}
                             session={state.session}
                             passkey={state.passkey}
                             passkeyRefusedItems={state.passkeyRefusedItems}
@@ -746,7 +750,7 @@ export function TrackerPane({
                 </div>
             )}
 
-            {state.trackerError ? (
+            {state.trackerError && !(phoneForYou && itemDetail && selectedItemLoadFailed) ? (
                 <div className="mj_TrackerErrorBanner" role="alert">
                     {state.trackerError}
                 </div>
@@ -770,8 +774,7 @@ export function TrackerPane({
                         client={client}
                         state={state}
                         detail={
-                            selectedItemId != null &&
-                            (state.trackerItem?.item.num === selectedItemId || selectedItemLoadFailed)
+                            selectedItemId != null && (itemDetail || previewItem || selectedItemLoadFailed)
                                 ? body
                                 : null
                         }

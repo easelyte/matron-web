@@ -114,6 +114,11 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
 }
 
+[data-look="new"] .mj_TrackerProse blockquote.mj_LiteralQuote {
+    border-inline-start-color: var(--matron-text-secondary);
+    color: var(--matron-text-primary);
+}
+
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) blockquote > :first-child {
     margin-top: 0;
 }
@@ -378,7 +383,11 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-row-title);
     }
 
+    [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_header {
+        align-items: center;
+    }
+
     [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_copy {
-        min-height: var(--matron-height-glass);
+        margin-top: 0;
     }
 }

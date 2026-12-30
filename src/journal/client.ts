@@ -54,6 +54,7 @@ import {
     readPasskeyView,
     readStoredPasskey,
     signWithPasskey,
+    type OffClock,
     tapStatement,
     toBase64Url,
     writeStoredPasskey,
@@ -172,6 +173,7 @@ import {
     type JournalControlFrame,
     type RoutinesState,
     type TrackerCommentWrite,
+    type TrackerComment,
     type TrackerItem,
     type TrackerItemCreate,
     type DisplayMode,
@@ -4893,9 +4895,15 @@ export class MatronJournalClient {
      * A tap on one of an item's buttons, or on a follow-up question's. Where the tap needs the
      * approval key and this browser's passkey may answer it, the passkey signs it first: over the
      * question as it is shown here, so a question that changed since is refused, never signed
-     * unread. Every other tap is sent as it always was.
+     * unread. Every other tap is sent as it always was. With a `signal` the caller shows the
+     * failure, so it is thrown.
      */
-    public async tapItem(target: TapTarget, idempotencyKey: string): Promise<boolean> {
+    public async tapItem(
+        target: TapTarget,
+        idempotencyKey: string,
+        signal?: AbortSignal,
+        offClock: OffClock = (prompt) => prompt(),
+    ): Promise<boolean> {
         const { item, comment, label } = target;
         const write: TrackerCommentWrite = comment
             ? { action: label, reply_to: comment.id }
@@ -4904,7 +4912,9 @@ export class MatronJournalClient {
         const session = this.state.session;
         const stored = session ? readStoredPasskey(session) : undefined;
         if (!api || !stored || !passkeyAnswers(this.state, target)) {
-            return this.commentItem(item.num, write, idempotencyKey);
+            return signal
+                ? this.commentItem(item.num, write, idempotencyKey, signal)
+                : this.commentItem(item.num, write, idempotencyKey);
         }
         if (this.state.passkeyBusy) return false;
         let approval: PasskeyApproval;
@@ -4912,23 +4922,40 @@ export class MatronJournalClient {
         try {
             const journal = this.state.passkey?.journal;
             if (!journal) throw new Error("This server isn't set up for passkeys.");
-            const user = await this.passkeyUserName(api);
-            const { nonce } = await api.approvalNonce();
-            const statement = await tapStatement(
-                { journal, user, keyId: stored.keyId, nonce, signedAt: Date.now() },
-                target,
-            );
-            approval = await signWithPasskey(this.passkeyCredential(stored), statement);
+            const sign = async (): Promise<PasskeyApproval> => {
+                const user = await this.passkeyUserName(api);
+                signal?.throwIfAborted();
+                const { nonce } = await api.approvalNonce(signal);
+                const statement = await tapStatement(
+                    { journal, user, keyId: stored.keyId, nonce, signedAt: Date.now() },
+                    target,
+                );
+                return offClock(() => signWithPasskey(this.passkeyCredential(stored), statement, signal));
+            };
+            approval = await (signal ? Promise.race([sign(), abortPromise(signal)]) : sign());
         } catch (error) {
             if (this.api === api) {
-                this.patch({ passkeyBusy: false, trackerError: passkeyFailureMessage(error) ?? errorMessage(error) });
+                if (signal?.aborted) this.passkeyUser = undefined;
+                this.patch({
+                    passkeyBusy: false,
+                    ...(!signal && { trackerError: passkeyFailureMessage(error) ?? errorMessage(error) }),
+                });
             }
+            if (signal) throw error;
             return false;
         }
         if (this.api !== api) return false;
         this.patch({ passkeyBusy: false });
-        const outcome = await this.postTrackerComment(item.num, { ...write, approval }, idempotencyKey, (error) =>
-            this.passkeyTapFailure(error, item),
+        const outcome = await this.postTrackerComment(
+            item.num,
+            { ...write, approval },
+            idempotencyKey,
+            (error) => {
+                const reason = this.passkeyTapFailure(error, item);
+                if (signal) throw error;
+                return reason;
+            },
+            signal,
         );
         if (!outcome.ok && outcome.reason !== undefined) this.patch({ trackerError: outcome.reason });
         return outcome.ok;
@@ -6774,9 +6801,10 @@ export class MatronJournalClient {
         id: number | string,
         body: TrackerCommentWrite,
         idempotencyKey?: string,
+        signal?: AbortSignal,
     ): Promise<boolean> {
-        const outcome = await this.postTrackerComment(id, body, idempotencyKey);
-        if (!outcome.ok && outcome.reason !== undefined) this.patch({ trackerError: outcome.reason });
+        const outcome = await this.postTrackerComment(id, body, idempotencyKey, undefined, signal);
+        if (!signal && !outcome.ok && outcome.reason !== undefined) this.patch({ trackerError: outcome.reason });
         return outcome.ok;
     }
 
@@ -6840,29 +6868,47 @@ export class MatronJournalClient {
         body: TrackerCommentWrite,
         idempotencyKey?: string,
         describe: (error: unknown) => string = commentFailureMessage,
+        signal?: AbortSignal,
     ): Promise<TrackerCommentOutcome> {
         const api = this.api;
         if (!api) return { ok: false };
-        let written: TrackerItem | undefined;
+        let posted: Awaited<ReturnType<JournalApi["postItemComment"]>>;
         try {
-            const posted = await api.postItemComment(id, body, idempotencyKey ?? crypto.randomUUID());
-            written = posted.item;
+            signal?.throwIfAborted();
+            const key = idempotencyKey ?? crypto.randomUUID();
+            posted = await (signal ? api.postItemComment(id, body, key, signal) : api.postItemComment(id, body, key));
+            signal?.throwIfAborted();
             const link = shareableInviteLink(posted);
             // Approving an agent's invite ask on its item mints the invite, and the journal hands
             // the link to this tap alone: show it once.
             if (typeof link === "string" && link && this.api === api) this.patch({ mintedInviteLink: link });
         } catch (error) {
+            if (
+                signal &&
+                body.action &&
+                error instanceof JournalApiError &&
+                (error.status === 404 || error.body?.reason === "already_answered")
+            ) {
+                if (this.api === api && this.isSelectedTrackerItem(id)) void this.loadItem(id);
+                throw error;
+            }
             return this.api === api ? { ok: false, reason: describe(error) } : { ok: false };
         }
         if (this.api !== api) return { ok: true };
         // Reflect the written item at once (a Seen tap closes a notice in the same write), so the
         // row leaves "Needs you" and the badge drops before the refetches below land.
-        if (written) this.applyWrittenItem(written);
+        const { item: written, comment } = posted;
+        if (written) this.applyWrittenItem(written, signal ? comment : undefined);
         this.bumpTrackerItemRevision(written?.num ?? Number(String(id).replace(/^#/, "")));
-        if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
-        if (this.inboxTracked()) await this.loadInbox();
-        if (this.state.inboxDone) void this.loadInboxDone();
-        if (this.state.missions) await this.loadMissions();
+        const refresh = async (): Promise<void> => {
+            if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
+            if (this.inboxTracked()) await this.loadInbox();
+            if (this.state.inboxDone) void this.loadInboxDone();
+            if (this.state.missions) await this.loadMissions();
+        };
+        // A confirmed card write is done even if the following reads stall.
+        if (signal) void refresh();
+        else await refresh();
         return { ok: true };
     }
 
@@ -6933,10 +6979,13 @@ export class MatronJournalClient {
         return { inboxDone: { ...done, items: inDoneOrder([item, ...others]) } };
     }
 
-    private applyWrittenItem(item: TrackerItem): void {
+    private applyWrittenItem(item: TrackerItem, comment?: TrackerComment): void {
         if (!item || typeof item !== "object" || typeof item.id !== "string") return;
         const inbox = this.state.inboxItems;
         const detail = this.state.trackerItem;
+        if (detail?.item.id === item.id && detail.item.updated_at > item.updated_at) item = detail.item;
+        const comments = detail?.comments;
+        const added = comment && comments && !comments.some((row) => row.id === comment.id);
         if (this.inboxWalking) {
             const prior = this.inboxPendingWrites.get(item.id);
             if (!prior || (item.updated_at ?? 0) >= (prior.updated_at ?? 0)) this.inboxPendingWrites.set(item.id, item);
@@ -6967,7 +7016,17 @@ export class MatronJournalClient {
                   }
                 : {}),
             ...this.doneWithWritten(item),
-            ...(detail && detail.item.id === item.id ? { trackerItem: { ...detail, item } } : {}),
+            ...(detail && detail.item.id === item.id
+                ? {
+                      trackerItem: {
+                          ...detail,
+                          item,
+                          comments: added
+                              ? [...comments, comment].sort((a, b) => a.created_at - b.created_at)
+                              : detail.comments,
+                      },
+                  }
+                : {}),
         });
         // An older request may have read the item before the write. Replace that request.
         if (updateTaskRow && chatTasks?.loading) void this.loadChatTasks();

@@ -9,10 +9,19 @@ Please see LICENSE files in the repository root for full details.
 // browser for, what it sends, and what each answer changes.
 
 import { webcrypto } from "node:crypto";
+import { setImmediate as nextTurn } from "node:timers";
 
+import { cardWrite } from "../agent-spawn-card";
 import { JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
-import { fromBase64Url, readStoredPasskey, toBase64Url, writeStoredPasskey, type PasskeyView } from "../passkeys";
+import {
+    fromBase64Url,
+    PasskeyCancelled,
+    readStoredPasskey,
+    toBase64Url,
+    writeStoredPasskey,
+    type PasskeyView,
+} from "../passkeys";
 import type { ClientState, Session, TrackerComment, TrackerItem } from "../types";
 import { trackerComment, trackerItem } from "./tracker-fixtures";
 
@@ -242,6 +251,101 @@ describe("a tap signed by the passkey", () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(client.getSnapshot().trackerError).toContain("suspended");
         expect(client.getSnapshot().passkey?.phase).toBe("suspended");
+    });
+});
+
+describe("the time limit on a tap signed by the passkey", () => {
+    const tap = (client: MatronJournalClient): Promise<boolean> =>
+        cardWrite((signal, offClock) =>
+            client.tapItem({ item: question(), comment: null, label: "Merge" }, "k", signal, offClock),
+        );
+    // The hashing runs on real threads, so these wait on Node's own clock, not the faked one.
+    const settle = async (): Promise<void> => {
+        for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => nextTurn(resolve));
+    };
+    const until = async (called: jest.Mock): Promise<void> => {
+        for (let wait = 0; wait < 200 && called.mock.calls.length === 0; wait++) await settle();
+        expect(called).toHaveBeenCalled();
+    };
+    const later = async (ms: number): Promise<void> => {
+        jest.advanceTimersByTime(ms);
+        document.dispatchEvent(new Event("visibilitychange"));
+        await settle();
+    };
+    let approve!: (answer: unknown) => void;
+
+    beforeEach(() => {
+        jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+        credentials.get.mockReturnValue(new Promise((resolve) => (approve = resolve)));
+    });
+
+    it("sends after a prompt that stayed open for a minute, with the connection gone for part of it", async () => {
+        const api = fakeApi();
+        const sent = tap(clientWith(api, { passkey: READY }));
+        await until(credentials.get);
+        const online = jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        window.dispatchEvent(new Event("offline"));
+        await later(60_000);
+        expect(credentials.get.mock.calls[0][0].signal.aborted).toBe(false);
+        online.mockRestore();
+        approve(assertion());
+        await expect(sent).resolves.toBe(true);
+        expect(api.postItemComment).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives the write after the prompt ten seconds of its own", async () => {
+        const api = fakeApi({ postItemComment: jest.fn().mockReturnValue(new Promise(() => undefined)) });
+        const failed = jest.fn();
+        tap(clientWith(api, { passkey: READY })).catch(failed);
+        await until(credentials.get);
+        await later(9_000);
+        approve(assertion());
+        await until(api.postItemComment);
+        await later(9_999);
+        expect(failed).not.toHaveBeenCalled();
+        await later(1);
+        expect(failed).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails the write, not the prompt, when the connection is still gone", async () => {
+        const api = fakeApi();
+        const client = clientWith(api, { passkey: READY });
+        const failed = jest.fn();
+        tap(client).catch(failed);
+        await until(credentials.get);
+        const online = jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        approve(assertion());
+        await until(failed);
+        online.mockRestore();
+        expect(failed).toHaveBeenCalledTimes(1);
+        expect(api.postItemComment).not.toHaveBeenCalled();
+        expect(client.getSnapshot().passkeyBusy).toBe(false);
+    });
+
+    it("gives up on a stalled nonce after ten seconds, without a prompt", async () => {
+        const api = fakeApi({ approvalNonce: jest.fn().mockReturnValue(new Promise(() => undefined)) });
+        const client = clientWith(api, { passkey: READY });
+        const failed = jest.fn();
+        tap(client).catch(failed);
+        await until(api.approvalNonce);
+        await later(9_999);
+        expect(failed).not.toHaveBeenCalled();
+        await later(1);
+        expect(failed).toHaveBeenCalledTimes(1);
+        expect(credentials.get).not.toHaveBeenCalled();
+        expect(client.getSnapshot().passkeyBusy).toBe(false);
+    });
+
+    it("hands the caller why a closed prompt or a suspended passkey sent nothing", async () => {
+        credentials.get.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+        const refused = new JournalApiError("Forbidden", 403, "key_suspended");
+        const api = fakeApi({ postItemComment: jest.fn().mockRejectedValue(refused) });
+        const client = clientWith(api, { passkey: READY });
+        await expect(tap(client)).rejects.toBeInstanceOf(PasskeyCancelled);
+        expect(api.postItemComment).not.toHaveBeenCalled();
+        credentials.get.mockResolvedValueOnce(assertion());
+        await expect(tap(client)).rejects.toBe(refused);
+        expect(client.getSnapshot().trackerError).toBeUndefined();
     });
 });
 

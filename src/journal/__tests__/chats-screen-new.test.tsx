@@ -3411,8 +3411,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                         limits: {
                             as_of: T,
                             lines: [
-                                { id: "week_all", label: "Week (all models)", percent: 63, resets: "in 2 d" },
-                                { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 41, resets: "in 3 d" },
+                                { id: "week_all", label: "Week (all models)", percent: 63, resets: "in 2 days" },
+                                { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 41, resets: "in 3 days" },
                             ],
                         },
                     },
@@ -3429,8 +3429,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 "Claude Week",
                 "Codex Weekly",
             ]);
-            expect(panel.textContent).toContain("63% · resets in 2 d");
-            expect(panel.textContent).toContain("41% · resets in 3 d");
+            expect(panel.textContent).toContain("63% · resets in 2 days");
+            expect(panel.textContent).toContain("41% · resets in 3 days");
             expect(panel.textContent).not.toContain("not reported");
             expect(panel.textContent).not.toContain("5-hour");
         },

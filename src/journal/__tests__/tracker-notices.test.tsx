@@ -225,7 +225,12 @@ describe("Notice items", () => {
         expect(seen.textContent).toBe("Seen");
         await act(async () => seen.click());
 
-        expect(postItemComment).toHaveBeenCalledWith(9, { action: "Seen", body: "Seen" }, expect.any(String));
+        expect(postItemComment).toHaveBeenCalledWith(
+            9,
+            { action: "Seen", body: "Seen" },
+            expect.any(String),
+            expect.any(AbortSignal),
+        );
         expect(container.querySelector(".mj_TrackerStatusPill")?.textContent).toBe("Closed · Done");
         expect(container.querySelector(".mj_TrackerItemActions")).toBeNull();
         unsubscribe();

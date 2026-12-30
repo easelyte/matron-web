@@ -597,7 +597,7 @@ describe("NewSessionSheet", () => {
             return match;
         }
 
-        it("counts down to a reset more than six hours off", async () => {
+        it("counts the days to a reset over a day off, once, with the full time on hover", async () => {
             const client = new MatronJournalClient();
             const now = Date.now();
             const status = statusFor(now);
@@ -613,8 +613,9 @@ describe("NewSessionSheet", () => {
             rendered = await render(React.createElement(NewSessionSheet, { client, onClose: jest.fn() }));
 
             const lines = [...listItem(rendered.container, "Box A").querySelectorAll(".mj_NewSessionSheet_usageLine")];
-            expect(lines[0].textContent).toBe("Session 13% · resets 30m");
-            expect(lines[1].textContent).toMatch(/^Week \(all models\) 22% · resets \w{3} \d{1,2}(am|pm) · in 30h$/);
+            expect(lines[0].textContent).toMatch(/^Session 13% · resets \d{1,2}(:\d\d)?[ap]m$/);
+            expect(lines[1].textContent).toBe("Week (all models) 22% · resets in 1 day");
+            expect(lines[1].getAttribute("title")).toMatch(/^\w{3} \w{3} \d{1,2}, \d{1,2}:\d\d\s[AP]M /);
         });
 
         it("renders limits, reset times, live sessions, disk and an as-of caption under a box", async () => {
@@ -627,7 +628,7 @@ describe("NewSessionSheet", () => {
             const boxA = listItem(rendered.container, "Box A");
             const lines = [...boxA.querySelectorAll(".mj_NewSessionSheet_usageLine")].map((line) => line.textContent);
             expect(lines).toEqual([
-                "Session 13% · resets 30m",
+                expect.stringMatching(/^Session 13% · resets \d{1,2}(:\d\d)?[ap]m$/),
                 "Week (all models) 22%",
                 "Week (Fable) 24% · resets Oct 1 at 1am",
                 "5 live sessions",
@@ -699,7 +700,7 @@ describe("NewSessionSheet", () => {
 
             expect(rendered.container.textContent).toContain("Start on Box A");
             expect(rendered.container.querySelector(".mj_NewSessionSheet_usage")).not.toBeNull();
-            expect(rendered.container.textContent).toContain("Session 13% · resets 30m");
+            expect(rendered.container.textContent).toMatch(/Session 13% · resets \d{1,2}(:\d\d)?[ap]m/);
             expect(rendered.container.textContent).toContain("as of 5m ago");
         });
     });

@@ -295,7 +295,7 @@ describe("header compact + limits-reset (fork features)", () => {
         expect(busy.textContent).toContain("Compacting");
     });
 
-    it("header shows the usage-window reset countdown instead of the workdir path", async () => {
+    it("header shows the usage-window reset time instead of the workdir path", async () => {
         const client = signedInClient();
         internals(client).state = {
             ...client.getSnapshot(),
@@ -318,7 +318,7 @@ describe("header compact + limits-reset (fork features)", () => {
         const reset = rendered.container.querySelector(".mj_HeaderLimitsReset");
         // Only the 5-hour window is present → a single value, no "/" divider.
         expect(reset?.textContent).toContain("resets");
-        expect(reset?.textContent).toMatch(/resets\s+\d+h\d\d/); // "resets 3h00"
+        expect(reset?.textContent).toMatch(/resets \d{1,2}(:\d\d)?[ap]m/); // "resets 3pm"
         expect(reset?.textContent).not.toContain("/");
         // The old workdir segment is gone — path never rendered.
         expect(rendered.container.querySelector(".mj_HeaderWorkdir")).toBeNull();
@@ -354,7 +354,7 @@ describe("header compact + limits-reset (fork features)", () => {
         // Both windows → "resets <5h token> / <weekly token>" (bare values, "/" divider).
         expect(reset?.textContent).toContain("resets");
         expect(reset?.textContent).toContain("/");
-        expect(reset?.textContent).toMatch(/resets\s+\d+h\d\d\s+\//); // 5h countdown leads
+        expect(reset?.textContent).toMatch(/^resets \d{1,2}(:\d\d)?[ap]m \/ in 4 days$/); // the 5h time leads
     });
 });
 

@@ -1209,12 +1209,14 @@ export class JournalApi {
         id: string | number,
         body: TrackerCommentWrite,
         idemKey?: string,
+        signal?: AbortSignal,
     ): Promise<{ item: TrackerItem; comment: TrackerComment; link?: string; web_link?: string }> {
         return this.json<{ item: TrackerItem; comment: TrackerComment; link?: string; web_link?: string }>(
             `/items/${encodeTrackerId(id)}/comments`,
             {
                 method: "POST",
                 body,
+                signal,
                 ...idempotencyHeader(idemKey),
             },
         );
@@ -1339,8 +1341,8 @@ export class JournalApi {
     }
 
     /** POST /approvals/nonce — a single-use nonce for one signed statement, good for five minutes. */
-    public approvalNonce(): Promise<{ nonce: string; expires_at: number }> {
-        return this.json<{ nonce: string; expires_at: number }>("/approvals/nonce", { method: "POST" });
+    public approvalNonce(signal?: AbortSignal): Promise<{ nonce: string; expires_at: number }> {
+        return this.json<{ nonce: string; expires_at: number }>("/approvals/nonce", { method: "POST", signal });
     }
 
     /**

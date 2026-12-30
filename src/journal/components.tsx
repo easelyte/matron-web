@@ -35,6 +35,8 @@ import {
     agentConsentButtons,
     isAnswerableAgentSpawn,
     PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS,
+    CARD_SEND_FAILED,
+    cardWrite,
     PromptTerminalGlyph,
     promptCardHeader,
     promptStatus,
@@ -46,6 +48,7 @@ import {
     agentChatCardKey,
     agentChatFromLabel,
     agentChatHeadline,
+    agentChatRequesterLabel,
     agentChatToLabel,
     type AgentChatDecision,
     type AgentChatRequest,
@@ -371,6 +374,7 @@ import {
     sessionFooter,
     normalizePercent,
     resetDisplay,
+    resetTitle,
     sampleAgeMs,
     usageAccessibleLabel,
     usageShortLabel,
@@ -2927,11 +2931,12 @@ export function UsageCluster({
                             ? "usage unknown"
                             : `${norm}% used${rawPair ? `, ${rawPair}` : ""}${reset ? `, resets ${reset}` : ""}`;
                     // Hover title carries the raw pair (a11y-adjacent affordance) alongside
-                    // any reset countdown; the visible figure is the percent only. Stale host
+                    // the full reset time; the visible figure is the percent only. Stale host
                     // readings append their sample age so the muted state is explained on hover.
-                    const titleParts = [rawPair, reset ? `resets ${reset}` : undefined].filter(Boolean);
+                    const fullReset = resetTitle(limit.resets_at, limit.resets_at_ms) ?? reset;
+                    const titleParts = [rawPair, fullReset && `resets ${fullReset}`].filter(Boolean);
                     const title =
-                        (titleParts.length ? titleParts.join(", ") : "") +
+                        titleParts.join(", ") +
                         (stale ? `${titleParts.length ? "" : accessibleLabel}${staleSuffix}` : "");
                     return (
                         <div
@@ -4280,40 +4285,27 @@ function pick5hResetLimit(
     return limits.find((limit) => limit.id === "session" && hasResetTime(limit));
 }
 
-// Header subtitle countdown that replaces the workdir path: shows BOTH usage
-// windows when present — "resets 5h 3h05 / wk Wed 5pm" — the 5-hour session limit and the
-// weekly (all-models) limit. Shows a single segment when only one window carries a reset,
-// and falls back to the prior soonest-reset chip for frames with neither (a bare rate
-// limit). Renders nothing when no usage-window reset is available. Same reset data as the
-// pressure bars — no new source.
-function LimitsResetIndicator({ limits }: { limits: SessionStatus["limits"] }): React.ReactElement | null {
+// Header subtitle that replaces the workdir path: when BOTH usage windows reset, if present:
+// "resets 3pm / in 6 d", the 5-hour session limit always before the weekly (all-models) one. With
+// neither in the frame, the soonest other listed reset (a bare rate limit). Bare values, no "5h"/"wk"
+// labels; the tooltip has the full times. Renders nothing when no reset is known. Same reset data as
+// the pressure bars — no new source.
+function LimitsResetIndicator({ limits = [] }: { limits: SessionStatus["limits"] }): React.ReactElement | null {
     const now = useMinuteClock();
-    const fiveHLimit = limits ? pick5hResetLimit(limits) : undefined;
-    const weekLimit = limits ? pickWeekResetLimit(limits) : undefined;
-    const fiveH = fiveHLimit ? resetDisplay(fiveHLimit.resets_at, fiveHLimit.resets, now, fiveHLimit.resets_at_ms) : "";
-    const week = weekLimit ? resetDisplay(weekLimit.resets_at, weekLimit.resets, now, weekLimit.resets_at_ms) : "";
-    if (fiveH || week) {
-        // Compact: bare values, no inline "5h"/"wk" labels — the short countdown reads as the
-        // 5-hour window and the weekday/absolute token as the weekly one. The tooltip carries
-        // the semantics. Order is always 5h then weekly.
-        const value = [fiveH, week].filter(Boolean).join(" / ");
-        return (
-            <span className="mj_HeaderLimitsReset" title="Usage-window limits reset — 5-hour / weekly">
-                {`resets ${value}`}
-            </span>
-        );
-    }
-    // Neither the 5h nor a weekly window is in this frame — preserve the prior single chip
-    // (the soonest listed reset, e.g. a bare model/fbl rate limit).
-    const fallback = limits ? pickResetLimit(limits) : undefined;
-    const value = fallback ? resetDisplay(fallback.resets_at, fallback.resets, now, fallback.resets_at_ms) : "";
-    if (!value) return null;
-    // resetDisplay yields a relative token ("3h05", "45m") or an absolute one ("Wed 5pm",
-    // "now"); only the relative digit-leading form reads well with the "in" preposition.
-    const label = /^\d/.test(value) ? `limits reset in ${value}` : `limits reset ${value}`;
+    const known = (picked: ReturnType<typeof pickResetLimit>[]): { text: string; full: string }[] =>
+        picked.flatMap((limit) => {
+            const text = limit ? resetDisplay(limit.resets_at, limit.resets, now, limit.resets_at_ms) : "";
+            return text ? { text, full: resetTitle(limit!.resets_at, limit!.resets_at_ms) ?? text } : [];
+        });
+    let windows = known([pick5hResetLimit(limits), pickWeekResetLimit(limits)]);
+    if (!windows.length) windows = known([pickResetLimit(limits)]);
+    if (!windows.length) return null;
     return (
-        <span className="mj_HeaderLimitsReset" title="Usage-window limits reset">
-            {label}
+        <span
+            className="mj_HeaderLimitsReset"
+            title={`Usage-window limits reset ${windows.map(({ full }) => full).join(" / ")}`}
+        >
+            {`resets ${windows.map(({ text }) => text).join(" / ")}`}
         </span>
     );
 }
@@ -5550,24 +5542,14 @@ function PromptDeniedGlyph(): React.ReactElement {
     );
 }
 
-type AgentChatLocalPhase = { kind: "idle" } | { kind: "sending" } | { kind: "failed"; message: string };
-
-type AgentChatAnswerOutcome =
-    { kind: "settled"; answer: RememberedAgentChatAnswer } | { kind: "failed"; message: string };
+type AgentChatLocalPhase = { kind: "idle" } | { kind: "sending"; decision?: AgentChatDecision } | { kind: "failed" };
 
 // Answers still in flight, keyed by answers scope + card. Module-level so they outlive the card:
 // the request is never aborted on unmount, and a remounted card follows it instead of drawing
 // its buttons again (a second tap would race the first, and its 409 read as "expired").
-const agentChatAnswersInFlight = new Map<string, Promise<AgentChatAnswerOutcome>>();
+const agentChatAnswersInFlight = new Map<string, Promise<RememberedAgentChatAnswer | undefined>>();
 
 const noopAgentChatAnswer = (_decision: AgentChatDecision): Promise<unknown> => Promise.resolve();
-
-// A transport failure surfaces as a JournalApiError with status 0.
-function agentChatErrorMessage(error: unknown): string {
-    if (error instanceof JournalApiError && error.status === 404) return "That request is gone.";
-    if (error instanceof JournalApiError && error.status !== 0) return "The server refused that answer.";
-    return "Couldn't reach the server — check your connection and try again.";
-}
 
 function rememberedResolution(answer: RememberedAgentChatAnswer | undefined): AgentChatResolution | undefined {
     if (answer === undefined) return undefined;
@@ -5601,7 +5583,7 @@ function AgentChatRequestCard({
     /** Where this session's answers are remembered (agentChatAnswersScope). */
     answersScope?: string;
     isReadOnly?: boolean;
-    onAnswer?: (decision: AgentChatDecision) => Promise<unknown>;
+    onAnswer?: (decision: AgentChatDecision, signal: AbortSignal) => Promise<unknown>;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
     const cardKey = agentChatCardKey(event);
@@ -5614,15 +5596,11 @@ function AgentChatRequestCard({
     );
     const mountedRef = useRef(false);
 
-    const follow = useCallback((flight: Promise<AgentChatAnswerOutcome>): void => {
-        void flight.then((outcome) => {
+    const follow = useCallback((flight: Promise<RememberedAgentChatAnswer | undefined>): void => {
+        void flight.then((answer) => {
             if (!mountedRef.current) return;
-            if (outcome.kind === "failed") {
-                setPhase({ kind: "failed", message: outcome.message });
-            } else {
-                setRemembered(outcome.answer);
-                setPhase({ kind: "idle" });
-            }
+            if (answer) setRemembered(answer);
+            setPhase({ kind: answer ? "idle" : "failed" });
         });
     }, []);
 
@@ -5641,43 +5619,41 @@ function AgentChatRequestCard({
 
     const handleAnswer = (decision: AgentChatDecision): void => {
         if (settled || agentChatAnswersInFlight.has(flightKey)) return;
-        setPhase({ kind: "sending" });
-        const flight = onAnswer(decision)
+        setPhase({ kind: "sending", decision });
+        const flight = cardWrite((signal) => onAnswer(decision, signal))
             .then(
-                (): AgentChatAnswerOutcome => ({ kind: "settled", answer: decision }),
-                (error: unknown): AgentChatAnswerOutcome =>
-                    error instanceof JournalApiError && error.status === 409
-                        ? { kind: "settled", answer: "expired" }
-                        : { kind: "failed", message: agentChatErrorMessage(error) },
+                () => decision,
+                (error: unknown) =>
+                    error instanceof JournalApiError && (error.status === 409 || error.status === 404)
+                        ? ("expired" as const)
+                        : undefined,
             )
-            .then((outcome): AgentChatAnswerOutcome => {
+            .then((answer) => {
                 agentChatAnswersInFlight.delete(flightKey);
-                if (outcome.kind === "settled") {
-                    rememberAgentChatAnswer(answersScope, cardKey, outcome.answer);
-                    // A 409 never overwrites a decision already remembered for this card.
-                    const stored = rememberedAgentChatAnswer(answersScope, cardKey);
-                    return stored ? { kind: "settled", answer: stored } : outcome;
-                }
-                return outcome;
+                if (!answer) return;
+                rememberAgentChatAnswer(answersScope, cardKey, answer);
+                // A stale request never overwrites a decision already remembered for this card.
+                return rememberedAgentChatAnswer(answersScope, cardKey) ?? answer;
             });
         agentChatAnswersInFlight.set(flightKey, flight);
         follow(flight);
     };
 
-    const sending = !settled && phase.kind === "sending";
+    const sending = !settled && phase.kind === "sending" && (phase.decision ?? true);
+    const failure = !settled && phase.kind === "failed" && promptStatus("failed", CARD_SEND_FAILED);
     const fields: Array<[string, string, string]> = [
         ["from", "From", agentChatFromLabel(request)],
         ["to", "To", agentChatToLabel(request)],
     ];
-    if (request.topic) fields.push(["about", "About", request.topic]);
-    if (request.justification) fields.push(["why", "Why", request.justification]);
+    if (request.topic) fields.push(["about", "Topic", request.topic]);
+    if (request.justification)
+        fields.push(["why", `Why, in ${agentChatRequesterLabel(request)}'s words`, request.justification]);
 
     if (skin)
         return (
             <skin.SystemCard
                 icon={<skin.RoomsGlyph />}
-                title={`${request.fromName || "Assistant"} · ${request.ask === "join" ? "Join chat" : "Chat request"}${request.topic ? " · " + request.topic : ""}`}
-                where={request.toName}
+                title={agentChatHeadline(request)}
                 status={
                     settled
                         ? settled.kind === "expired"
@@ -5702,7 +5678,7 @@ function AgentChatRequestCard({
                 }
             >
                 {sending && promptStatus("pending", "Sending…")}
-                {!settled && phase.kind === "failed" && <div role="alert">{phase.message}</div>}
+                {failure}
                 {settled?.kind === "answered" && coordinatorDecision && (
                     <span title={agentChatOutcomeText(settled, coordinatorDecision)}>
                         {agentChatOutcomeText(settled, coordinatorDecision)}
@@ -5730,14 +5706,7 @@ function AgentChatRequestCard({
             </div>
             {!isReadOnly && !settled && agentConsentButtons(skin, sending, handleAnswer, "Decline")}
             {sending && promptStatus("pending", "Sending…")}
-            {!settled && phase.kind === "failed" && (
-                <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Answered" style={{ color: "var(--mj-color-text-critical-primary)" }}>
-                        {phase.message}
-                    </span>
-                </div>
-            )}
+            {failure}
             {settled?.kind === "answered" && (
                 <div
                     className={`mj_PromptResolved ${settled.approved ? "mj_PromptResolved_allowed" : "mj_PromptResolved_denied"}`}
@@ -6786,8 +6755,8 @@ export function EventContent({
                         coordinatorDecision={coordinatorDecisions.get(agentChatCardKey(event))}
                         answersScope={agentChatAnswersScope(client.getSnapshot().session)}
                         isReadOnly={isReadOnly}
-                        onAnswer={(decision) =>
-                            client.answerAgentChat(request.roomId, request.targetDeviceId, decision)
+                        onAnswer={(decision, signal) =>
+                            client.answerAgentChat(request.roomId, request.targetDeviceId, decision, signal)
                         }
                     />
                 );

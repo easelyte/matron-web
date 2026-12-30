@@ -151,10 +151,10 @@ describe("the new look's item detail", () => {
         expect(times).toEqual(["14 min ago", "6 min ago"]);
     });
 
-    it("asks an open approval's question in the reply field, with a plus and an up arrow", async () => {
+    it("tells readers to tap to decide an open approval, with a plus and an up arrow", async () => {
         await mount("new", question({ labels: ["consent"], actions: ["Approve", "Decline"] }));
         const field = container!.querySelector<HTMLTextAreaElement>(".mj_TrackerComposer_input")!;
-        expect(field.placeholder).toBe("Ask a question first…");
+        expect(field.placeholder).toBe("Tap to decide…");
         expect(container!.querySelector(".mj_TrackerComposer_send path")!.getAttribute("d")).toContain("M12 19V6");
         expect(container!.querySelector(".mj_TrackerFields")?.textContent ?? "").not.toContain("consent");
     });
