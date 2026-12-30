@@ -324,7 +324,7 @@ export default (_environment, arguments_) => {
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:ImageCardInfo\.tsx|image-card-info\.pcss|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/]NewVoiceRecordingBar\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:Avatar\.(?:tsx|pcss)|avatar-image\.ts|tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:ImageCardInfo\.tsx|image-card-info\.pcss|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx|chats[\\/](?:NewVoiceRecordingBar\.tsx|voice-wave\.(?:tsx|pcss))))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

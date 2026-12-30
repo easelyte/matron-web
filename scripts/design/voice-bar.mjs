@@ -14,7 +14,9 @@ import { openPage, serve, OUT } from "./lib.mjs";
 const { server, base } = await serve();
 const browser = await chromium.launch();
 const failures = [];
+let checked = 0;
 const check = (label, condition) => {
+    checked++;
     if (!condition) failures.push(label);
 };
 const row = ".mj_VoiceRecording";
@@ -46,8 +48,8 @@ async function fixture(width, theme, look = "new", review = true) {
             }
         }
         // Observe the real decoder without replacing its result or the MediaRecorder.
-        const decode = AudioContext.prototype.decodeAudioData;
-        AudioContext.prototype.decodeAudioData = async function (...args) {
+        const decode = OfflineAudioContext.prototype.decodeAudioData;
+        OfflineAudioContext.prototype.decodeAudioData = async function (...args) {
             const buffer = await decode.apply(this, args);
             document.documentElement.dataset.voiceDuration = String(buffer.duration);
             return buffer;
@@ -58,11 +60,18 @@ async function fixture(width, theme, look = "new", review = true) {
             const destination = ctx.createMediaStreamDestination();
             const oscillator = ctx.createOscillator();
             const gain = ctx.createGain();
-            oscillator.frequency.value = 440;
+            oscillator.frequency.value = 133;
             oscillator.connect(gain).connect(destination);
             oscillator.start();
-            for (let i = 0; i < 300; i++) {
-                gain.gain.setValueAtTime(0.04 + ((i * 7) % 10) * 0.09, ctx.currentTime + i / 10);
+            const stresses = [0.045, 0.12, 0.08, 0, 0.2, 0.09, 0.16, 0, 0, 0.05, 0.14, 0.32, 0.11, 0];
+            const start = ctx.currentTime;
+            gain.gain.value = 0;
+            for (let i = 0; i < 150; i++) {
+                const at = start + i * 0.22;
+                oscillator.frequency.setValueAtTime(116 + ((i * 13) % 46), at);
+                gain.gain.setValueAtTime(0, at);
+                gain.gain.linearRampToValueAtTime(stresses[i % stresses.length], at + 0.05);
+                gain.gain.linearRampToValueAtTime(0, at + 0.18);
             }
             const track = destination.stream.getAudioTracks()[0];
             const stop = track.stop.bind(track);
@@ -85,7 +94,7 @@ const read = (page) =>
         const style = (e) => getComputedStyle(e);
         const capsule = el.closest(".mj_Composer_wrapper");
         const dot = el.querySelector(".mj_VoiceRecording_dot");
-        const wave = el.querySelector(".mj_VoiceRecording_waveform");
+        const wave = el.querySelector(".mn_VoiceWave_bars, .mj_VoiceRecording_waveform");
         const time = el.querySelector(".mj_VoiceRecording_time");
         const midpoint = (e) => rect(e).y + rect(e).height / 2;
         const bars = [...(wave?.querySelectorAll("i") ?? [])].map((bar) => ({
@@ -104,7 +113,7 @@ const read = (page) =>
             return value;
         };
         const primary = el.querySelector(".mj_VoiceRecording_stop");
-        const head = wave?.querySelector(".mn_VoiceHead");
+        const slider = el.querySelector(".mn_VoiceWave input");
         return {
             inset: dot ? rect(dot).x - rect(capsule).x : null,
             dot: dot
@@ -131,19 +140,32 @@ const read = (page) =>
             primary: style(primary).backgroundColor,
             accent: color("--matron-accent-fill"),
             fail: color("--matron-status-failed"),
-            tertiary: color("--matron-text-tertiary"),
             secondary: color("--matron-text-secondary"),
             sunken: color("--matron-surface-sunken"),
             bars,
             canvas: wave?.tagName === "CANVAS",
             waveGap: wave ? style(wave).gap : null,
             waveWidth: wave ? rect(wave).width : null,
-            head: head
-                ? { w: rect(head).width, x: rect(head).x - rect(wave).x, color: style(head).backgroundColor }
-                : null,
+            waveX: wave ? rect(wave).x : null,
+            waveCenter: wave ? midpoint(wave) - midpoint(el) : null,
+            timeCenter: midpoint(time) - midpoint(el),
+            rowHeight: rect(el).height,
+            hitHeight: slider ? rect(slider).height : null,
         };
     });
 function layout(label, m, width, count) {
+    check(label + " wave and time centred", Math.abs(m.waveCenter) < 0.5 && Math.abs(m.timeCenter) < 0.5);
+    check(
+        label + " 3px bars and 2px gaps fill the width",
+        m.bars.length === Math.floor((m.waveWidth + 2) / 5) &&
+            m.waveGap === "2px" &&
+            m.bars.every((b, i) => b.w === 3 && (!i || b.x - m.bars[i - 1].x >= 4.95)) &&
+            Math.abs(m.bars[0]?.x - m.waveX) < 0.5 &&
+            Math.abs(m.bars.at(-1)?.x + 3 - m.waveX - m.waveWidth) < 0.5,
+    );
+    if (count === 4 && width === 390) {
+        check(label + " full-height slider target", m.hitHeight >= 44 && m.hitHeight === m.rowHeight);
+    }
     const size = width === 390 ? 44 : 36;
     check(
         label + " button sizes, glyph sizes and centres",
@@ -199,15 +221,9 @@ try {
                 );
                 check(
                     label + " live wave",
-                    after.bars.length > before.bars.length &&
-                        new Set(after.bars.map((b) => b.h)).size > 2 &&
-                        after.bars.every(
-                            (b, i) =>
-                                b.w === 3 &&
-                                b.color === after.accent &&
-                                (!i || Math.abs(b.x - after.bars[i - 1].x - 5) < 0.5),
-                        ) &&
-                        after.waveGap === "2px",
+                    new Set(after.bars.map((b) => b.h)).size > 2 &&
+                        after.bars.every((b) => b.color === after.accent && b.opacity === "1") &&
+                        JSON.stringify(before.bars) !== JSON.stringify(after.bars),
                 );
                 await page.getByRole("button", { name: "Discard recording" }).hover();
                 const hovered = await read(page);
@@ -223,8 +239,8 @@ try {
                     // Once the row fills, the oldest level drops out on every new sample.
                     await page.waitForFunction(
                         () => {
-                            const wave = document.querySelector(".mj_VoiceRecording_waveform");
-                            return wave.querySelectorAll("i").length === Math.floor(wave.clientWidth / 5);
+                            const wave = document.querySelector(".mn_VoiceWave_bars");
+                            return [...wave.querySelectorAll("i")].slice(-3).some((bar) => bar.offsetHeight > 3);
                         },
                         null,
                         { timeout: 10000 },
@@ -271,7 +287,7 @@ try {
                 const duration = await page.evaluate(() => Number(document.documentElement.dataset.voiceDuration));
                 const durationLabel = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`;
                 await page.waitForFunction((expected) => {
-                    const waveform = document.querySelector(".mj_VoiceRecording_waveform");
+                    const waveform = document.querySelector(".mn_VoiceWave_bars");
                     return (
                         waveform.querySelectorAll("i").length > 10 &&
                         document.querySelector(".mj_VoiceRecording_time").textContent === expected
@@ -282,33 +298,37 @@ try {
                 layout(label + " review", review, width, 4);
                 check(
                     label + " review waveform",
-                    review.bars.length === Math.floor(review.waveWidth / 5) &&
-                        new Set(review.bars.map((b) => b.h)).size > 2 &&
-                        review.bars.every((b) => b.color === review.tertiary && b.opacity === "0.65"),
+                    new Set(review.bars.map((b) => b.h)).size > 2 &&
+                        review.bars.every((b) => b.color === review.accent && Number(b.opacity) < 1),
                 );
-                console.log(
-                    label + " review",
-                    JSON.stringify({
-                        buttons: review.buttons,
-                        bars: review.bars.length,
-                        distinctHeights: new Set(review.bars.map((b) => b.h)).size,
-                        time: review.time,
-                        head: review.head,
-                    }),
+                const audio = page.locator(row + " audio");
+                const slider = page.getByRole("slider", { name: "Seek voice recording" });
+                const box = await slider.boundingBox();
+                const nativeDuration = await audio.evaluate(
+                    (el) => el.duration === Infinity && el.src.startsWith("blob:"),
                 );
-                check(label + " playhead", review.head?.w === 1 && review.head.color === review.accent);
-                await reviewButton.click();
-                await page.waitForFunction(() => {
-                    const wave = document.querySelector(".mj_VoiceRecording_waveform");
-                    return wave.querySelector("i.mn_VoicePlayed") && wave.querySelector("i:not(.mn_VoicePlayed)");
-                });
+                check(label + " MediaRecorder WebM reports endless duration", nativeDuration);
+                await slider.click({ position: { x: box.width * 0.35, y: 3 } });
+                const start = Number(await slider.inputValue());
+                await page.waitForFunction((expected) => {
+                    const el = document.querySelector(".mn_VoiceReview audio");
+                    return !el.seeking && Math.abs(el.currentTime - expected) < 0.15;
+                }, start);
+                check(
+                    label + " seeking before play moved the actual audio",
+                    start > duration * 0.28 && start < duration * 0.43,
+                );
                 const played = await read(page);
                 check(
                     label + " playback progress",
-                    played.head?.x > 0 &&
-                        played.bars.some((b) => b.color === played.accent && b.opacity === "1") &&
-                        played.bars.some((b) => b.color === played.tertiary && b.opacity === "0.65"),
+                    played.bars.some((b) => b.color === played.accent && b.opacity === "1") &&
+                        played.bars.some((b) => b.color === played.accent && Number(b.opacity) < 1),
                 );
+                await reviewButton.click();
+                await page.waitForFunction((expected) => {
+                    const el = document.querySelector(".mn_VoiceReview audio");
+                    return !el.paused && el.currentTime >= expected + 0.15;
+                }, start);
                 await page.getByRole("button", { name: "Pause", exact: true }).click();
                 await reviewButton.waitFor();
                 await page.mouse.move(0, 0);
@@ -367,5 +387,6 @@ try {
     await browser.close();
     server.close();
 }
+console.log(`voice-bar: ${checked - failures.length}/${checked} checks passed`);
 for (const failure of failures) console.error(failure);
 assert.equal(failures.length, 0, "voice bar design regressions");

@@ -384,35 +384,8 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_waveform {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    height: var(--matron-height-control);
-    gap: var(--matron-space-1);
-    overflow: hidden;
-}
-
-[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_waveform i {
-    flex: 0 0 3px;
-    border-radius: var(--matron-radius-chip);
-    background: var(--matron-accent-fill);
-}
-
-[data-look="new"] .mn_VoiceReview .mj_VoiceRecording_waveform i:not(.mn_VoicePlayed) {
-    background: var(--matron-text-tertiary);
-    opacity: 0.65;
-}
-
-[data-look="new"] .mn_VoiceHead {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: var(--matron-border-hair);
-    background: var(--matron-accent-fill);
+[data-look="new"] .mn_VoiceRecording .mn_VoiceWave {
+    color: var(--matron-accent-fill);
 }
 
 [data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_time {

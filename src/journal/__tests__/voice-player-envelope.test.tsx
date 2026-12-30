@@ -5,69 +5,137 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { createRef } from "react";
-import { act } from "react";
+import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { VoicePlayer } from "../new/chats/VoicePlayer";
+import { resampleVoiceLevels, scaleVoiceLevels } from "../new/chats/voice-wave";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let container: HTMLDivElement;
 let root: Root;
+let width: number;
+let resize: () => void;
+const { fetch, OfflineAudioContext, ResizeObserver } = window;
 
 beforeEach(() => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
+    width = 98;
+    jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, width, 28));
+    window.ResizeObserver = class {
+        public constructor(callback: ResizeObserverCallback) {
+            resize = () => callback([], this);
+        }
+        public observe = jest.fn();
+        public unobserve = jest.fn();
+        public disconnect = jest.fn();
+    };
+    window.fetch = jest.fn().mockResolvedValue({ arrayBuffer: async () => new ArrayBuffer(8) });
 });
 
 afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
-    delete (window as unknown as Record<string, unknown>).OfflineAudioContext;
+    Object.assign(window, { fetch, OfflineAudioContext, ResizeObserver });
     jest.restoreAllMocks();
 });
 
-/** A recording 12 seconds long whose loudness rises over its length. */
-function stubDecoding(): void {
-    const samples = Float32Array.from({ length: 2200 }, (_, i) => (i / 2200) * (i % 2 ? 1 : -1));
-    (global as unknown as { fetch: unknown }).fetch = jest.fn().mockResolvedValue({
-        arrayBuffer: async () => new ArrayBuffer(8),
+const heights = () =>
+    [...container.querySelectorAll<HTMLElement>(".mn_VoiceWave_bars i")].map((bar) => parseFloat(bar.style.height));
+
+function stubDecoder() {
+    const samples = Float32Array.from({ length: 2200 }, (_, i) => (i / 2200) * (i % 2 ? 0.1 : -0.1));
+    const decodeAudioData = jest.fn().mockResolvedValue({
+        length: samples.length,
+        duration: 12.4,
+        numberOfChannels: 1,
+        getChannelData: () => samples,
     });
-    (window as unknown as Record<string, unknown>).OfflineAudioContext = class {
-        public decodeAudioData = async (): Promise<unknown> => ({
-            length: samples.length,
-            duration: 12.4,
-            numberOfChannels: 1,
-            getChannelData: () => samples,
-        });
-    };
+    Object.assign(window, {
+        OfflineAudioContext: class {
+            public decodeAudioData = decodeAudioData;
+        },
+    });
+    return decodeAudioData;
 }
 
-it("shows the recording's real wave and length, though the audio element reports no length", async () => {
-    stubDecoding();
+it("preserves speech levels despite a spike and leaves silence and near-silence flat", () => {
+    const levels = scaleVoiceLevels([0, ...Array(25).fill(0.06), 0.95]);
+    expect(levels[0]).toBe(0);
+    expect(levels[1]).toBeGreaterThan(85);
+    expect(levels.at(-1)).toBe(100);
+    expect(scaleVoiceLevels([0, 0.0001, 0.002])).toEqual([0, 0, 0]);
+});
+
+it("resamples the envelope without moving the loud and quiet parts", () => {
+    expect(resampleVoiceLevels([0, 20, 80, 100, 20, 0], 3)).toEqual([10, 90, 10]);
+    expect(resampleVoiceLevels([0, 40, 100], 6)).toEqual([0, 0, 40, 40, 100, 100]);
+});
+
+it("uses the recording's envelope and duration for endless WebM and resizes without decoding again", async () => {
+    const decode = stubDecoder();
     const audioRef = createRef<HTMLAudioElement>();
     await act(async () => root.render(<VoicePlayer url="blob:voice" name="Voice note" audioRef={audioRef} />));
-    const audio = container.querySelector("audio")!;
-    // A recording made in the browser has no length in its header.
+    const audio = audioRef.current!;
     Object.defineProperty(audio, "duration", { value: Infinity });
     await act(async () => audio.dispatchEvent(new Event("durationchange")));
 
     expect(container.querySelector(".mn_VoicePlayer_duration")?.textContent).toBe("0:12");
-    const heights = [...container.querySelectorAll<HTMLElement>(".mn_VoicePlayer_wave i")].map((bar) =>
-        parseFloat(bar.style.height),
-    );
-    expect(heights).toHaveLength(22);
-    // Quiet at the start, loudest at the end: not the evenly random placeholder bars.
-    expect(heights[0]).toBeLessThan(25);
-    expect(heights[21]).toBeCloseTo(88, 0);
-    expect(heights[21]).toBeGreaterThan(heights[10]);
+    expect(heights()).toHaveLength(20);
+    expect(heights()[0]).toBeLessThan(20);
+    expect(heights().at(-1)).toBeGreaterThan(heights()[10]);
+
+    width = 48;
+    await act(async () => resize());
+    expect(heights()).toHaveLength(10);
+    expect(heights().at(-1)).toBeGreaterThan(heights()[5]);
+    expect(decode).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the placeholder bars and an unknown length when the recording cannot be decoded", async () => {
+it("seeks before play and with the keyboard, and follows timeupdate", async () => {
+    stubDecoder();
     const audioRef = createRef<HTMLAudioElement>();
     await act(async () => root.render(<VoicePlayer url="blob:voice" name="Voice note" audioRef={audioRef} />));
-    expect(container.querySelectorAll(".mn_VoicePlayer_wave i")).toHaveLength(22);
+    const audio = audioRef.current!;
+    const input = container.querySelector<HTMLInputElement>("input")!;
+    expect(input.getAttribute("aria-label")).toBe("Seek Voice note");
+    expect(input.getAttribute("aria-valuetext")).toBe("0:00 of 0:12");
+    expect(container.querySelectorAll(".mn_VoicePlayed")).toHaveLength(0);
+
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "3.1");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(audio.paused).toBe(true);
+    expect(audio.currentTime).toBe(3.1);
+    expect(input.getAttribute("aria-valuetext")).toBe("0:03 of 0:12");
+    expect(container.querySelectorAll(".mn_VoicePlayed")).toHaveLength(5);
+
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(audio.currentTime).toBe(4.1);
+    await act(async () => {
+        audio.currentTime = 6.2;
+        audio.dispatchEvent(new Event("timeupdate"));
+    });
+    expect(container.querySelector(".mn_VoicePlayer_duration")?.textContent).toBe("0:06");
+    expect(container.querySelectorAll(".mn_VoicePlayed")).toHaveLength(10);
+
+    await act(async () => audio.dispatchEvent(new Event("ended")));
+    expect(container.querySelector(".mn_VoicePlayer_duration")?.textContent).toBe("0:12");
+    expect(container.querySelectorAll(".mn_VoicePlayed")).toHaveLength(0);
+});
+
+it("keeps the same number of flat dots while decoding and after decoding fails", async () => {
+    stubDecoder();
+    let fail!: (error: Error) => void;
+    jest.mocked(window.fetch).mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    await act(async () => root.render(<VoicePlayer url="blob:voice" name="Voice note" audioRef={createRef()} />));
+    expect(heights()).toEqual(Array(20).fill(0));
+    await act(async () => fail(new Error("Cannot decode")));
+    expect(heights()).toEqual(Array(20).fill(0));
     expect(container.querySelector(".mn_VoicePlayer_duration")?.textContent).toBe("–:––");
+    expect(container.querySelector("input")?.disabled).toBe(true);
 });
