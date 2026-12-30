@@ -261,28 +261,18 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-size-glyph-medium);
 }
 
-[data-look="new"] .mn_VoicePlayer_wave {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    align-items: center;
-    justify-content: space-between;
-    height: var(--matron-height-button);
-}
-
-[data-look="new"] .mn_VoicePlayer_wave i {
-    flex: none;
-    width: var(--matron-space-1);
-    border-radius: var(--matron-space-1);
-    background: currentColor;
-    opacity: 0.5;
+@media (max-width: 599px) {
+    [data-look="new"] .mn_VoicePlayer {
+        min-height: var(--matron-height-glass);
+        padding-block: 0;
+    }
 }
 
 [data-look="new"] .mn_VoicePlayer_duration {
     flex: none;
     font-size: var(--matron-type-label);
     font-variant-numeric: tabular-nums;
+    text-align: right;
     opacity: 0.8;
 }
 
