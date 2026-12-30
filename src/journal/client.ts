@@ -222,6 +222,7 @@ export interface HeldSignIn {
 }
 
 const SESSION_KEY = "matron_journal_session_v1";
+const DOCUMENT_DRAFTS_KEY = "matron.doc-edits";
 const LAST_SERVER_KEY = "matron_journal_last_server";
 const SELECTED_CONVERSATION_KEY_PREFIX = "matron_journal_selected_conversation_v1";
 // The chats this window opened, newest first: where the new frame's Chats returns to. Per window
@@ -1221,7 +1222,10 @@ export class MatronJournalClient {
             // Only a refused token ends the session. Any other failure (storage that would not
             // open, a server that could not be reached) keeps it, so the next load tries again
             // instead of asking for the password.
-            if (isAuthRefusal(error)) localStorage.removeItem(SESSION_KEY);
+            if (isAuthRefusal(error)) {
+                localStorage.removeItem(DOCUMENT_DRAFTS_KEY);
+                localStorage.removeItem(SESSION_KEY);
+            }
             // Still signed in, so no password is asked for: another tab would take a new sign-in for
             // a sign-out, and clear the stored session and queue as it goes.
             const olderTab = error instanceof OlderTabError;
@@ -1625,6 +1629,7 @@ export class MatronJournalClient {
         // The archived-conversations key is deliberately left in place: it is a per-device
         // preference that re-login should restore. Clearing it here would also go unnoticed
         // by this tab, since storage events only fire in other tabs.
+        localStorage.removeItem(DOCUMENT_DRAFTS_KEY);
         localStorage.removeItem(SESSION_KEY);
         this.state = {
             ...blankState(),
@@ -2713,6 +2718,7 @@ export class MatronJournalClient {
         targetConvoId?: string,
         mentions?: PeopleMention[],
         to?: MessageTo,
+        receipt?: (localId: string, dispatched: boolean) => void,
     ): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
@@ -2797,6 +2803,7 @@ export class MatronJournalClient {
                 this.liveCommands.delete(message.localId);
                 void this.failRefusedSend(message.localId, undefined, DROPPED_COMMAND_NOTICE);
             }
+            receipt?.(message.localId, !!connection && this.dispatched.has(message.localId));
         } catch (error) {
             console.warn("matron: post-send dispatch threw", error);
         }
@@ -8537,6 +8544,7 @@ export class MatronJournalClient {
             ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
             docsEnabled: flags.docs === true,
             docsShareEnabled: flags.docs_share_v1 === true,
+            docsEditEnabled: flags.docs_edit_v1 === true,
             googleDocsEnabled: flags.google_docs_share_v1 === true,
         };
         if (Object.entries(features).some(([name, on]) => this.state[name as keyof ClientState] !== on))
@@ -8545,6 +8553,11 @@ export class MatronJournalClient {
         if (this.state.googleDocsEnabled)
             void import("./new/docs/google-cards").then(
                 (cards) => cards.start(this, (update) => this.patch(update)),
+                () => undefined,
+            );
+        if (this.state.docsEditEnabled && localStorage.getItem(DOCUMENT_DRAFTS_KEY))
+            void import("./new/docs/edit-drafts").then(
+                (drafts) => drafts.watchEditDrafts(this),
                 () => undefined,
             );
         if (hello) this.emitLive((listener) => listener.frame?.(hello));

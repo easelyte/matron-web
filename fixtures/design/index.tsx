@@ -65,7 +65,7 @@ import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
-import { homeDocs, homeDocsChat, proposalTitle } from "./docs";
+import { homeDocs, homeDocsChat, proposalEditMarkdown, proposalTitle } from "./docs";
 import { installDocsShare } from "./docs-share";
 import { googleVersion, installGoogleShare } from "./google-share-install";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
@@ -1063,6 +1063,7 @@ function mountChats(): void {
     const docsMode = params.get("docs");
     const docsShareMode = params.get("docs-share");
     const googleMode = docsShareMode?.startsWith("google-") ? docsShareMode.slice("google-".length) : undefined;
+    const editMode = docsShareMode?.startsWith("edit-") ?? false;
     const docsHome = !!docsShareMode || docsMode === "home" || docsMode === "failed" || docsMode === "confirm";
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -2799,11 +2800,21 @@ function mountChats(): void {
         selected,
         CHATS_DEMO_NOW,
         docsMode === "failed",
-        !!googleMode,
-        googleMode ? googleVersion(googleMode) : undefined,
+        !!googleMode || editMode,
+        googleMode ? googleVersion(googleMode) : editMode ? (docsShareMode !== "edit-shared" ? 6 : 7) : undefined,
+        editMode ? proposalEditMarkdown : undefined,
     );
+    if (editMode) state.conversations = state.conversations.map((chat) => ({ ...chat, agent_kind: "claude" }));
     if (docsShareMode && state.session) {
-        state.session = { ...state.session, username: docsShareMode.startsWith("received") ? "Priya" : "Alex" };
+        state.session = {
+            ...state.session,
+            username:
+                docsShareMode.startsWith("received") || docsShareMode === "edit-received-card"
+                    ? "Priya"
+                    : editMode
+                      ? "Sam"
+                      : "Alex",
+        };
         Object.assign(
             state,
             googleMode
@@ -2815,7 +2826,13 @@ function mountChats(): void {
                       CHATS_DEMO_NOW,
                       fixtureDocs.setProposalVersion,
                   )
-                : installDocsShare(client, state.session, docsShareMode, CHATS_DEMO_NOW),
+                : installDocsShare(
+                      client,
+                      state.session,
+                      docsShareMode,
+                      CHATS_DEMO_NOW,
+                      editMode ? fixtureDocs : undefined,
+                  ),
         );
     }
     (client as unknown as { state: ClientState }).state = state;

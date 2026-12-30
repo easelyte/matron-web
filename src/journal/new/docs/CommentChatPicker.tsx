@@ -6,23 +6,15 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { useId, useSyncExternalStore } from "react";
+import type { ClientState } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { ConversationChooserFilter, useConversationChooser } from "../../PinDialogs";
+import { isAgentRoomTitle } from "../../needs-you";
 import { displayTitle } from "../../SessionTag";
 import { Sheet } from "../primitives/primitives";
 
-export default function CommentChatPicker({
-    client,
-    close,
-    pick,
-}: {
-    client: MatronJournalClient;
-    close: () => void;
-    pick: (id: string) => void;
-}) {
-    const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
-    const inputId = useId();
-    const eligible = state.conversations.filter(
+export function commentChats(state: ClientState, forDocument = false) {
+    return state.conversations.filter(
         (chat) =>
             !chat.people_chat &&
             !chat.people_chat_agent &&
@@ -32,11 +24,32 @@ export default function CommentChatPicker({
             !chat.parent_convo_id &&
             !chat.participants?.length &&
             !chat.participant_convos?.length &&
-            !state.archivedIds.has(chat.id),
+            !state.archivedIds.has(chat.id) &&
+            (!forDocument ||
+                (!isAgentRoomTitle(chat.title) &&
+                    !/^(?:bridge-|room_|people_|inbound_)/.test(chat.id) &&
+                    !/:(?:sub|codex):/.test(chat.id))),
     );
-    const chooser = useConversationChooser(eligible, state.agents);
+}
+
+export default function CommentChatPicker({
+    client,
+    close,
+    pick,
+    title = "Ask Claude in a chat",
+    forDocument,
+}: {
+    client: MatronJournalClient;
+    close: () => void;
+    pick: (id: string) => void;
+    title?: string;
+    forDocument?: boolean;
+}) {
+    const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+    const inputId = useId();
+    const chooser = useConversationChooser(commentChats(state, forDocument), state.agents);
     return (
-        <Sheet className="mn_DocShare_picker" confirmation title="Ask Claude in a chat" onClose={close}>
+        <Sheet className="mn_DocShare_picker" confirmation title={title} onClose={close}>
             <ConversationChooserFilter inputId={inputId} placeholder="Search chats" chooser={chooser} />
             <div className="mn_DocShare_contacts" role="group" aria-label="Your chats">
                 {chooser.view.conversations.map((chat) => (

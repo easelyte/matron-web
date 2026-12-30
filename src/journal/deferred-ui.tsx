@@ -848,10 +848,9 @@ export const PasskeyPrompt = deferred<ComponentProps<typeof import("./PasskeyPro
     false,
 );
 
-export const DocSharePicker = deferred<
-    ComponentProps<typeof import(/* webpackChunkName: "doc-share-picker" */ "./new/docs/SharePicker").default>
->(
-    () => import(/* webpackChunkName: "doc-share-picker" */ "./new/docs/SharePicker").then((ui) => ui.default),
+export const DocShareAskWindow = deferred<ComponentProps<typeof import("./new/docs/SharePicker").DocShareAskWindow>>(
+    () =>
+        import(/* webpackChunkName: "doc-share-picker" */ "./new/docs/SharePicker").then((ui) => ui.DocShareAskWindow),
     () => null,
     false,
 );

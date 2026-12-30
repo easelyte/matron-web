@@ -19,7 +19,7 @@ import {
 
 import { MoreNavigationContext } from "../shell/routes";
 import { useBelowSidePanelWidth } from "../side-panel/use-side-panel";
-import type { Session } from "../../types";
+import type { JournalEvent, Session } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { useFeedback } from "../../feedback";
 import { JournalApi } from "../../api";
@@ -33,8 +33,7 @@ interface Props {
     client: MatronJournalClient;
     conversationId: string;
     account: Session;
-    mission?: string;
-    agent: string;
+    streamAgentName: (events: readonly JournalEvent[]) => string;
     closeNeighbours: () => void;
     neighboursOpen: boolean;
     host: RefObject<HTMLElement | null>;
@@ -45,15 +44,27 @@ export default function DocsController({
     client,
     conversationId,
     account,
-    mission,
-    agent,
+    streamAgentName,
     closeNeighbours,
     neighboursOpen,
     host,
     publish,
 }: Props) {
+    const state = client.getSnapshot();
+    const kind = client.selectedConversation()?.agent_kind;
+    const agent =
+        kind === "claude"
+            ? "Claude"
+            : kind === "codex"
+              ? "Codex"
+              : streamAgentName(state.events).replace(/^agent$/i, "Agent");
+    const mission =
+        state.conversationMissions?.convoId === conversationId
+            ? state.conversationMissions.links.find((link) => link.current)?.id
+            : undefined;
     const fixture = useContext(DocsSourceContext);
     const shareEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
+    const editEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const googleEnabled = useSyncExternalStore(client.subscribe, () => client.getSnapshot().googleDocsEnabled === true);
     const cardDocId = fixture?.cardDocId;
     const confirmDelete = fixture?.confirmDelete;
@@ -165,6 +176,7 @@ export default function DocsController({
                       Panel,
                       account,
                       shareClient: shareEnabled ? client : undefined,
+                      editClient: editEnabled ? client : undefined,
                       googleClient: googleEnabled ? client : undefined,
                       agent: fixture ? "Claude" : agent,
                       conversationId,
@@ -198,6 +210,7 @@ export default function DocsController({
         confirmDelete,
         client,
         shareEnabled,
+        editEnabled,
         googleEnabled,
         cardDocId,
         selected,

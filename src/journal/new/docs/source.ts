@@ -13,7 +13,7 @@ export interface DocSummary {
     home: DocHome;
     version: number;
     updated_at: number;
-    updated_by: "agent";
+    updated_by: "agent" | "user" | "recipient" | "recipient_agent";
     bytes: number;
 }
 export interface DocVersion extends DocSummary {

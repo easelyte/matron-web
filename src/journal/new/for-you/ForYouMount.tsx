@@ -453,6 +453,7 @@ export function ForYouMount({
             {sharing && shared?.account === sharing && (
                 <Suspense fallback={null}>
                     <SharedDocument
+                        key={shared.target.shareId}
                         client={client}
                         account={sharing}
                         target={shared.target}

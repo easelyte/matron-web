@@ -60,6 +60,16 @@ export function proposalMarkdown(version: number) {
     return body;
 }
 
+export function proposalEditMarkdown(version: number) {
+    const passage =
+        version === 7
+            ? "We’ll photograph the menu before opening and use the photos for social posts and a launch email."
+            : version === 6
+              ? "We’ll photograph the seasonal menu before the shop opens, then use those images to put together a week of social posts and a welcome email for regular customers."
+              : "We’ll photograph the seasonal menu before the shop opens.";
+    return proposal.replace(/## Packages[\s\S]*?(?=## Next steps)/, passage + "\n\n");
+}
+
 const route = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" font-family="sans-serif" font-size="13">
   <title>Grandma’s route: Rennes to Saint-Malo by train, then by car to the cottage</title>
   <path d="M0 0h320v44c-40 20-76-6-116 10S124 34 80 50 26 42 0 54z" fill="#cfe8f3"/>
@@ -76,6 +86,7 @@ export function homeDocs(
     failed = false,
     google = false,
     initialProposalVersion?: number,
+    sampleMarkdown?: (version: number) => string,
 ) {
     const make = (
         docId: string,
@@ -95,8 +106,10 @@ export function homeDocs(
         bytes: new TextEncoder().encode(body).length,
     });
 
-    const makeProposal = (version: number) =>
-        make(proposalId, version, proposalTitle, initialProposalVersion ? proposalMarkdown(version) : proposal, 1);
+    const makeProposal = (
+        version: number,
+        markdown = sampleMarkdown?.(version) ?? (initialProposalVersion ? proposalMarkdown(version) : proposal),
+    ) => make(proposalId, version, proposalTitle, markdown, sampleMarkdown && version === 6 ? 6 : 1);
     const latest = google
         ? [makeProposal(initialProposalVersion ?? 2)]
         : [
@@ -159,8 +172,8 @@ Meet by the taxi rank. The cottage is 25 minutes away by car.`,
         source,
         cardDocId: latest[0].id,
         proposalVersion: () => latest[0],
-        setProposalVersion: (version: number) => {
-            const next = makeProposal(version);
+        setProposalVersion: (version: number, text?: string) => {
+            const next = makeProposal(version, text);
             latest[0] = next;
             const { markdown, ...summary } = next;
             list = [summary];

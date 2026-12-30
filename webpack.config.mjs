@@ -192,6 +192,31 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 25,
                     },
+                    // Keep the editor and its reader controls shared by both document entry points.
+                    docsEdit: {
+                        name: "docs-edit",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:DocumentEditor|OwnerVersion)\.tsx|document-viewport\.ts|document-edit\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 26,
+                    },
+                    docsEditDrafts: {
+                        name: "docs-edit-drafts",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/]edit-drafts\.ts$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 26,
+                    },
+                    docsMessage: {
+                        name: "docs-message",
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:DocumentMessage|CommentChatPicker)\.tsx$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 26,
+                    },
                     // How they read and write what is shared: one small chunk rather than four.
                     docsShareData: {
                         name: "docs-share",

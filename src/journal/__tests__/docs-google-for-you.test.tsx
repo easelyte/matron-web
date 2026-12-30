@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { act, useState, useSyncExternalStore } from "react";
-import { DocSharePicker } from "../deferred-ui";
+import { DocShareAskWindow } from "../deferred-ui";
 import type { Feedback } from "../feedback";
 import { forYouCount } from "../needs-you";
 import { DocsSourceContext, type ChatDocs } from "../new/docs/context";
@@ -72,15 +72,7 @@ function Screen() {
     return (
         <>
             <ForYouMount client={h.client} state={state} />
-            {state.docShareAsk && (
-                <DocSharePicker
-                    client={h.client}
-                    id={state.docShareAsk.doc_id}
-                    ask={state.docShareAsk}
-                    close={() => h.client.closeDocShareAsk()}
-                    done={() => h.client.closeDocShareAsk()}
-                />
-            )}
+            {state.docShareAsk && <DocShareAskWindow client={h.client} ask={state.docShareAsk} />}
         </>
     );
 }
@@ -329,7 +321,7 @@ describe("back from Google with nothing to open", () => {
                     client={h.client}
                     conversationId="chat"
                     account={h.account}
-                    agent="Claude"
+                    streamAgentName={() => "Claude"}
                     closeNeighbours={still}
                     neighboursOpen={false}
                     host={host}

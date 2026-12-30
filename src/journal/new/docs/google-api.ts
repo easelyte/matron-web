@@ -167,7 +167,8 @@ export interface GoogleVersion {
     version: number;
     title: string;
     updated_at: number;
-    updated_by: string;
+    updated_by: string | null;
+    by_name?: string | null;
     sent: { file_id: string; at: number; to: string }[];
     agreed: { file_id: string; at: number; to: string; pdf_url: string }[];
 }

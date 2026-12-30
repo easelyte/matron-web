@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MarkdownBody } from "../markdown";
 import { Drawing, drawingFrom } from "../new/docs/Drawing";
+import { DocumentPaper } from "../new/docs/version-body";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,4 +81,20 @@ it("draws only in Docs, and only svg blocks", async () => {
     expect(picture()).toBeNull();
     await render(fence(svg("<rect/>"), "html"));
     expect(picture()).toBeNull();
+});
+
+it("shows a title the text repeats only once", async () => {
+    const headings = async (markdown: string) => {
+        const version = { title: "Spring launch plan", markdown };
+        await act(async () => root.render(<DocumentPaper version={version} body={{ current: null }} />));
+        return [...container.querySelectorAll("h1, h2")].map((heading) => heading.textContent);
+    };
+    expect(await headings("# Spring **launch**  plan #\n\nHello.")).toEqual(["Spring launch plan"]);
+    expect(container.textContent).toContain("Hello.");
+    expect(await headings("## spring launch plan")).toEqual(["Spring launch plan"]);
+    expect(await headings("# Spring launch plan, part 2\n\nHello.")).toEqual([
+        "Spring launch plan",
+        "Spring launch plan, part 2",
+    ]);
+    expect(await headings("Hello.\n\n# Spring launch plan")).toEqual(["Spring launch plan", "Spring launch plan"]);
 });

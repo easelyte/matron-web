@@ -168,17 +168,27 @@ export function GoogleHistory({
         }
     }
     const versions = state.value?.versions;
+    const editing = client.getSnapshot().docsEditEnabled;
     return (
         <Sheet
             confirmation
             className="mn_DocShare_picker mn_DocShare_sharePicker mn_Google_sheet mn_Google_history"
-            title="Version history"
+            title={editing ? "Google version history" : "Version history"}
             onClose={close}
         >
             <p className="mn_SheetText">{title}</p>
             {versions ? (
                 <ol>
-                    {versions.map(({ version, updated_at, updated_by, sent, agreed }) => {
+                    {versions.map(({ version, updated_at, updated_by, by_name, sent, agreed }) => {
+                        const author =
+                            updated_by === null
+                                ? undefined
+                                : (editing && by_name) ||
+                                  (updated_by === "user"
+                                      ? "You"
+                                      : updated_by === "agent" || !editing
+                                        ? agent
+                                        : undefined);
                         const [kept] = agreed;
                         const [last] = sent;
                         return (
@@ -186,7 +196,8 @@ export function GoogleHistory({
                                 <span>
                                     <strong>v{version}</strong>
                                     <small>
-                                        {dayName(updated_at)} · {updated_by === "user" ? "You" : agent}
+                                        {dayName(updated_at)}
+                                        {author && ` · ${author}`}
                                     </small>
                                 </span>
                                 {kept ? (
