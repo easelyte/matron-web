@@ -279,6 +279,19 @@ it("keeps access unchanged when a sharing mutation is unavailable", async () => 
     expect(container.textContent).toContain("Viewer · Active");
 });
 
+it("says why work from a private computer can't be handed over", async () => {
+    jest.spyOn(client, "changeMissionShare").mockRejectedValue(
+        new JournalApiError("Refused", 409, "conflict", undefined, { blocked_by: "private_mission" }),
+    );
+    await render();
+    await more();
+    await click("Editor");
+    expect(container.querySelector("[role=alert]")?.textContent).toContain(
+        "from a private computer, so it stays with you",
+    );
+    expect(container.textContent).toContain("Viewer · Active");
+});
+
 it.each(["active", "awaiting_user"])(
     "session %s removal describes the actual scope and uses the share ID",
     async (state) => {

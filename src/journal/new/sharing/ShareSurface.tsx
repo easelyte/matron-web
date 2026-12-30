@@ -46,18 +46,13 @@ export interface ShareSurfaceProps {
 
 const recent = new WeakMap<MatronJournalClient, string[]>();
 const contactName = (c: Contact): string => c.display_name || c.peer_user;
-const levelUnavailable = (e: unknown): boolean =>
-    e instanceof JournalApiError &&
-    e.status === 409 &&
-    (e.code === "level_unavailable" || e.body?.blocked_by === "level_unavailable");
+const refused = (e: unknown, reason: string): boolean =>
+    e instanceof JournalApiError && e.status === 409 && (e.code === reason || e.body?.blocked_by === reason);
+const levelUnavailable = (e: unknown): boolean => refused(e, "level_unavailable");
 const closedReason = "This project is closed. You can lower or end existing access.";
 const message = (e: unknown): string => {
-    if (
-        e instanceof JournalApiError &&
-        e.status === 409 &&
-        (e.code === "project_closed" || e.body?.blocked_by === "project_closed")
-    )
-        return closedReason;
+    if (refused(e, "project_closed")) return closedReason;
+    if (refused(e, "private_mission")) return "This includes work from a private computer, so it stays with you.";
     return levelUnavailable(e)
         ? "This access level is unavailable for that contact."
         : "Unable to update sharing. Try again.";
