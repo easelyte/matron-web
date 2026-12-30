@@ -314,6 +314,24 @@ async function worker() {
                     }, name);
                     assert.equal(gap, 12, "prototype gap from header glass to search field");
                 }
+                // The item's row keeps the screen's centre, also on an item without the More button.
+                if (title === ".mj_TrackerItemHead_kind" && name !== "task") {
+                    for (const width of [360, 390, 430]) {
+                        await tab.setViewportSize({ width, height: size.height });
+                        const offsets = await tab.evaluate(() => {
+                            const menu = document.querySelector(".mj_TrackerDetail_head .mj_TrackerMenu");
+                            return ["", "none"].map((display) => {
+                                menu.style.display = display;
+                                const row = document.querySelector(".mj_TrackerItemHead_meta").getBoundingClientRect();
+                                return (row.left + row.right - innerWidth) / 2;
+                            });
+                        });
+                        assert(
+                            offsets.every((offset) => Math.abs(offset) <= 1),
+                            `header row off centre at ${width}: ${offsets}`,
+                        );
+                    }
+                }
                 console.log(`${key}: PASS`);
             } catch (error) {
                 failures.push(`${key}: ${error.message}`);

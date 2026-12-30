@@ -250,11 +250,11 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 10,
                     },
-                    // The focus trap is used across deferred dialogs. The two session sheets
+                    // The sheet heading and focus trap are shared across deferred dialogs. The two session sheets
                     // also share the box wake and usage helpers that used to live in main.
                     deferredDialogHelpers: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:sheet-parts\.tsx|use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
@@ -300,7 +300,7 @@ export default (_environment, arguments_) => {
                     // Chat and Sharing both render People cards, including the handover card.
                     peopleShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|people-chat\.pcss|people-portrait\.tsx|handover-card\.tsx|people-card\.tsx|new[\\/]people[\\/]people\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|people-chat\.pcss|people-portrait\.tsx|handover-card\.tsx|people-card\.tsx|people-chat-quotes\.tsx|new[\\/]people[\\/]people\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { splitTitle } from "./boxes";
 import { asString, type EventPayload, type JournalEvent, type Session } from "./types";
 
 /*
@@ -32,9 +33,7 @@ export interface AgentChatRequest {
     targetDeviceId: number;
     /** The far end, display only. For a join it is the room's owner. */
     toName: string;
-    fromConvoId: string;
     fromConvoTitle: string;
-    toConvoId: string;
     toConvoTitle: string;
     topic?: string;
     justification?: string;
@@ -75,15 +74,13 @@ export function parseAgentChatRequest(payload: EventPayload): AgentChatRequest |
         ask,
         roomId,
         fromDeviceId,
-        fromName: asString(payload.from_name),
+        fromName: chatConsentText(asString(payload.from_name)),
         targetDeviceId,
         // Display-only and optional: a journal that predates them still yields an answerable card.
-        toName: asString(payload.to_name),
-        fromConvoId: asString(payload.from_convo_id),
-        fromConvoTitle: asString(payload.from_convo_title),
-        toConvoId: asString(payload.to_convo_id),
-        toConvoTitle: asString(payload.to_convo_title),
-        topic: nonEmpty(payload.topic),
+        toName: chatConsentText(asString(payload.to_name)),
+        fromConvoTitle: chatConsentTitle(asString(payload.from_convo_title)),
+        toConvoTitle: chatConsentTitle(asString(payload.to_convo_title)),
+        topic: nonEmpty(chatConsentText(asString(payload.topic))),
         justification: nonEmpty(payload.justification),
     };
 }
@@ -93,51 +90,43 @@ export function agentChatAskId(request: Pick<AgentChatRequest, "roomId" | "targe
     return `${request.roomId}/${request.targetDeviceId}`;
 }
 
+function chatConsentText(value: string): string {
+    return value
+        .replace(/[*_`~[\]()<>!#|\\"]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function chatConsentTitle(value: string): string {
+    const { short, title } = splitTitle(value);
+    return chatConsentText(short ? title : value);
+}
+
 export function agentChatRequesterLabel(request: AgentChatRequest): string {
-    return request.fromName || "A computer";
+    return request.fromConvoTitle || request.fromName || "A computer";
 }
 
-// For a join the far end is the room's owner, so this deliberately never falls back to
-// targetDeviceId — that id is the joiner.
-export function agentChatTargetLabel(request: AgentChatRequest): string {
-    if (request.toName) return request.toName;
-    return request.ask === "invite" ? "A computer" : "the chat's owner";
-}
-
-/**
- * A session as the conversation list shows it: the first two characters of its id, then its
- * title — unless the title already opens with them (bridges seed titles as
- * `"<box>:<short id> words"`), so it never stutters. `undefined` when no session was named.
- */
-export function agentChatSessionLabel(id: string, title: string): string | undefined {
-    const short = id.slice(0, 2);
-    const trimmed = title.trim();
-    if (!short) return trimmed || undefined;
-    if (!trimmed) return short;
-    const firstWord = trimmed.split(/\s/, 1)[0];
-    const carriesShortId = firstWord === short || firstWord.endsWith(`:${short}`);
-    return carriesShortId ? trimmed : `${short} · ${trimmed}`;
-}
-
-function endpointLabel(device: string, convoId: string, convoTitle: string): string {
-    const session = agentChatSessionLabel(convoId, convoTitle);
-    return session ? `${device} — ${session}` : device;
+function endpointLabel(chat: string, computer: string, fallback: string): string {
+    return chat && computer ? `${chat} (${computer})` : chat || computer || fallback;
 }
 
 export function agentChatFromLabel(request: AgentChatRequest): string {
-    return endpointLabel(agentChatRequesterLabel(request), request.fromConvoId, request.fromConvoTitle);
+    return endpointLabel(request.fromConvoTitle, request.fromName, "A computer");
 }
 
 export function agentChatToLabel(request: AgentChatRequest): string {
-    return endpointLabel(agentChatTargetLabel(request), request.toConvoId, request.toConvoTitle);
+    return endpointLabel(
+        request.toConvoTitle,
+        request.toName,
+        request.ask === "join" ? "the chat's owner" : "A computer",
+    );
 }
 
-/** One line stating what is being asked. Names the far end: "another agent" is not something
-    a user can consent to. */
 export function agentChatHeadline(request: AgentChatRequest): string {
-    return request.ask === "invite"
-        ? `${agentChatRequesterLabel(request)} wants to start a chat with ${agentChatTargetLabel(request)}.`
-        : `${agentChatRequesterLabel(request)} wants to join this chat.`;
+    const { ask, toConvoTitle, toName, topic } = request;
+    const join = ask === "join";
+    const to = toConvoTitle || (join ? (toName ? `${toName}'s chat` : "this chat") : toName || "A computer");
+    return `${agentChatRequesterLabel(request)} wants to ${join ? "join" : "chat with"} ${to}${topic ? `: ${topic}` : ""}`;
 }
 
 /** The inert line drawn in place of an agent-chat card the parser rejected. */

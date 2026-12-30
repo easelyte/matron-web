@@ -423,6 +423,7 @@ export function InlineBody({
     onTrackerLink,
     proseClassName = "mj_TrackerProse",
     peopleInvite = false,
+    consentQuote = false,
 }: {
     client: MatronJournalClient;
     body: string;
@@ -431,6 +432,7 @@ export function InlineBody({
     onTrackerLink: TrackerLinkHandler;
     proseClassName?: string;
     peopleInvite?: boolean;
+    consentQuote?: boolean;
 }): React.ReactElement | null {
     const { segments, trailing } = useMemo(() => splitInlineAttachments(body, attachments), [body, attachments]);
     if (peopleInvite)
@@ -462,6 +464,7 @@ export function InlineBody({
                             <MarkdownBody
                                 key={`t${index}`}
                                 text={segment.text}
+                                consentQuote={consentQuote}
                                 label={`${label}-${index}`}
                                 onTrackerLink={onTrackerLink}
                             />

@@ -178,7 +178,12 @@ describe("the new look's item detail keeps one set of answers live", () => {
             ],
         ]);
         await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerAction")!.click());
-        expect(client.commentItem).toHaveBeenCalledWith(1, { action: "Keep it", body: "Keep it" }, expect.any(String));
+        expect(client.commentItem).toHaveBeenCalledWith(
+            1,
+            { action: "Keep it", body: "Keep it" },
+            expect.any(String),
+            expect.any(AbortSignal),
+        );
     });
 
     it("answers the live set when tapped", async () => {
@@ -226,7 +231,16 @@ describe("the new look's item detail keeps one set of answers live", () => {
             );
             await mount("new", item, comments, client);
             await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerAction")!.click());
-            expect(sets()).toEqual([]);
+            expect(sets()).toEqual(
+                later
+                    ? []
+                    : [
+                          [
+                              ["Sending…", false, true],
+                              ["Split it", false, false],
+                          ],
+                      ],
+            );
             await act(async () => confirm(true));
             expect(sets()).toEqual([]);
             const echoedItem = later ? item : { ...item, chosen_action: "Keep it" };

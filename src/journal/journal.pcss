@@ -255,7 +255,7 @@ textarea {
 }
 
 /* The subtitle's second segment is the usage-window reset countdown
-   ("limits reset in 3h05"), replacing the old workdir path. Flexible so it is the
+   ("resets 3:05pm"), replacing the old workdir path. Flexible so it is the
    first-to-truncate segment, keeping the short model + run-state legible when narrow. */
 .mj_HeaderLimitsReset {
     flex: 1 1 auto;
@@ -797,7 +797,7 @@ textarea {
     text-align: right;
 }
 
-/* Reset time trailing a limit's bar ("3h20", "Thu 9am"), quieter than the percent. Rows
+/* Reset time trailing a limit's bar ("3:20pm", "in 6 days"), quieter than the percent. Rows
    without a reset (ctx, host vitals) simply end at the percent. */
 .mj_UsageReset {
     color: var(--mj-color-text-secondary);
@@ -2017,7 +2017,8 @@ textarea {
     font: var(--mj-font-body-xs-semibold);
 }
 
-.mj_Markdown blockquote {
+.mj_Markdown blockquote,
+.mj_TrackerProse .mj_LiteralQuote {
     margin: var(--mj-space-3x) 0;
     border-left: var(--mj-space-1x) solid var(--mj-color-border-interactive-secondary);
     padding-left: var(--mj-space-3x);
@@ -2168,6 +2169,11 @@ textarea {
     font: 400 11px/14px var(--mj-font-family-ui);
     margin-left: auto;
     cursor: pointer;
+}
+
+.mj_LiteralQuote {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .mj_CodeBlock > code {

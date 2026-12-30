@@ -176,6 +176,8 @@ interface MeterProps {
     name: string;
     percent: number | null;
     reset?: string;
+    /** The full date and time of the reset, on hover. */
+    resetTitle?: string;
     /** An old reading, and how old ("sampled 2h ago"): muted, and said with the value. */
     stale?: string | null;
     /** A window's own read age when it differs from the account note. */
@@ -183,13 +185,17 @@ interface MeterProps {
 }
 
 /** One label / bar / percent row inside a meter grid (Vitals and Usage share the columns). */
-function MeterRow({ label, name, percent, stale, reset, ageNote }: MeterProps): React.ReactElement {
+function MeterRow({ label, name, percent, stale, reset, resetTitle, ageNote }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <span className="mn_BxMeter_label">{label}</span>
             <Bar name={name} percent={percent} stale={stale} />
             <span className="mn_BxMeter_pct">{percentText(percent)}</span>
-            {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
+            {reset && (
+                <span className="mn_BxMeters_note" title={resetTitle}>
+                    resets {reset}
+                </span>
+            )}
             {ageNote && <span className="mn_BxMeters_note">{ageNote}</span>}
         </div>
     );
@@ -262,7 +268,12 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                 <div key={group.account} className="mn_BxAccount">
                     <div className="mn_BxAccount_label">
                         {group.label}
-                        {group.reset ? <span className="mn_BxAccount_reset"> · resets {group.reset}</span> : null}
+                        {group.reset ? (
+                            <span className="mn_BxAccount_reset" title={group.resetTitle}>
+                                {" "}
+                                · resets {group.reset}
+                            </span>
+                        ) : null}
                     </div>
                     <div className="mn_BxMeters">
                         {group.meters.map((meter) => (
@@ -272,6 +283,7 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                                 name={meter.name}
                                 percent={meter.percent}
                                 reset={meter.reset}
+                                resetTitle={meter.resetTitle}
                                 stale={meter.stale === undefined ? group.stale : meter.stale}
                                 ageNote={meter.stale}
                             />
@@ -463,7 +475,7 @@ function BoxesTable({ rows, onOpen, wakeProps }: ListProps): React.ReactElement 
 
 /* ---------- List: narrow rows ---------- */
 
-function Cell({ label, name, percent, stale, reset, ageNote }: MeterProps): React.ReactElement {
+function Cell({ label, name, percent, stale, reset, resetTitle, ageNote }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxCellMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <div className="mn_BxCellMeter_head">
@@ -471,7 +483,11 @@ function Cell({ label, name, percent, stale, reset, ageNote }: MeterProps): Reac
                 <b>{percentText(percent)}</b>
             </div>
             <Bar name={name} percent={percent} stale={stale} />
-            {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
+            {reset && (
+                <span className="mn_BxMeters_note" title={resetTitle}>
+                    resets {reset}
+                </span>
+            )}
             {ageNote && <span className="mn_BxMeters_note">{ageNote}</span>}
         </div>
     );
@@ -492,6 +508,7 @@ function PhoneUsageGroup({ group }: { group: UsageGroup }): React.ReactElement |
                         name={meter.name}
                         percent={meter.percent}
                         reset={meter.reset ?? (meter === headingMeter ? group.reset : undefined)}
+                        resetTitle={meter.resetTitle}
                         stale={meter.stale === undefined ? group.stale : meter.stale}
                         ageNote={meter.stale}
                     />

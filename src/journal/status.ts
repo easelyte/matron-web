@@ -17,6 +17,8 @@ export const EFFORT_CHOICES = [
     { value: "max", label: "Max" },
 ] as const;
 
+const DAY_MS = 24 * 60 * 60_000;
+
 export function normalizePercent(p: number): number | null {
     return Number.isFinite(p) ? Math.min(Math.max(p, 0), 100) : null;
 }
@@ -203,26 +205,26 @@ export function formatSampleAge(ageMs: number): string {
     return `${Math.floor(ageMs / (24 * 60 * 60_000))}d ago`;
 }
 
+/**
+ * When a limit resets, in epoch ms, or undefined when only the bridge's text says. Tries the epoch-ms
+ * `resetsAtMs` (never sent by the final #156 bridge contract; a client-side tolerance), then
+ * `resets_at` (ISO string, or a number belt-and-suspenders). A value that is no real date, such as
+ * Number.MAX_VALUE, which Intl.format throws a RangeError on, is skipped for the next one.
+ */
+function resetTime(resetsAt: string | number | undefined, resetsAtMs?: number): number | undefined {
+    // An unreadable date is NaN, which is not true.
+    return [resetsAtMs, resetsAt].map((value) => new Date(value || NaN).getTime()).find(Boolean);
+}
+
+/** The words after "resets": "in 6 days", "tomorrow 10am", "12:30am" or "now". */
 export function resetDisplay(
     resetsAt: string | number | undefined,
     fallback: string | undefined,
     now = Date.now(),
     resetsAtMs?: number,
 ): string {
-    // Try reset candidates in priority order: the epoch-ms `resetsAtMs` argument (never sent
-    // by the final #156 bridge contract — accepted purely as a client-side tolerance), then
-    // `resets_at` (ISO string, or a number belt-and-suspenders). A candidate that yields an
-    // out-of-range Date (e.g. Number.MAX_VALUE → Invalid Date, which Intl.format throws a
-    // RangeError on) is SKIPPED so a usable lower-priority candidate — or the textual
-    // `resets` fallback — still wins instead of crashing the UsageCluster render.
-    for (const candidate of [resetsAtMs, resetsAt] as Array<string | number | undefined>) {
-        if (candidate === undefined || candidate === null || candidate === "") continue;
-        const ms = typeof candidate === "number" ? candidate : Date.parse(candidate);
-        // Number.isFinite rejects NaN; the Date round-trip rejects finite-but-out-of-range
-        // epochs (|ms| > 8.64e15 → getTime() is NaN) before they reach Intl formatting.
-        if (!Number.isFinite(ms) || !Number.isFinite(new Date(ms).getTime())) continue;
-        return renderReset(ms, now);
-    }
+    const time = resetTime(resetsAt, resetsAtMs);
+    if (time) return renderReset(time, now);
     // Raw text from the bridge, e.g. "Jan 2, 2027, 4am (America/New_York)", is too long for a
     // usage row: drop the year, and shorten the zone to its city, or to nothing when it is the
     // viewer's own (every other reset is shown in local time).
@@ -235,37 +237,46 @@ export function resetDisplay(
     );
 }
 
-/**
- * How long until a reset more than six hours off, for the box list ("in 30h", "in 3d 4h"), so
- * a box's week can be compared at a glance; "" when the reset is unknown or nearer (resetDisplay
- * already counts those down).
- */
-export function resetCountdown(resetsAt: string | undefined, now = Date.now()): string {
-    const ms = typeof resetsAt === "string" ? Date.parse(resetsAt) : NaN;
-    if (!Number.isFinite(ms) || ms - now < 6 * 60 * 60_000) return "";
-    const hours = Math.floor((ms - now) / (60 * 60_000));
-    if (hours < 48) return `in ${hours}h`;
-    const rest = hours % 24;
-    return `in ${Math.floor(hours / 24)}d${rest ? ` ${rest}h` : ""}`;
+/** The full date and time for a hover title, "Tue Jan 5, 12:34 AM EST"; undefined when unknown. */
+export function resetTitle(resetsAt: string | number | undefined, resetsAtMs?: number): string | undefined {
+    const time = resetTime(resetsAt, resetsAtMs);
+    return time
+        ? dateTimeFormat("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              timeZoneName: "short",
+          })
+              .format(time)
+              .replace(",", "")
+        : undefined;
 }
 
+/** A weekday alone could mean today or a week from today, so a reset over a day off counts days. */
 function renderReset(resetTime: number, now: number): string {
-    const interval = resetTime - now;
-    if (interval < 60_000) return "now";
+    const left = resetTime - now;
+    if (left < 60_000) return "now";
+    const days = Math.round(left / DAY_MS);
+    const inDays = `in ${days} day${days > 1 ? "s" : ""}`;
+    if (left > DAY_MS) return inDays;
 
-    const totalMinutes = Math.floor(interval / 60_000);
-    if (interval < 60 * 60_000) return `${totalMinutes}m`;
-    if (interval < 6 * 60 * 60_000) {
-        return `${Math.floor(totalMinutes / 60)}h${String(totalMinutes % 60).padStart(2, "0")}`;
-    }
-
-    const date = new Date(resetTime);
-    const weekday = dateTimeFormat("en-US", { weekday: "short" }).format(date);
-    const hour = dateTimeFormat("en-US", { hour: "numeric", hour12: true })
+    // To the nearest minute: the journal may say 9:59:59 for 10.
+    const date = new Date(Math.round(resetTime / 60_000) * 60_000);
+    const time = dateTimeFormat("en-US", {
+        hour: "numeric",
+        hour12: true,
+        minute: date.getMinutes() ? "2-digit" : undefined,
+    })
         .format(date)
-        .replaceAll(" ", "")
-        .toLocaleLowerCase();
-    return `${weekday} ${hour}`;
+        .replace(/\s/g, "")
+        .toLowerCase();
+    const day = new Date(now);
+    if (left <= DAY_MS / 2 || date.toDateString() === day.toDateString()) return time;
+    day.setDate(day.getDate() + 1);
+    // Across a 23-hour day, 24 hours can reach the day after tomorrow.
+    return date.toDateString() === day.toDateString() ? `tomorrow ${time}` : inDays;
 }
 
 /**

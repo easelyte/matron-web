@@ -31,7 +31,7 @@ const reportA: BoxStatus = {
     limits: {
         as_of: NOW,
         lines: [
-            { id: "week_all", label: "Week (all models)", percent: 85, resets: "in 2 d" },
+            { id: "week_all", label: "Week (all models)", percent: 85, resets: "in 2 days" },
             {
                 id: "codex:codex:secondary",
                 label: "Codex · Weekly",
@@ -112,8 +112,8 @@ it("renders one table row per box, with headers and the state lines", () => {
     expect(bodyRows[1].textContent).not.toContain("Near limit");
     const meters = [...bodyRows[0].querySelectorAll("[role='meter']")];
     expect(meters.map((m) => m.getAttribute("aria-valuetext"))).toEqual(["34%", "62%", "70%", "85%", "6%"]);
-    expect(bodyRows[0].textContent).toContain("resets in 2 d");
-    expect(bodyRows[0].textContent).toContain("resets 2h00");
+    expect(bodyRows[0].textContent).toContain("resets in 2 days");
+    expect(bodyRows[0].textContent).toMatch(/resets \d{1,2}(:\d\d)?[ap]m/);
     // Every meter's name stands on its own: no two "Week"s.
     expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
         "CPU",
@@ -161,10 +161,10 @@ it("puts the tabs in their own bar over the table", () => {
 });
 
 it("shows Most spare as a done pill whose reason is said and shown on hover", () => {
-    const spare = { ...rows[2], mostSpare: { title: "Claude Week: 70% left, resets in 2d, about 35% a day" } };
+    const spare = { ...rows[2], mostSpare: { title: "Claude Week: 70% left, resets in 2 days, about 35% a day" } };
     act(() => root.render(<BoxesScreen rows={[rows[0], rows[1], spare]} />));
     const pill = table().querySelector<HTMLElement>("[data-box-row='3'] .mn_BxMostSpare")!;
-    expect(pill.title).toBe("Claude Week: 70% left, resets in 2d, about 35% a day");
+    expect(pill.title).toBe("Claude Week: 70% left, resets in 2 days, about 35% a day");
     expect(pill.querySelector(".mn_StatusPill_done")!.textContent).toBe("Most spare");
     expect(pill.querySelector(".mn_BxSrOnly")!.textContent).toBe(pill.title);
     expect(table().querySelectorAll(".mn_BxMostSpare")).toHaveLength(1);
@@ -493,8 +493,8 @@ describe("layout by width", () => {
             m.getAttribute("aria-label"),
         );
         expect(names).toEqual(["Claude Week", "Codex Weekly", "CPU", "RAM", "Disk"]);
-        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets in 2 d");
-        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets 2h00");
+        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets in 2 days");
+        expect(container.querySelector("[data-box-row='1']")!.textContent).toMatch(/resets \d{1,2}(:\d\d)?[ap]m/);
         // A "Boxes" label over the rows; no Most spare banner when no box has the most to spare.
         expect(container.querySelector(".mn_BxListLabel")!.nextElementSibling!.className).toBe("mn_BxPhone");
         expect(container.querySelector("[data-spare-banner]")).toBeNull();
@@ -558,7 +558,7 @@ describe("narrow Most spare banner", () => {
     });
 
     it("names the box with the most to spare over the tabs, on narrow widths only", () => {
-        const title = "Claude Week: 70% left, resets in 2d, about 35% a day";
+        const title = "Claude Week: 70% left, resets in 2 days, about 35% a day";
         const spare = [rows[0], rows[1], { ...rows[2], mostSpare: { title } }];
         const loadHistory = jest.fn(() => new Promise<never>(() => undefined));
         act(() => root.render(<BoxesScreen rows={spare} loadHistory={loadHistory} />));

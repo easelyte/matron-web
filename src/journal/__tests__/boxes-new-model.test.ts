@@ -102,7 +102,8 @@ describe("boxRow", () => {
                         name: "Claude 5-hour",
                         percent: 40,
                         weekly: false,
-                        reset: "1h00",
+                        reset: "9am",
+                        resetTitle: expect.stringContaining("Fri Jan 15, 9:00"),
                     },
                     { key: "week_all", label: "Week", name: "Claude Week", percent: 62, weekly: true },
                     { key: "week_fable", label: "Fable", name: "Claude Fable", percent: 18, weekly: true },
@@ -118,7 +119,8 @@ describe("boxRow", () => {
                         name: "Codex 5-hour",
                         percent: 90,
                         weekly: false,
-                        reset: "2h00",
+                        reset: "10am",
+                        resetTitle: expect.stringContaining("Fri Jan 15, 10:00"),
                     },
                     { key: "codex:codex:secondary", label: "Weekly", name: "Codex Weekly", percent: 6, weekly: true },
                 ],
@@ -525,7 +527,7 @@ describe("most spare", () => {
         const rows = rowsOf({ 1: week(30, 7 * D, "alice@example.com"), 2: week(60, 2 * D, "bob@example.com") });
         expect(spare(rows)).toEqual([2]);
         expect(rows.find((r) => r.id === 2)?.mostSpare?.title).toBe(
-            "Claude Week: 40% left, resets in 2d, about 20% a day",
+            "Claude Week: 40% left, resets in 2 days, about 20% a day",
         );
     });
 
@@ -604,8 +606,8 @@ describe("most spare", () => {
         });
         const marked = rows.filter((r) => r.mostSpare);
         expect(marked.map((r) => [r.id, r.mostSpare!.title])).toEqual([
-            [1, "Claude Week: 90% left, resets in 1d, about 90% a day"],
-            [2, "Codex Weekly: 90% left, resets in 1d, about 90% a day"],
+            [1, "Claude Week: 90% left, resets tomorrow 8am, about 90% a day"],
+            [2, "Codex Weekly: 90% left, resets tomorrow 8am, about 90% a day"],
         ]);
         // A Codex reading does not let a single Claude account be "most".
         expect(
@@ -624,7 +626,7 @@ describe("most spare", () => {
             2: week(60, D, "bob@example.com", { percent: 60, resetIn: D }),
         });
         expect(rows.find((r) => r.id === 1)?.mostSpare?.title).toBe(
-            "Claude Week: 90% left, resets in 1d, about 90% a day; Codex Weekly: 90% left, resets in 1d, about 90% a day",
+            "Claude Week: 90% left, resets tomorrow 8am, about 90% a day; Codex Weekly: 90% left, resets tomorrow 8am, about 90% a day",
         );
         expect(spare(rows)).toEqual([1]);
     });

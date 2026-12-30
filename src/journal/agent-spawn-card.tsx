@@ -16,6 +16,7 @@ import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } 
 
 import { deferred } from "./lazy";
 import { JournalApiError } from "./api";
+import type { OffClock } from "./passkeys";
 import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { APPROVE_ON_DEVICE, approvalKeyNote } from "./tracker/format";
 import { formatClockTime } from "./date-format";
@@ -35,6 +36,55 @@ const ApprovalKeySheet = deferred(
 );
 
 export const PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS = 10_000;
+
+export const CARD_SEND_FAILED = "Didn't send. Try again.";
+
+/**
+ * A card write must settle even if the transport ignores cancellation. The clock and the offline
+ * check cover network waits only: a prompt run through `offClock` may take as long as the person
+ * needs, and what is sent after it gets a fresh clock.
+ */
+export async function cardWrite<T>(
+    send: (signal: AbortSignal, offClock: OffClock) => Promise<T>,
+    parent?: AbortSignal,
+): Promise<T> {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const listeners = { signal };
+    let deadline: number | undefined; // undefined while the clock is stopped
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = (): void => controller.abort(new Error(CARD_SEND_FAILED));
+    const check = (): void => {
+        if (deadline !== undefined && (Date.now() >= deadline || navigator.onLine === false)) stop();
+    };
+    const startClock = (): void => {
+        deadline = Date.now() + PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS;
+        timer = setTimeout(stop, PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS);
+        check();
+    };
+    const offClock: OffClock = async (prompt) => {
+        clearTimeout(timer);
+        deadline = undefined;
+        const answer = await prompt();
+        startClock();
+        return answer;
+    };
+    window.addEventListener("offline", check, listeners);
+    document.addEventListener("visibilitychange", check, listeners);
+    parent?.addEventListener("abort", stop, listeners);
+    try {
+        if (parent?.aborted) stop();
+        startClock();
+        signal.throwIfAborted();
+        const aborted = new Promise<never>((_, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        );
+        return await Promise.race([send(signal, offClock), aborted]);
+    } finally {
+        clearTimeout(timer);
+        stop();
+    }
+}
 
 export function PromptTerminalGlyph(): React.ReactElement {
     return (
@@ -59,10 +109,11 @@ export function promptCardHeader(ts: number, label: string, badge?: React.ReactN
 }
 
 export function promptStatus(state: string, text: string, textClass = "mj_Muted"): React.ReactElement {
+    const failed = state === "failed";
     return (
-        <div className={`mj_PromptResolved mj_PromptResolved_${state}`}>
+        <div role={failed ? "alert" : undefined} className={`mj_PromptResolved mj_PromptResolved_${state}`}>
             <span className="mj_PromptGlyph" aria-hidden="true" />
-            <span className={textClass}>{text}</span>
+            <span className={failed ? "mj_Muted mj_Error" : textClass}>{text}</span>
         </div>
     );
 }
@@ -70,7 +121,7 @@ export function promptStatus(state: string, text: string, textClass = "mj_Muted"
 /** Preserve the existing order on the current look; the new chat draws the primary first. */
 export function agentConsentButtons(
     skin: ChatsSkin | undefined,
-    pending: boolean,
+    pending: boolean | AgentSpawnDecision,
     onAnswer: (decision: AgentSpawnDecision) => void,
     denyLabel = skin?.spawnDenyLabel ?? "Deny",
     needsKey = false,
@@ -85,11 +136,11 @@ export function agentConsentButtons(
                         key={decision}
                         type="button"
                         className={approve ? "mj_PromptOption_affirmative" : undefined}
-                        disabled={pending || (approve && needsKey)}
+                        disabled={!!pending || (approve && needsKey)}
                         title={approve && needsKey ? APPROVE_ON_DEVICE : undefined}
                         onClick={() => onAnswer(decision)}
                     >
-                        {approve ? "Approve" : denyLabel}
+                        {pending === decision ? "Sending…" : approve ? "Approve" : denyLabel}
                     </button>
                 );
             })}
@@ -180,6 +231,8 @@ export function AgentSpawnCard({
     answersElsewhere = false,
     settled = false,
     onAnswer = noopAgentSpawnAnswer,
+    inItem = false,
+    idleNote,
     onOpen = noopAgentSpawnOpen,
     onStopSession,
     taskHead,
@@ -205,6 +258,8 @@ export function AgentSpawnCard({
      */
     settled?: boolean;
     onAnswer?: (decision: AgentSpawnDecision, signal?: AbortSignal) => Promise<void>;
+    inItem?: boolean;
+    idleNote?: string;
     onOpen?: (roomId: string) => void;
     /** Stops the session a Coordinator-approved spawn started. Omitted: no Stop session button. */
     onStopSession?: (convoId: string) => void;
@@ -260,6 +315,7 @@ export function AgentSpawnCard({
     // server-side first-arrival race to their own abandoned tap. The abort can't recall bytes the
     // server already received — the durable outcome event stays authoritative for that case.
     const abortRef = useRef<AbortController | null>(null);
+    const decisionRef = useRef<AgentSpawnDecision>(undefined);
     const setLocalPhase = (next: AgentSpawnLocalPhase): void => {
         phaseRef.current = next;
         setPhase(next);
@@ -279,6 +335,7 @@ export function AgentSpawnCard({
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
+        decisionRef.current = decision;
         setLocalPhase("sending");
         setAccepted(null);
         void onAnswer(decision, controller.signal).then(
@@ -306,7 +363,7 @@ export function AgentSpawnCard({
     };
 
     useEffect(() => {
-        if (phase !== "sending" || resolved || settled || coordinatorAnswered) return;
+        if (inItem || phase !== "sending" || resolved || settled || coordinatorAnswered) return;
         const attemptId = attemptIdRef.current;
         const timer = setTimeout(() => {
             if (attemptId !== attemptIdRef.current) return; // superseded by a newer attempt
@@ -316,26 +373,32 @@ export function AgentSpawnCard({
             }
         }, PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS);
         return (): void => clearTimeout(timer);
-    }, [phase, resolved, settled, coordinatorAnswered]);
+    }, [inItem, phase, resolved, settled, coordinatorAnswered]);
 
     // Still waiting on this card: neither a durable outcome, the item flow, nor the Coordinator
     // has answered it.
-    const open = !resolved && !settled && !coordinatorAnswered;
-    const pending = open && phase === "sending";
-    const retryable = open && phase === "retryable";
+    const unresolved = !resolved && !coordinatorAnswered;
+    const open = unresolved && !settled && !(inItem && accepted);
+    const pending = open && phase === "sending" && ((inItem && decisionRef.current) || true);
+    const retryNote =
+        open &&
+        phase === "retryable" &&
+        (inItem
+            ? promptStatus("failed", CARD_SEND_FAILED)
+            : promptStatus("retryable", "Your answer may not have gone through. Tap to try again."));
     const needsKey = open && phase === "needs-key";
-    const gone = !resolved && !coordinatorAnswered && phase === "gone";
+    const gone = unresolved && phase === "gone";
     // Settled with no outcome: this card's own accepted answer stands; otherwise the ask was
     // answered elsewhere (or expired), the same fact a 409 reports. An in-flight send never
     // survives a settled ask, so it cannot spin on after the item closed.
     // A Coordinator decision outranks both: it names who answered and how.
-    const answeredHere = !resolved && !coordinatorAnswered && settled && accepted !== null && !gone;
-    const alreadyAnswered =
-        !resolved && !coordinatorAnswered && !gone && !answeredHere && (phase === "already-answered" || settled);
+    const answeredHere = unresolved && (settled || inItem) && accepted !== null && !gone;
+    const alreadyAnswered = unresolved && !gone && !answeredHere && (phase === "already-answered" || settled);
     // Hides the action row for the same reasons a durable resolution does — nothing more to
     // tap — even though these are local-only, never journaled.
     const approved = coordinatorAnswered ? coordinatorDecision.approved : accepted === "approve";
-    const pseudoResolved = resolved || coordinatorAnswered || alreadyAnswered || gone || answeredHere;
+    const pseudoResolved = !unresolved || alreadyAnswered || gone || answeredHere;
+    const showActions = !isReadOnly && !answersElsewhere && !pseudoResolved;
 
     if (compact)
         return (
@@ -365,9 +428,7 @@ export function AgentSpawnCard({
                     </>
                 }
                 actions={
-                    !isReadOnly && !answersElsewhere && !pseudoResolved
-                        ? agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey)
-                        : undefined
+                    showActions ? agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey) : undefined
                 }
                 menuActions={(finished) => (
                     <>
@@ -387,7 +448,7 @@ export function AgentSpawnCard({
                 )}
             >
                 {pending && promptStatus("pending", "Sending…")}
-                {retryable && promptStatus("retryable", "Your answer may not have gone through. Tap to try again.")}
+                {retryNote}
                 {needsKey && promptStatus("retryable", approvalKeyNote(false))}
                 {needsKey && keySheetOpen && (
                     <ApprovalKeySheet
@@ -452,12 +513,10 @@ export function AgentSpawnCard({
             )}
             {/* A read-only card (sub-chat transcript viewer) never shows live Approve/Deny — it
                 mirrors PromptCard's own isReadOnly gate (§ Task-1-review scope A). */}
-            {!isReadOnly &&
-                !answersElsewhere &&
-                !pseudoResolved &&
-                agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey)}
+            {showActions && agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey)}
             {pending && promptStatus("pending", "Sending…")}
-            {retryable && promptStatus("retryable", "Your answer may not have gone through. Tap to try again.")}
+            {showActions && idleNote && phase === "idle" && promptStatus("idle", idleNote)}
+            {retryNote}
             {needsKey && promptStatus("retryable", approvalKeyNote(false))}
             {needsKey && keySheetOpen && (compact || denyLabel === "Decline") && (
                 <ApprovalKeySheet

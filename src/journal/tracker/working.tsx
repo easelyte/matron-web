@@ -36,7 +36,10 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** `workingLabel`, kept current: the journal says when a queued state lapses and nothing arrives
  *  to announce it, so the caller re-renders itself then. */
-export function useWorkingLabel(working: TrackerWorking | null | undefined): string | null {
+export function useWorkingLabel(working: TrackerWorking | null | undefined, sessionCanStart = true): string | null {
+    // A chat consent item is filed on the room. A queued write there can wake a box,
+    // but no session starts a turn under the room's conversation ID.
+    if (!sessionCanStart && working?.state === "queued") working = null;
     const [, setLapsed] = useState(0);
     const until = working?.until ?? null;
     useEffect(() => {

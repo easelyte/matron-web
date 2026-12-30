@@ -37,8 +37,14 @@ import { PrototypeIcon } from "../new/prototype-icon";
 import { AttachGlyph, MicGlyph, SendGlyph } from "../new/composer-glyphs";
 import { createPortal } from "react-dom";
 
-import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
-import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from "../api";
+import {
+    AgentSpawnCard,
+    type AgentSpawnDecision,
+    CARD_SEND_FAILED,
+    cardWrite,
+    isAnswerableAgentSpawn,
+} from "../agent-spawn-card";
+import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, JournalApiError, bodyTooLongMessage } from "../api";
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyFeedback, useFeedback } from "../feedback";
 import { copyText, stripTrailingLineBreaks } from "../clipboard";
@@ -73,7 +79,7 @@ import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
 import { namedPastedFiles } from "../pasted-files";
-import { passkeyAnswers, passkeyMaySign, type PasskeyView } from "../passkeys";
+import { passkeyAnswers, passkeyFailureMessage, passkeyMaySign, type PasskeyView } from "../passkeys";
 import {
     asString,
     type Session,
@@ -448,6 +454,7 @@ function ItemActions({
     item,
     actions,
     chosen,
+    sending,
     primary,
     disabled,
     readOnly = false,
@@ -458,6 +465,7 @@ function ItemActions({
         Pick<TrackerItem, "title" | "body" | "retired" | "recommended_action" | "recommended_reason" | "multi_select">;
     actions: string[];
     chosen: string | null;
+    sending: string | null;
     primary?: string;
     disabled: boolean;
     /** Shown as a record (the new look's earlier sets): nothing can be tapped and no key note. */
@@ -510,6 +518,7 @@ function ItemActions({
                             type="button"
                             className={`mj_TrackerAction${isChosen ? " mj_TrackerAction_chosen" : !readOnly && !chosen && label === primary ? " mj_TrackerAction_affirmative" : ""}${label === recommended ? " mj_TrackerAction_recommended" : ""}`}
                             aria-pressed={isChosen}
+                            aria-busy={sending === label || undefined}
                             disabled={
                                 disabled ||
                                 readOnly ||
@@ -521,7 +530,7 @@ function ItemActions({
                                 isChosen ? undefined : () => (keyed && !byPasskey ? setApproval(true) : onTap(label))
                             }
                         >
-                            {label}
+                            {sending === label ? "Sending…" : label}
                         </button>
                     );
                 })}
@@ -581,6 +590,7 @@ function SpawnConsentCard({
     closed,
     answersBelow,
     answersHere = true,
+    idleNote,
     onAnswer,
     onOpenRoom,
     onStopSession,
@@ -591,6 +601,7 @@ function SpawnConsentCard({
     answersBelow: boolean;
     /** False when the ask is answered only on the item's own buttons (a step-up ask). */
     answersHere?: boolean;
+    idleNote?: string;
     onAnswer: (decision: AgentSpawnDecision, signal?: AbortSignal) => Promise<void>;
     onOpenRoom: (roomId: string) => void;
     onStopSession: (convoId: string) => void;
@@ -602,6 +613,8 @@ function SpawnConsentCard({
         return (
             <div className="mj_TrackerConsent">
                 <AgentSpawnCard
+                    inItem
+                    idleNote={idleNote}
                     event={request}
                     outcome={outcome}
                     coordinatorDecision={coordinatorDecision}
@@ -1169,6 +1182,7 @@ function makeReplySends() {
     return {
         // Text-only drafts outlive the mounted composer. Attachment and edit keys stay with their tray.
         textKeys: new Map<string, string>(),
+        answerKeys: new Map<string, string>(),
         pending: (composer: object): boolean => typed || [...voices.values()].some((owner) => owner !== composer),
         subscribe(listener: () => void): () => void {
             listeners.add(listener);
@@ -1245,6 +1259,8 @@ function ItemThread({
     onClose,
     inPreview = false,
     openAtLatest = false,
+    loading = false,
+    refreshNotice,
     passkey,
     passkeyRefusedItems,
     passkeyBusy = false,
@@ -1262,6 +1278,8 @@ function ItemThread({
     inPreview?: boolean;
     /** For you opens with the latest activity in view. */
     openAtLatest?: boolean;
+    loading?: boolean;
+    refreshNotice?: React.ReactNode;
     /** The signed-in session (the client's own by default): the reply being typed is kept under it. */
     session?: Session;
     /** This browser's passkey for approvals, from the client's state; undefined while unknown. */
@@ -1480,7 +1498,12 @@ function ItemThread({
         if (attachments.length > 0) write.attachments = attachments;
         const away = sendDecision(!awayRef.current) === "stay"; // at the foot follows, as before
         const baseline = replyBaseline(agentReplyIds.current);
-        const outcome = await client.postTrackerComment(item.num, write, key);
+        const outcome =
+            (item.consent || item.labels.includes(CONSENT_LABEL)) && !attachments.length
+                ? await cardWrite((signal) => client.postTrackerComment(item.num, write, key, undefined, signal)).catch(
+                      () => ({ ok: false as const, reason: CARD_SEND_FAILED }),
+                  )
+                : await client.postTrackerComment(item.num, write, key);
         // Sent from further up the thread: the view stays, and the jump button says so.
         if (outcome.ok && away && awayRef.current) setStaySent({ baseline });
         return outcome;
@@ -1560,7 +1583,11 @@ function ItemThread({
         isAnswerableAgentSpawn(spawnRows.request.payload) &&
         (item.attachments ?? []).length === 0;
     const answerSpawn = async (decision: AgentSpawnDecision, signal?: AbortSignal): Promise<void> => {
-        if (spawnRequestId) await client.answerSpawnConsent(item.num, spawnRequestId, decision, signal);
+        if (spawnRequestId)
+            await cardWrite(
+                (request) => client.answerSpawnConsent(item.num, spawnRequestId, decision, request),
+                signal,
+            );
     };
     const openSpawnRoom = (roomId: string): void => {
         client.closeTrackerView();
@@ -1629,7 +1656,11 @@ function ItemThread({
             controller.abort();
         };
     }, [client, item.num, pendingWithdrawals, queueFeed.live]);
-    const drop = useFileDrop(variant === "new" && !busy && !askOnly && !showSecret && !queueEdit, addFiles, item.id);
+    const drop = useFileDrop(
+        variant === "new" && !loading && !busy && !askOnly && !showSecret && !queueEdit,
+        addFiles,
+        item.id,
+    );
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
     // The new look's reply box names who the reply goes to: the agent that wrote last, else the
@@ -2149,12 +2180,10 @@ function ItemThread({
         item.step_up !== true &&
         (spawnRows === undefined || (!!spawnRows.request && isAnswerableAgentSpawn(spawnRows.request.payload)));
     const offeredActions = cardAnswers || secretLink ? [] : offeredItemActions(item);
-    const [sendingAction, setSendingAction] = useState<{ itemId: string; label: string } | null>(null);
-    const itemTapKeyRef = useRef<{ itemId: string; label: string; key: string } | null>(null);
+    const [sendingAction, setSendingAction] = useState<string | null>(null);
+    const [actionFailure, setActionFailure] = useState<{ text: string; settled?: boolean }>();
     const chosenAction =
-        [sendingAction?.itemId === item.id ? sendingAction.label : null, item.chosen_action].find(
-            (label): label is string => !!label && offeredActions.includes(label),
-        ) ?? null;
+        [sendingAction, item.chosen_action].find((label) => label && offeredActions.includes(label)) ?? null;
     // Retire only the answered set, including while its write is in flight. Keep successful
     // writes retired while a refetch catches up; a failed write restores the same set for retry.
     const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -2187,25 +2216,36 @@ function ItemThread({
             await client.reviewDocShare(item.num, item.share_ask);
             return;
         }
-        let slot = itemTapKeyRef.current;
-        if (!slot || slot.itemId !== item.id || slot.label !== label) {
-            slot = { itemId: item.id, label, key: crypto.randomUUID() };
-            itemTapKeyRef.current = slot;
-        }
-        setBusy(true);
-        setSendingAction({ itemId: item.id, label });
-        const retire = beginRetirement(item.id);
-        let delivered = false;
+        if (actionFailure?.settled || sends.pending(composer)) return;
+        const key = sends.answerKeys.get(label) ?? crypto.randomUUID();
+        sends.answerKeys.set(label, key);
+        const finish = sends.startTyped();
+        setSendingAction(label);
+        setActionFailure(undefined);
         try {
-            const ok = passkeyAnswers(passkeyGate, { item, comment: null })
-                ? await client.tapItem({ item, comment: null, label }, slot.key)
-                : await client.commentItem(item.num, { action: label, body: label }, slot.key);
-            delivered = ok;
-            if (ok && itemTapKeyRef.current === slot) itemTapKeyRef.current = null;
+            const ok = await cardWrite((signal, offClock) =>
+                passkeyAnswers(passkeyGate, { item, comment: null })
+                    ? client.tapItem({ item, comment: null, label }, key, signal, offClock)
+                    : client.commentItem(item.num, { action: label, body: label }, key, signal),
+            );
+            if (ok) {
+                sends.answerKeys.delete(label);
+                beginRetirement(item.id)(true);
+            } else setActionFailure({ text: CARD_SEND_FAILED });
+        } catch (error) {
+            if (
+                error instanceof JournalApiError &&
+                (error.status === 404 || error.body?.reason === "already_answered")
+            ) {
+                const message = error.body?.message;
+                setActionFailure({
+                    settled: true,
+                    text: typeof message === "string" ? message : "This request is no longer waiting.",
+                });
+            } else setActionFailure({ text: passkeyFailureMessage(error) ?? CARD_SEND_FAILED });
         } finally {
-            retire(delivered);
+            finish();
             setSendingAction(null);
-            setBusy(false);
         }
     };
 
@@ -2316,7 +2356,7 @@ function ItemThread({
     // The indicator is the last thing in the thread. When it appears for a reader who is already
     // near the foot of the thread (they have just tapped or replied), bring it into view; a reader
     // further up is left where they are.
-    const working = useWorkingLabel(item.working);
+    const working = useWorkingLabel(item.working, item.consent !== "chat");
     const scrollRef = useRef<HTMLDivElement>(null);
     // ItemDetail keys each thread by item id, so only its opening render can request this scroll.
     const scrollOnOpen = useRef(openAtLatest && thread.length > 0);
@@ -2441,12 +2481,31 @@ function ItemThread({
     const choiceMark: "below" | { chose: string } | null =
         variant !== "new" || newestSet !== item.id || thread.length === 0 || spawnCardDrawn
             ? null
-            : chosenAction
+            : chosenAction && !sendingAction
               ? { chose: chosenAction }
               : liveSet === item.id && item.state === "open"
                 ? "below"
                 : null;
 
+    const awaitingApproval =
+        headKind === "approval" &&
+        needsUser(item) &&
+        !actionFailure?.settled &&
+        ((spawnCardDrawn && !spawnRows?.outcome && !spawnRows?.coordinatorDecision) ||
+            (offeredActions.includes("Approve") && offeredActions.includes("Decline")));
+    const tapNote =
+        !sendingAction &&
+        !actionFailure &&
+        awaitingApproval &&
+        thread.some(
+            (comment) =>
+                isOwnReply(comment) &&
+                !comment.action &&
+                !comment.withdrawn_at &&
+                /^(?:yes|no|approve|decline)[.!]?$/i.test(comment.body.trim()),
+        )
+            ? "This card needs a tap on Approve or Decline."
+            : undefined;
     const replyInput = (
         <textarea
             ref={variant === "new" ? growingReplyRef : replyBoxRef}
@@ -2455,11 +2514,7 @@ function ItemThread({
             rows={1}
             enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
             placeholder={
-                variant !== "new"
-                    ? "Reply…"
-                    : headKind === "approval" && item.state === "open"
-                      ? "Ask a question first…"
-                      : `Reply to ${replyTarget}…`
+                awaitingApproval ? "Tap to decide…" : variant === "new" ? "Reply to " + replyTarget + "…" : "Reply…"
             }
             value={reply}
             disabled={busy}
@@ -2646,38 +2701,42 @@ function ItemThread({
                     <ChevronLeftIcon />
                     {back ? <span className="mj_TrackerBack_text">{back}</span> : null}
                 </DetailBack>
-                <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
-                    <span
-                        className="mj_TrackerItemHead_glyph"
-                        role={variant === "new" ? "img" : undefined}
-                        aria-label={variant === "new" ? headKindLabel : undefined}
-                        aria-hidden={variant !== "new" || undefined}
-                    >
-                        <TrackerGlyph kind={item.kind} />
-                    </span>
-                    #{item.num}
-                    {tasksDetail ? null : (
-                        <span className="mj_TrackerItemHead_kindWord" aria-hidden={variant === "new" || undefined}>
-                            {" · "}
-                            {headKindLabel}
+                <div className="mj_TrackerItemHead_meta">
+                    <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
+                        <span
+                            className="mj_TrackerItemHead_glyph"
+                            role={variant === "new" ? "img" : undefined}
+                            aria-label={variant === "new" ? headKindLabel : undefined}
+                            aria-hidden={variant !== "new" || undefined}
+                        >
+                            <TrackerGlyph kind={item.kind} />
                         </span>
-                    )}
-                </span>
-                <span
-                    className={`mj_TrackerStatusPill ${
-                        urgent ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"
-                    }`}
-                    data-status={variant === "new" ? pillStatus : undefined}
-                >
-                    {variant === "new" ? <StatusGlyph status={pillStatus === "open" ? "working" : pillStatus} /> : null}
-                    {itemStatusText(item)}
-                </span>
-                {variant === "new" && headAge.age ? (
-                    <span className="mj_TrackerItemHead_age">
-                        {headAge.age}
-                        {headAge.ago ? <span className="mj_TrackerItemHead_ago"> ago</span> : null}
+                        <span className="mj_TrackerItemHead_number">#{item.num}</span>
+                        {tasksDetail ? null : (
+                            <span className="mj_TrackerItemHead_kindWord" aria-hidden={variant === "new" || undefined}>
+                                {" · "}
+                                {headKindLabel}
+                            </span>
+                        )}
                     </span>
-                ) : null}
+                    <span
+                        className={`mj_TrackerStatusPill ${
+                            urgent ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"
+                        }`}
+                        data-status={variant === "new" ? pillStatus : undefined}
+                    >
+                        {variant === "new" ? (
+                            <StatusGlyph status={pillStatus === "open" ? "working" : pillStatus} />
+                        ) : null}
+                        {itemStatusText(item)}
+                    </span>
+                    {variant === "new" && headAge.age ? (
+                        <span className="mj_TrackerItemHead_age">
+                            {headAge.age}
+                            {headAge.ago ? <span className="mj_TrackerItemHead_ago"> ago</span> : null}
+                        </span>
+                    ) : null}
+                </div>
                 {ownerChat !== null && ownerChatOpen ? (
                     <button
                         type="button"
@@ -2711,7 +2770,7 @@ function ItemThread({
                             className="mj_IconButton mj_TrackerMenu_button"
                             aria-label="Item actions"
                             aria-expanded={menuOpen}
-                            disabled={busy}
+                            disabled={busy || loading}
                             onClick={() => setMenuOpen((value) => !value)}
                         >
                             <KebabIcon />
@@ -2803,6 +2862,8 @@ function ItemThread({
             <div
                 className="mj_TrackerDetail_scroll"
                 ref={scrollRef}
+                aria-busy={loading || undefined}
+                inert={loading || undefined}
                 onScroll={variant === "new" ? () => updateJump(false) : undefined}
             >
                 {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
@@ -2901,6 +2962,7 @@ function ItemThread({
                 ) : null}
 
                 {!inPreview && <h1 className="mj_TrackerItemTitle">{item.title}</h1>}
+                {refreshNotice}
 
                 {/* The route-elsewhere flag renders as its own actionable chip, not a raw label. */}
                 {isRouteElsewhere(item) ? (
@@ -2968,6 +3030,7 @@ function ItemThread({
                 {spawnRequestId && spawnRows ? (
                     <SpawnConsentCard
                         answersBelow={offeredActions.length > 0}
+                        idleNote={cardAnswers ? tapNote : undefined}
                         answersHere={item.step_up !== true}
                         rows={spawnRows}
                         closed={item.state === "closed"}
@@ -3005,6 +3068,7 @@ function ItemThread({
                         onTrackerLink={onTrackerLink}
                         proseClassName="mj_TrackerProse mj_TrackerItemBody"
                         peopleInvite={item.consent === "people_chat"}
+                        consentQuote={item.labels.includes("consent")}
                     />
                 )}
                 {choiceMark ? (
@@ -3020,7 +3084,8 @@ function ItemThread({
                     </p>
                 ) : null}
 
-                {isRetired(item.id) && !item.retired ? null : itemReplaced && !item.retired ? (
+                {actionFailure?.settled || (isRetired(item.id) && !item.retired) ? null : itemReplaced &&
+                  !item.retired ? (
                     <ReplacedActions className="mj_TrackerActions_superseded" />
                 ) : item.multi_select ? (
                     <MultiSelectActions
@@ -3037,6 +3102,7 @@ function ItemThread({
                         item={item}
                         actions={offeredActions}
                         chosen={chosenAction}
+                        sending={sendingAction}
                         primary={
                             variant !== "new"
                                 ? undefined
@@ -3052,6 +3118,13 @@ function ItemThread({
                         onTap={(label) => void tapItemAction(label)}
                     />
                 )}
+
+                {actionFailure && offeredActions.length > 0 ? (
+                    <p className="mj_TrackerActions_keyNote" role={actionFailure.settled ? "status" : "alert"}>
+                        {actionFailure.text}
+                    </p>
+                ) : null}
+                {!cardAnswers && tapNote && <p className="mj_TrackerActions_keyNote">{tapNote}</p>}
 
                 {thread.length > 0 ? (
                     <div className="mj_TrackerThread">
@@ -3082,7 +3155,7 @@ function ItemThread({
                 {!sharedComposer && <WorkingIndicator label={working} />}
             </div>
 
-            <div className="mj_TrackerComposer" ref={voice.containerRef}>
+            <div className="mj_TrackerComposer" ref={voice.containerRef} inert={loading || undefined}>
                 {drop.active && (
                     <div className="mj_DragOverlay" data-look="new" aria-hidden="true">
                         Drop files to attach

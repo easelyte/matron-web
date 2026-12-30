@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { runInThisContext } from "node:vm";
+
 import {
     COMPACT_NUDGE_TOKENS,
     HOST_VITALS_STALE_MS,
@@ -16,6 +18,7 @@ import {
     modelLine,
     normalizePercent,
     resetDisplay,
+    resetTitle,
     sampleAgeMs,
     shouldNudgeCompact,
     usageAccessibleLabel,
@@ -124,15 +127,70 @@ describe("journal session status presentation", () => {
         ]);
     });
 
-    it("formats nearby reset times as compact countdowns from ISO strings or epoch ms", () => {
+    describe("a reset time", () => {
+        // Jest's own process.env is a copy: only the real one moves the clock's zone.
+        const realEnv = runInThisContext("process.env") as NodeJS.ProcessEnv;
+        const originalTZ = realEnv.TZ;
+        beforeAll(() => {
+            realEnv.TZ = "America/New_York";
+        });
+        afterAll(() => {
+            if (originalTZ === undefined) delete realEnv.TZ;
+            else realEnv.TZ = originalTZ;
+        });
+        // Tuesday evening, 10pm in New York.
+        const now = Date.parse("2026-12-29T22:00:00-05:00");
+        const minutes = (count: number): number => now + count * 60_000;
+
+        it.each([
+            ["6 d 20 h away", minutes((6 * 24 + 20) * 60), "in 7 days"],
+            ["6 d 2 h away, on the same weekday's eve", minutes((6 * 24 + 2) * 60), "in 6 days"],
+            ["25 h away", minutes(25 * 60), "in 1 day"],
+            ["a minute over 24 h away", minutes(24 * 60 + 1), "in 1 day"],
+            ["24 h away", minutes(24 * 60), "tomorrow 10pm"],
+            ["13 h away, across midnight", minutes(13 * 60), "tomorrow 11am"],
+            ["12 h away, across midnight", minutes(12 * 60), "10am"],
+            ["2 h 30 min away, across midnight", minutes(150), "12:30am"],
+            ["40 min away", minutes(40), "10:40pm"],
+            ["a second short of the hour", minutes(120) - 1000, "12am"],
+            ["under a minute away", minutes(0.5), "now"],
+            ["in the past", minutes(-300), "now"],
+        ])("%s", (_, at, text) => {
+            expect(resetDisplay(new Date(at).toISOString(), "Wed 5pm", now)).toBe(text);
+        });
+
+        it("keeps the later clock time today without a day", () => {
+            const morning = Date.parse("2026-12-29T01:00:00-05:00");
+            expect(resetDisplay("2026-12-29T23:00:00-05:00", undefined, morning)).toBe("11pm");
+        });
+
+        it("reads the clock after a summer-time change, and never calls the day after tomorrow tomorrow", () => {
+            // Clocks go forward on Sunday 14 March 2027, a day of 23 hours.
+            const saturday = Date.parse("2027-03-13T23:30:00-05:00");
+            expect(resetDisplay("2027-03-14T03:00:00-04:00", undefined, saturday)).toBe("3am");
+            expect(resetDisplay("2027-03-14T17:00:00-04:00", undefined, saturday)).toBe("tomorrow 5pm");
+            expect(resetDisplay("2027-03-15T00:30:00-04:00", undefined, saturday)).toBe("in 1 day");
+        });
+
+        it("has the full date, time and zone for a hover title, and none without a timestamp", () => {
+            expect(resetTitle("2027-01-05T00:34:00-05:00")?.replace(/\s/g, " ")).toBe("Tue Jan 5, 12:34 AM EST");
+            expect(resetTitle(undefined, Date.parse("2027-07-05T10:00:00-04:00"))?.replace(/\s/g, " ")).toBe(
+                "Mon Jul 5, 10:00 AM EDT",
+            );
+            expect(resetTitle(undefined)).toBeUndefined();
+            expect(resetTitle("soon", Number.MAX_VALUE)).toBeUndefined();
+        });
+    });
+
+    it("formats reset times from ISO strings or epoch ms", () => {
         const now = Date.parse("2026-07-15T08:00:00Z");
         expect(resetDisplay("2026-07-15T08:00:30Z", undefined, now)).toBe("now");
-        expect(resetDisplay("2026-07-15T08:45:00Z", "server clock", now)).toBe("45m");
-        expect(resetDisplay("2026-07-15T11:20:00Z", undefined, now)).toBe("3h20");
+        expect(resetDisplay("2026-07-15T08:45:00Z", "server clock", now)).toBe("8:45am");
+        expect(resetDisplay("2026-07-15T11:20:00Z", undefined, now)).toBe("11:20am");
         expect(resetDisplay(undefined, "soon", now)).toBe("soon");
         // Epoch-ms (new bridge) is accepted identically to the ISO string above.
-        expect(resetDisplay(Date.parse("2026-07-15T08:45:00Z"), undefined, now)).toBe("45m");
-        expect(resetDisplay(Date.parse("2026-07-15T11:20:00Z"), undefined, now)).toBe("3h20");
+        expect(resetDisplay(Date.parse("2026-07-15T08:45:00Z"), undefined, now)).toBe("8:45am");
+        expect(resetDisplay(Date.parse("2026-07-15T11:20:00Z"), undefined, now)).toBe("11:20am");
         // Empty string / NaN fall back.
         expect(resetDisplay("", "later", now)).toBe("later");
         expect(resetDisplay(Number.NaN, "later", now)).toBe("later");
@@ -161,13 +219,13 @@ describe("journal session status presentation", () => {
 
     it("prefers the resets_at_ms epoch-ms field over the resets_at ISO string", () => {
         const now = Date.parse("2026-07-15T08:00:00Z");
-        const ms = Date.parse("2026-07-15T08:45:00Z"); // → 45m
+        const ms = Date.parse("2026-07-15T08:45:00Z"); // → 8:45am
         // resets_at_ms (4th arg) wins even when resets_at points elsewhere.
-        expect(resetDisplay("2026-07-15T11:20:00Z", undefined, now, ms)).toBe("45m");
+        expect(resetDisplay("2026-07-15T11:20:00Z", undefined, now, ms)).toBe("8:45am");
         // ...and works when resets_at is absent entirely.
-        expect(resetDisplay(undefined, undefined, now, ms)).toBe("45m");
+        expect(resetDisplay(undefined, undefined, now, ms)).toBe("8:45am");
         // Non-finite resets_at_ms is ignored → falls back to the resets_at string.
-        expect(resetDisplay("2026-07-15T08:45:00Z", undefined, now, Number.NaN)).toBe("45m");
+        expect(resetDisplay("2026-07-15T08:45:00Z", undefined, now, Number.NaN)).toBe("8:45am");
         // Neither field usable → fallback string.
         expect(resetDisplay(undefined, "soon", now, Number.NaN)).toBe("soon");
     });
@@ -177,7 +235,7 @@ describe("journal session status presentation", () => {
         // Number.MAX_VALUE is finite but builds an Invalid Date → Intl.format would throw.
         // The guard skips it and falls through to the valid resets_at ISO string.
         expect(() => resetDisplay("2026-07-15T08:45:00Z", "soon", now, Number.MAX_VALUE)).not.toThrow();
-        expect(resetDisplay("2026-07-15T08:45:00Z", "soon", now, Number.MAX_VALUE)).toBe("45m");
+        expect(resetDisplay("2026-07-15T08:45:00Z", "soon", now, Number.MAX_VALUE)).toBe("8:45am");
         // No lower-priority date candidate → textual `resets` fallback, still no throw.
         expect(resetDisplay(undefined, "soon", now, Number.MAX_VALUE)).toBe("soon");
         // An out-of-range resets_at number is likewise skipped for the fallback.

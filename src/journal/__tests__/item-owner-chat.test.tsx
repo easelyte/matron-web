@@ -78,7 +78,7 @@ describe("the owner chat in the item header", () => {
         expect(link.classList.contains("mj_TrackerFields_link")).toBe(true);
         expect(link.firstElementChild!.classList.contains("mj_TrackerContext_glyph")).toBe(true);
         expect(link.lastElementChild!.classList.contains("mn_FyOwnerChat_chevron")).toBe(true);
-        expect(link.previousElementSibling!.classList.contains("mj_TrackerItemHead_age")).toBe(true);
+        expect(link.previousElementSibling!.lastElementChild!.classList.contains("mj_TrackerItemHead_age")).toBe(true);
     });
 
     it("opens that conversation", () => {

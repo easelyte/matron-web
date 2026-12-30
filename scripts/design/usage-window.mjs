@@ -35,8 +35,8 @@ try {
             check(`${theme}: both boxes show new 0% window`, values.length === 2 && values.every((v) => v === "0%"));
             const headings = await accounts.locator(".mn_BxAccount_reset").allTextContents();
             check(
-                `${theme}: both boxes show Tuesday reset`,
-                headings.length === 2 && headings.every((h) => h.includes("resets Tue")),
+                `${theme}: both boxes count the days to the reset`,
+                headings.length === 2 && headings.every((h) => /resets in \d days?$/.test(h)),
             );
             await page.getByRole("tab", { name: /^Usage( history)?$/ }).click();
             const row = page.locator(".mn_UoWeekRow").first();

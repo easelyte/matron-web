@@ -16,7 +16,7 @@ import { MatronApp } from "../components";
 import { PasskeyPrompt as DeferredPasskeyPrompt } from "../deferred-ui";
 import { PasskeyPrompt } from "../PasskeyPrompt";
 import { defaultPasskeyName, PasskeySettings } from "../PasskeySettings";
-import type { PasskeyView } from "../passkeys";
+import { PasskeyCancelled, type PasskeyView } from "../passkeys";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { APPROVE_ON_DEVICE } from "../tracker/format";
 import type { ClientState, TrackerItem } from "../types";
@@ -125,8 +125,24 @@ describe("a question that needs the approval key", () => {
         expect(merge.title).toBe("");
         expect(note(container)).toBe("This needs your approval key. Tapping a button asks for your passkey.");
         await act(async () => merge.click());
-        expect(client.tapItem).toHaveBeenCalledWith({ item, comment: null, label: "Merge" }, expect.any(String));
+        expect(client.tapItem).toHaveBeenCalledWith(
+            { item, comment: null, label: "Merge" },
+            expect.any(String),
+            expect.any(AbortSignal),
+            expect.any(Function),
+        );
         expect(client.commentItem).not.toHaveBeenCalled();
+    });
+
+    it("puts the buttons back with the passkey's own message when the prompt is closed", async () => {
+        const client = fakeClient();
+        client.tapItem.mockRejectedValue(new PasskeyCancelled());
+        const container = await detail(client, question(), view("ready"));
+        await act(async () => find(container, "Merge")!.click());
+        expect(find(container, "Merge")!.disabled).toBe(false);
+        expect(find(container, "Hold")!.disabled).toBe(false);
+        expect(container.textContent).toContain("The passkey prompt was closed, so nothing was sent.");
+        expect(container.textContent).not.toContain("Didn't send.");
     });
 
     it("answers a step-up follow-up question the same way", async () => {

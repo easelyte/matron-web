@@ -12,7 +12,6 @@ import {
     agentChatAnswersScope,
     agentChatFromLabel,
     agentChatHeadline,
-    agentChatSessionLabel,
     agentChatToLabel,
     parseAgentChatRequest,
     readAgentChatResolutions,
@@ -162,28 +161,42 @@ describe("parseAgentChatRequest", () => {
 describe("agent chat labels", () => {
     it("names both ends of an invite with their sessions", () => {
         const request = parseAgentChatRequest(chatPayload())!;
-        expect(agentChatHeadline(request)).toBe("box-a wants to start a chat with box-b.");
-        expect(agentChatFromLabel(request)).toBe("box-a — ab · Fix the flaky tests");
-        // The title already opens with the short id: never stutter it.
-        expect(agentChatToLabel(request)).toBe("box-b — box-b:cd release notes");
+        expect(agentChatHeadline(request)).toBe(
+            "Fix the flaky tests wants to chat with box-b:cd release notes: Compare test logs",
+        );
+        expect(agentChatFromLabel(request)).toBe("Fix the flaky tests (box-a)");
+        expect(agentChatToLabel(request)).toBe("box-b:cd release notes (box-b)");
     });
 
     it("words a join, and never labels the far end with the joiner's own id", () => {
         const request = parseAgentChatRequest(
-            chatPayload({ request: "join", target_device_id: 7, to_name: "", to_convo_id: "", to_convo_title: "" }),
+            chatPayload({
+                request: "join",
+                target_device_id: 7,
+                to_name: "",
+                to_convo_id: "",
+                to_convo_title: "",
+                topic: "",
+            }),
         )!;
-        expect(agentChatHeadline(request)).toBe("box-a wants to join this chat.");
+        expect(agentChatHeadline(request)).toBe("Fix the flaky tests wants to join this chat");
         expect(agentChatToLabel(request)).toBe("the chat's owner");
     });
 
-    it("falls back to device ids and drops unnamed sessions", () => {
+    it("falls back to computers for unnamed chats", () => {
         const request = parseAgentChatRequest(
-            chatPayload({ from_name: "", to_name: "", from_convo_id: "", from_convo_title: "", to_convo_id: "" }),
+            chatPayload({
+                from_name: "",
+                to_name: "",
+                from_convo_id: "",
+                from_convo_title: "",
+                to_convo_id: "",
+                to_convo_title: "",
+                topic: "",
+            }),
         )!;
-        expect(agentChatHeadline(request)).toBe("A computer wants to start a chat with A computer.");
+        expect(agentChatHeadline(request)).toBe("A computer wants to chat with A computer");
         expect(agentChatFromLabel(request)).toBe("A computer");
-        expect(agentChatSessionLabel("", "")).toBeUndefined();
-        expect(agentChatSessionLabel("ef56", "")).toBe("ef");
     });
 });
 
@@ -303,16 +316,18 @@ describe("agent_chat card", () => {
         expect(card).not.toBeNull();
         expect(container.querySelector(".mj_PromptCard_permission")).toBeNull();
         expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Chat request");
-        expect(card.querySelector(".mj_PromptQuestion")?.textContent).toBe("box-a wants to start a chat with box-b.");
+        expect(card.querySelector(".mj_PromptQuestion")?.textContent).toBe(
+            "Fix the flaky tests wants to chat with box-b:cd release notes: Compare test logs",
+        );
         const rows = [...card.querySelectorAll(".mj_SpawnDetail")].map((row) => [
             row.querySelector(".mj_SpawnDetail_label")?.textContent,
             row.querySelector(".mj_SpawnDetail_value")?.textContent,
         ]);
         expect(rows).toEqual([
-            ["From", "box-a — ab · Fix the flaky tests"],
-            ["To", "box-b — box-b:cd release notes"],
-            ["About", "Compare test logs"],
-            ["Why", "box-b ran the same suite yesterday"],
+            ["From", "Fix the flaky tests (box-a)"],
+            ["To", "box-b:cd release notes (box-b)"],
+            ["Topic", "Compare test logs"],
+            ["Why, in Fix the flaky tests's words", "box-b ran the same suite yesterday"],
         ]);
         expect([...card.querySelectorAll(".mj_PromptOptions button")].map((b) => b.textContent)).toEqual([
             "Decline",
@@ -341,7 +356,7 @@ describe("agent_chat card", () => {
 
         await act(async () => button(card, label)?.click());
 
-        expect(answerAgentChat).toHaveBeenCalledWith("room-1", 12, decision);
+        expect(answerAgentChat).toHaveBeenCalledWith("room-1", 12, decision, expect.any(AbortSignal));
         expect(sendPromptReply).not.toHaveBeenCalled();
         expect(card.querySelector(".mj_PromptResolved_pending")?.textContent).toBe("Sending…");
         expect([...card.querySelectorAll<HTMLButtonElement>(".mj_PromptOptions button")].every((b) => b.disabled)).toBe(
@@ -376,10 +391,11 @@ describe("agent_chat card", () => {
             .mockReturnValue(new Promise<boolean>((resolve) => (settle = () => resolve(true))));
         rendered = await renderEvent(client, chatCardEvent());
         await act(async () => button(rendered!.container, "Decline")?.click());
-        expect(answerAgentChat.mock.calls[0]).toHaveLength(3); // no abort signal handed over
+        const signal = answerAgentChat.mock.calls[0][3]!;
         await act(async () => rendered?.root.unmount());
         rendered.container.remove();
 
+        expect(signal.aborted).toBe(false);
         await act(async () => settle());
         rendered = await renderEvent(client, chatCardEvent());
 
@@ -453,27 +469,28 @@ describe("agent_chat card", () => {
         );
     });
 
-    it.each([
-        [new JournalApiError("offline", 0), "Couldn't reach the server — check your connection and try again."],
-        [new JournalApiError("not found", 404), "That request is gone."],
-        [new JournalApiError("bad", 400), "The server refused that answer."],
-    ])("shows a failure and stays answerable after %p", async (error, message) => {
-        const client = signedInClient();
-        const answerAgentChat = jest.spyOn(client, "answerAgentChat").mockRejectedValueOnce(error);
-        rendered = await renderEvent(client, chatCardEvent());
+    it.each([new JournalApiError("offline", 0), new JournalApiError("bad", 503)])(
+        "shows a failure and stays answerable after %p",
+        async (error) => {
+            const client = signedInClient();
+            const answerAgentChat = jest.spyOn(client, "answerAgentChat").mockRejectedValueOnce(error);
+            rendered = await renderEvent(client, chatCardEvent());
 
-        await act(async () => button(rendered!.container, "Approve")?.click());
+            await act(async () => button(rendered!.container, "Approve")?.click());
 
-        expect(rendered.container.querySelector(".mj_PromptResolved_failed")?.textContent).toBe(message);
-        const approve = button(rendered.container, "Approve")!;
-        expect(approve.disabled).toBe(false);
+            expect(
+                rendered.container.querySelector('.mj_PromptResolved_failed[role="alert"] .mj_Error')?.textContent,
+            ).toBe("Didn't send. Try again.");
+            const approve = button(rendered.container, "Approve")!;
+            expect(approve.disabled).toBe(false);
 
-        answerAgentChat.mockResolvedValueOnce(true);
-        await act(async () => approve.click());
-        expect(answerAgentChat).toHaveBeenCalledTimes(2);
-        expect(rendered.container.querySelector(".mj_PromptResolved_failed")).toBeNull();
-        expect(rendered.container.querySelector(".mj_Answered")?.textContent).toBe("Approved");
-    });
+            answerAgentChat.mockResolvedValueOnce(true);
+            await act(async () => approve.click());
+            expect(answerAgentChat).toHaveBeenCalledTimes(2);
+            expect(rendered.container.querySelector(".mj_PromptResolved_failed")).toBeNull();
+            expect(rendered.container.querySelector(".mj_Answered")?.textContent).toBe("Approved");
+        },
+    );
 
     it("shows a decision made elsewhere, read from the timeline, without buttons", async () => {
         const client = signedInClient();

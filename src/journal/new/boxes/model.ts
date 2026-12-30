@@ -15,7 +15,7 @@ Please see LICENSE files in the repository root for full details.
 import { dateTimeFormat, formatShortDate } from "../../date-format";
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { type BoxLimitLine } from "../../ops/model";
-import { formatSampleAge, isSampleStale, resetDisplay, sampleAgeMs } from "../../status";
+import { formatSampleAge, isSampleStale, resetDisplay, resetTitle, sampleAgeMs } from "../../status";
 import { isObject, type BoxDefaults, type BoxStatus, type DeviceDTO } from "../../types";
 
 /** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
@@ -49,6 +49,8 @@ export interface Meter {
     percent: number | null;
     weekly: boolean;
     reset?: string;
+    /** The full date and time of this window's reset, when known. */
+    resetTitle?: string;
     /** Overrides the group's read age when this window came from a different report. */
     stale?: string | null;
 }
@@ -67,10 +69,11 @@ export interface UsageGroup {
     meters: Meter[];
     login?: { text: string; broken: boolean };
     /**
-     * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
+     * When the account's week resets ("in 6 days"), shown once on the provider heading. A meter
      * keeps its own reset only when it differs from this one.
      */
     reset?: string;
+    resetTitle?: string;
     /**
      * The group's weekly lines (or its other windows if there is no week) were read longer ago
      * than USAGE_STALE_MS: "read 2h ago". Absent when fresh.
@@ -127,7 +130,7 @@ export interface BoxRow {
 
 /** The "Most spare" pill: which weekly meter makes it, and by how much. */
 export interface MostSpare {
-    /** "Claude Week: 78% left, resets in 6d, about 13% a day". */
+    /** "Claude Week: 78% left, resets in 6 days, about 13% a day". */
     title: string;
 }
 
@@ -295,6 +298,7 @@ function usageGroups(readings: LimitReading[], now: number, status: BoxStatus | 
             const name = isFiveHour(line, codex) ? "5-hour" : week ? weekLabel(line) : limitLabel(line.id, line.label);
             const ownAge = week ? stale : usageAge(asOf, now);
             const ownReset = resetDisplay(line.resets_at, line.resets, now);
+            const ownTitle = resetTitle(line.resets_at);
             return {
                 key: limitReadingKey(line),
                 label: name,
@@ -302,14 +306,17 @@ function usageGroups(readings: LimitReading[], now: number, status: BoxStatus | 
                 percent: percentOf(line.percent),
                 weekly: week,
                 ...(ownReset && (!week || ownReset !== reset) ? { reset: ownReset } : {}),
+                ...(ownTitle ? { resetTitle: ownTitle } : {}),
                 ...(ownAge !== stale ? { stale: ownAge } : {}),
             };
         });
+        const title = resetTitle(heading?.line.resets_at);
         groups.push({
             account,
             label,
             ...(login ? { login } : {}),
             ...(reset ? { reset } : {}),
+            ...(title ? { resetTitle: title } : {}),
             ...(stale ? { stale } : {}),
             meters,
         });
@@ -488,13 +495,6 @@ export interface AccountSpare {
  * there would stop within minutes. The meters are rounded, so "near 100%" counts as full.
  */
 export const SPARE_BLOCKED_PERCENT = 95;
-
-/** "6d", "5h", "under 1h". */
-function untilText(ms: number): string {
-    if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)}d`;
-    if (ms >= 3_600_000) return `${Math.round(ms / 3_600_000)}h`;
-    return "under 1h";
-}
 
 function isAllModelsWeek(line: BoxLimitLine): boolean {
     if (line.id === "week_all") return true;
@@ -676,8 +676,8 @@ function spareVeto(newest: AccountSpare, model: string | null | undefined): stri
     return null;
 }
 
-function spareTitle(spare: AccountSpare): string {
-    return `${spare.name}: ${spare.left}% left, resets in ${untilText(spare.days * DAY_MS)}, about ${Math.round(spare.perDay)}% a day`;
+function spareTitle(spare: AccountSpare, now: number): string {
+    return `${spare.name}: ${spare.left}% left, resets ${resetDisplay(now + spare.days * DAY_MS, undefined, now)}, about ${Math.round(spare.perDay)}% a day`;
 }
 
 /**
@@ -697,7 +697,7 @@ function spareTitle(spare: AccountSpare): string {
  *
  * `spares` is keyed by box id (see `spareOf`). Returns new row objects.
  */
-export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]>): BoxRow[] {
+export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]>, now = Date.now()): BoxRow[] {
     const online = rows.filter((row) => row.state === "online");
     // Newest reading per account, and which of its boxes may wear the pill.
     const newest = new Map<string, AccountSpare>();
@@ -726,7 +726,8 @@ export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]
         for (const spare of accounts)
             if (eligible.has(spare.account) && (best === null || spare.perDay > best.perDay)) best = spare;
         if (best === null) continue;
-        for (const id of eligible.get(best.account)!) titles.set(id, [...(titles.get(id) ?? []), spareTitle(best)]);
+        for (const id of eligible.get(best.account)!)
+            titles.set(id, [...(titles.get(id) ?? []), spareTitle(best, now)]);
     }
     if (!titles.size) return rows;
     return rows.map((row) => {
@@ -768,7 +769,7 @@ export function boxRowsInRosterOrder(
         }
         return boxRow(device, status, defaults, now, readings);
     });
-    return withMostSpare(rows, spares);
+    return withMostSpare(rows, spares, now);
 }
 
 /** Near-limit boxes first, stable within each group. */
