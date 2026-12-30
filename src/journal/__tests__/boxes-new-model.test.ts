@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { JournalApi, parseBoxStatus } from "../api";
-import { dateTimeFormat, formatShortDate } from "../date-format";
+import { dateTimeFormat, formatClockTime, formatShortDate } from "../date-format";
 import {
     boxRow,
     boxRows,
@@ -691,8 +691,7 @@ describe("box login health", () => {
     const now = new Date(2026, 11, 9, 15, 0).getTime();
     const today = new Date(2026, 11, 9, 14, 2).getTime();
     const yesterday = new Date(2026, 11, 8, 14, 2).getTime();
-    const clock = (at: number) =>
-        dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+    const clock = (at: number) => formatClockTime(at);
     const row = (logins?: unknown) =>
         boxRow(
             device(),

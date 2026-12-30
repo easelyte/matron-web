@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * pin them.
  */
 
-import { dateTimeFormat, formatShortDate } from "../../date-format";
+import { dateTimeFormat, formatClockTime, formatShortDate } from "../../date-format";
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { type BoxLimitLine } from "../../ops/model";
 import { formatSampleAge, isSampleStale, resetDisplay, resetTitle, sampleAgeMs } from "../../status";
@@ -245,10 +245,6 @@ function loginDate(at: number, now: number): string {
         : dateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(at);
 }
 
-function loginClock(at: number): string {
-    return dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
-}
-
 function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], now: number): UsageGroup["login"] {
     const login = logins?.[account];
     if (!login) return undefined;
@@ -256,7 +252,7 @@ function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], 
     const expiry = loginExpiry(account, logins);
     if (expiry !== undefined && expiry <= now) {
         return {
-            text: `${label} login: expired ${loginDate(expiry, now)}, ${loginClock(expiry)}, needs a check`,
+            text: `${label} login: expired ${loginDate(expiry, now)}, ${formatClockTime(expiry)}, needs a check`,
             broken: true,
         };
     }
@@ -269,7 +265,7 @@ function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], 
     }
     const state = login.state === "expired" ? "expired" : "not logged in";
     const since = login.since;
-    const clock = since === undefined ? "" : loginClock(since);
+    const clock = since === undefined ? "" : formatClockTime(since);
     const date =
         since !== undefined && new Date(since).toDateString() !== new Date(now).toDateString()
             ? `${loginDate(since, now)}, `

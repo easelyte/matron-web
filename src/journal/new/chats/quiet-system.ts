@@ -520,7 +520,7 @@ function foldBackground(
         const fold =
             !!label ||
             foldNotice ||
-            ((!cutBackground || !awaitingUser) &&
+            ((!cutBackground || !awaitingUser || (type === "item" && payload.quietDone === true)) &&
                 (failure
                     ? isObject(event.payload.notice) &&
                       !isOperatorEvent(event) &&

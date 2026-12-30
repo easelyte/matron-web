@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // the web page says them the way the Mac and iOS pages do: milestones, decisions and answered
 // questions, files, and the questions or notices posted for the user, in one newest-first list.
 
-import { dateTimeFormat } from "../date-format";
+import { dateTimeFormat, formatClockTime } from "../date-format";
 import type {
     Milestone,
     MissionItemRef,
@@ -283,9 +283,9 @@ export function canOpen(event: ActivityEvent): boolean {
     }
 }
 
-/** "09:54": the row's time within its day. */
+/** The row’s time within its day. */
 export function timeOfDay(ms: number, locale?: string): string {
-    return dateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+    return formatClockTime(ms, locale);
 }
 
 /** "Today", "Yesterday", else "26 Sep". */
