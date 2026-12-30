@@ -2000,7 +2000,12 @@ export class MatronJournalClient {
 
     public async selectConversation(
         conversationId: string,
-        opts?: { clearUnread?: boolean; fromRpcCreate?: boolean; suppressNotFound?: boolean },
+        opts?: {
+            clearUnread?: boolean;
+            fromRpcCreate?: boolean;
+            suppressNotFound?: boolean;
+            documentTarget?: ClientState["documentTarget"];
+        },
     ): Promise<void> {
         this.cancelLinkedNumber();
         if (!this.database || !this.state.session) return;
@@ -2031,6 +2036,7 @@ export class MatronJournalClient {
         }
         this.patch({
             selectedConversationId: conversationId,
+            documentTarget: opts?.documentTarget,
             // Selecting a conversation closes Tracker and Ops so the chosen room becomes visible.
             trackerView: undefined,
             opsView: undefined,
@@ -2066,6 +2072,18 @@ export class MatronJournalClient {
         if (conversation?.unread_count) this.scheduleRead(conversationId, conversation.last_seq, 0);
 
         await history;
+    }
+
+    public async openChatDocument(chat: string, doc: string, onResult?: (found: boolean) => void): Promise<void> {
+        const done = (found?: boolean) => {
+            if (this.state.documentTarget?.done !== done) return false;
+            this.patch({ documentTarget: undefined });
+            if (found !== undefined) onResult?.(found);
+            return true;
+        };
+        await this.selectConversation(chat, { documentTarget: { doc, chat, done } });
+        const { conversations } = this.state;
+        if (conversations.length && !conversations.some(({ id }) => id === chat)) done(false);
     }
 
     /**
@@ -7347,6 +7365,10 @@ export class MatronJournalClient {
 
     /** The projects timeline (Projects in the new look). Each read throws when signed out or on a
      *  failed request; the screen that asked shows the failure and offers a retry. */
+    public async fetchMissionFiles(...args: Parameters<JournalApi["missionFiles"]>) {
+        return this.api?.missionFiles(...args);
+    }
+
     public async fetchTimelineProject(id: string): Promise<TimelineProjectSummary> {
         return this.timelineApi().timelineProject(id);
     }
@@ -9420,6 +9442,15 @@ export class MatronJournalClient {
             controlErrorSeq:
                 (this.state.controlErrorSeq ?? 0) + ("controlError" in update && update.controlError ? 1 : 0),
         };
+        const target = this.state.documentTarget;
+        if (
+            target &&
+            (target.chat !== this.state.selectedConversationId ||
+                this.state.trackerView?.open ||
+                this.state.opsView?.open)
+        ) {
+            this.state.documentTarget = undefined;
+        }
         this.emit();
     }
 

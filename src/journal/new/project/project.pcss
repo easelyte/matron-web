@@ -18,9 +18,12 @@ Please see LICENSE files in the repository root for full details.
     resize: none;
 }
 
-[data-look="new"] .mn_PjSummaryHost .mn_Page {
+[data-look="new"] :is(.mn_PjSummaryHost .mn_Page, .mn_FootPanel .mn_PjFiles) {
     --project-rule: color-mix(in srgb, var(--matron-text-primary) 10%, transparent);
     --project-control: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
+}
+
+[data-look="new"] .mn_PjSummaryHost .mn_Page {
     gap: 0;
     padding: var(--matron-height-button) var(--matron-height-control) var(--matron-height-control);
     line-height: var(--matron-line-body-ratio);
@@ -95,7 +98,8 @@ Please see LICENSE files in the repository root for full details.
     text-transform: uppercase;
 }
 
-[data-look="new"] .mn_PjBody button:focus-visible {
+[data-look="new"] .mn_PjBody button:focus-visible,
+[data-look="new"] .mn_FootPanel .mn_PjFiles button:focus-visible {
     outline: var(--matron-border-control-ring) solid var(--matron-accent-fill);
     outline-offset: var(--matron-space-1);
 }
@@ -111,7 +115,7 @@ Please see LICENSE files in the repository root for full details.
     -webkit-line-clamp: 2;
 }
 
-[data-look="new"] .mn_PjBody small {
+[data-look="new"] :is(.mn_PjBody, .mn_FootPanel .mn_PjFiles) small {
     color: var(--matron-text-secondary);
 }
 
@@ -291,7 +295,7 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
-[data-look="new"] .mn_PjBody .mn_PjFiles small {
+[data-look="new"] :is(.mn_PjBody, .mn_FootPanel) .mn_PjFiles small {
     font-size: var(--matron-type-label);
     font-variant-numeric: tabular-nums;
 }
@@ -419,6 +423,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PjWaiting .mn_BriefMore,
+[data-look="new"] .mn_FootPanel .mn_PjFiles ~ .mn_BriefMore,
+[data-look="new"] .mn_MissionDocs > .mn_BriefMore,
 [data-look="new"] .mn_PjNow > :is(.mn_BriefMore, .mn_PillButton) {
     margin-block-start: var(--matron-space-5);
 }
@@ -492,7 +498,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] :is(.mn_PjNow, .mn_PjDone, .mn_PjDecisions) .mn_BriefMore {
     display: inline-flex;
     align-items: center;
-    color: var(--matron-accent-fill);
 }
 
 [data-look="new"] :is(.mn_PjNow, .mn_PjDone) .mn_BriefMore svg {

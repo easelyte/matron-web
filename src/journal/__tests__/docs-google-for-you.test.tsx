@@ -277,7 +277,9 @@ it("comes back from signing in to the chat it left, and to nothing on an ordinar
     leaveForGoogle("https://accounts.google.com/o", "doc", "op_1", "chat");
     window.history.replaceState(null, "", "/?google_return=1");
     await open({ sent: 2 });
-    expect(again).toHaveBeenCalledWith("chat");
+    expect(again).toHaveBeenCalledWith("chat", {
+        documentTarget: { chat: "chat", doc: "doc", done: expect.any(Function) },
+    });
     expect(window.location.search).toBe("");
     expect(returnedDoc()).toMatchObject({ doc: "doc", op: "op_1" });
 });
@@ -332,7 +334,11 @@ describe("back from Google with nothing to open", () => {
         );
     }
     const leave = (chat: string | null) => leaveForGoogle("https://accounts.google.com/o", "doc", "op_1", chat);
-    beforeEach(() => void jest.spyOn(h.client, "selectConversation").mockResolvedValue(undefined));
+    beforeEach(() => {
+        Object.assign(h.client, { database: { events: async () => [], outbox: async () => [] } });
+        jest.spyOn(h.client, "selectConversation");
+        jest.spyOn(h.client, "loadOlderHistory").mockResolvedValue(undefined);
+    });
 
     it("says nothing for sure when this tab no longer knows which sign-in it was", async () => {
         await back();

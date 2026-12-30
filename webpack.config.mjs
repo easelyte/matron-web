@@ -183,6 +183,14 @@ export default (_environment, arguments_) => {
                         name: "pdf-viewer",
                         enforce: true,
                     },
+                    // Mission documents and chat entrances share rows without loading the chat panel.
+                    docsRows: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:DocRow\.tsx|docs-entrances\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
                     // The document panel, received reader and alert cards share their data
                     // readers. Keep their common modules and styles out of the entry.
                     docsShareCommon: {

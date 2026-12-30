@@ -19,7 +19,6 @@ import React, { useMemo, useState } from "react";
 
 import { sessionTagForBox } from "../boxes";
 import { MISSION_CLOSED_PAGE, type MatronJournalClient } from "../client";
-import { ChevronLeftIcon } from "../icons";
 import { MarkdownBody } from "../markdown";
 import { displayRawTitle, SessionTagMark } from "../SessionTag";
 import type {
@@ -46,7 +45,9 @@ import {
 import { JumpGlyph, MilestoneGlyph, TrackerGlyph } from "./glyphs";
 import { MoveToProjectSheet, moveTargets } from "./ProjectFiling";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
-import "./mission-detail.pcss";
+import { MissionLoadError } from "./MissionLoadError";
+
+if (process.env.MATRON_FIXTURES !== "false") require("./mission-detail.pcss");
 
 function MilestoneRow({
     milestone,
@@ -280,27 +281,13 @@ export function MissionDetail({
 
     if (!detail || !detail.mission) {
         return (
-            <div className="mj_TrackerDetail">
-                <div className="mj_TrackerDetail_head">
-                    <button type="button" className="mj_TrackerBack" aria-label="Back" onClick={onBack}>
-                        <ChevronLeftIcon />
-                    </button>
-                    <TrackerHeadArrows />
-                </div>
-                <div className="mj_TrackerEmpty">
-                    <p className="mj_TrackerEmpty_title">Mission not on this device yet</p>
-                    <button
-                        type="button"
-                        className="mj_TrackerTextButton"
-                        onClick={() => {
-                            const id = client.getSnapshot().trackerView?.selectedMissionId;
-                            if (id) void client.loadMission(id);
-                        }}
-                    >
-                        Retry
-                    </button>
-                </div>
-            </div>
+            <MissionLoadError
+                onBack={onBack}
+                onRetry={() => {
+                    const id = client.getSnapshot().trackerView?.selectedMissionId;
+                    if (id) void client.loadMission(id);
+                }}
+            />
         );
     }
 

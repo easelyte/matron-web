@@ -30,7 +30,7 @@ export interface GoogleForYou {
 /** The journal's title once the document itself is gone. */
 export const deletedTitle = "Stop sharing a deleted Google Doc";
 
-type Patch = (update: Pick<ClientState, "googleForYou" | "googleReturn" | "feedback">) => void;
+type Patch = (update: Pick<ClientState, "googleForYou" | "feedback">) => void;
 const started = new WeakMap<MatronJournalClient, () => void>();
 /** When a card was first seen here, for its place in the list: the journal sends no time. */
 const first = new Map<string, number>();
@@ -98,16 +98,8 @@ function comeBack(client: MatronJournalClient, patch: Patch) {
     if (!back) return void tell(client, patch);
     const { doc, op, chat } = back;
     if (chat) {
-        // The chat opens the document. Without it, or without the chat, there is only the notice.
-        const done = (found: boolean) => {
-            if (client.getSnapshot().googleReturn?.done !== done) return;
-            patch({ googleReturn: undefined });
+        return void client.openChatDocument(chat, doc, (found) => {
             if (!found) void tell(client, patch, op);
-        };
-        patch({ googleReturn: { doc, chat, done } });
-        return void client.selectConversation(chat).then(() => {
-            const { conversations } = client.getSnapshot();
-            if (conversations.length && !conversations.some(({ id }) => id === chat)) done(false);
         });
     }
     client.openTrackerView({ view: "inbox" });
