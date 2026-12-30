@@ -35,7 +35,7 @@ try {
                 assert.equal(await lines.count(), 2);
                 assert.deepEqual(await lines.allTextContents(), [
                     "Claude login: last OK 3h ago",
-                    "Codex login: expired since 14:02",
+                    "Codex login: expired since 2:02 PM",
                 ]);
                 const colors = await lines.evaluateAll((elements) =>
                     elements.map((element) => {
@@ -57,7 +57,7 @@ try {
                     .locator("[data-box-row]")
                     .filter({ has: page.getByRole("button", { name: "box-b", exact: true }) });
                 assert.equal(await boxA.locator(".mn_BxLogin").textContent(), "Claude login: last OK 3h ago");
-                assert.equal(await boxB.locator(".mn_BxLogin").textContent(), "Codex login: expired since 14:02");
+                assert.equal(await boxB.locator(".mn_BxLogin").textContent(), "Codex login: expired since 2:02 PM");
                 if (width === 390) {
                     assert.equal(await page.locator(".mn_BxPhoneRow_line + .mn_BxLogins .mn_BxLogin").count(), 2);
                     assert.equal(await boxB.locator(".mn_BxGrid_key").filter({ hasText: "Codex" }).count(), 0);
@@ -81,7 +81,7 @@ try {
                 await page.locator("[data-box-detail] .mn_BxLogin").waitFor();
                 assert.equal(
                     await page.locator("[data-box-detail] .mn_BxLogin").textContent(),
-                    "Codex login: expired since 14:02",
+                    "Codex login: expired since 2:02 PM",
                 );
                 assert.deepEqual(errors, []);
                 checked++;

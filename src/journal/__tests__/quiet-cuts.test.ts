@@ -64,14 +64,14 @@ test("tracker reply folding respects authorship and the latest item state", () =
     const marker = (payload: JournalEvent["payload"]) =>
         task({ num: 7, item_id: "it_7", action: "commented", comment: { body: "Update" }, ...payload });
     const agent = { ...marker({ by: "agent" }), sender: "journal" };
-    const user = { ...marker({ by: "user" }), sender: "journal" };
+    const user = { ...marker({ by: "user" }), sender: "journal", ts: 600_000 };
     const oldUser = { ...marker({}), sender: "user:alice" };
-    const closed = marker({ action: "closed", comment: { attachments: [{ name: "result.txt" }] } });
-    const userClosed = marker({ action: "closed", by: "user" });
+    const closed = { ...marker({ action: "closed", comment: { attachments: [{ name: "result.txt" }] } }), ts: 600_000 };
+    const userClosed = { ...marker({ action: "closed", by: "user" }), ts: 1_200_000 };
     const contributor = { by: "agent", person: { name: "bob", via: "user" } };
     const sharedReply = marker(contributor);
     const sharedClose = marker({ ...contributor, action: "closed" });
-    const reopened = marker({ action: "reopened", awaiting: "user" });
+    const reopened = { ...marker({ action: "reopened", awaiting: "user" }), ts: 1_200_000 };
     const details = new Map([[7, { item: trackerItem({ num: 7, awaiting: null }), comments: [] }]]);
     const fold = (events: JournalEvent[], all = events) =>
         collapseItemReplies(events, all, foldItemCards(all), details);
@@ -86,6 +86,58 @@ test("tracker reply folding respects authorship and the latest item state", () =
     expect(fold([agent, closed, reopened])).toEqual([agent, closed, reopened]);
     expect(fold([marker({ awaiting: "user" })])[0].payload.quietDone).toBeUndefined();
     expect(fold([sharedReply, sharedClose])).toEqual([sharedReply, sharedClose]);
+});
+
+test("Quiet groups nearby item updates and keeps earlier questions, attachments, and live choices", () => {
+    const item = trackerItem({ awaiting: "user" });
+    const attachment = { blob_ref: "notes", name: "notes.txt", mime: "text/plain", size: 12 };
+    const previous = trackerComment({ id: "earlier", author: "agent", body: "First draft." });
+    const next = trackerComment({ id: "later", author: "agent", body: "Final draft." });
+    const marker = (comment: typeof previous) =>
+        task({ item_id: item.id, num: item.num, action: "commented", by: "agent", awaiting: "user", comment });
+    const fold = (earlier: typeof previous, later = next, gap = 300_000, between?: JournalEvent) => {
+        const first = marker(earlier);
+        const last = { ...marker(later), ts: first.ts + gap };
+        const rows = between
+            ? [first, { ...between, seq: first.seq + 1, ts: first.ts + 1 }, { ...last, seq: last.seq + 1 }]
+            : [first, last];
+        const details = new Map([[item.num, { item, comments: [earlier, later] }]]);
+        return collapseItemReplies(rows, rows, foldItemCards(rows), details).map((event) => event.payload.quietDone);
+    };
+
+    expect(fold(previous)).toEqual([true, undefined]);
+    expect(fold(previous, next, 300_001)).toEqual([undefined, undefined]);
+    for (const sender of ["user:alice", "agent:bob"]) {
+        expect(fold(previous, next, 30_000, { ...ev("text", { body: "Checking the draft." }), sender })).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    }
+    const question = { ...previous, body: "Which date should we use?" };
+    expect(fold(question)).toEqual([undefined, undefined]);
+    expect(fold(question, { ...next, body: `Final draft. ${question.body}` })).toEqual([true, undefined]);
+    expect(fold({ ...previous, attachments: [attachment] })).toEqual([undefined, undefined]);
+    expect(fold({ ...previous, attachments: [attachment] }, { ...next, attachments: [attachment] })).toEqual([
+        true,
+        undefined,
+    ]);
+    expect(fold({ ...previous, actions: ["Use the draft"] })).toEqual([undefined, undefined]);
+});
+
+test("Quiet discloses a recent close in its original state when the item reopens", () => {
+    const item = trackerItem({ awaiting: "user" });
+    const marker = { item_id: item.id, num: item.num, by: "agent" };
+    const close = task({ ...marker, action: "closed", resolution: "done" });
+    const reopen = task({ ...marker, action: "reopened", awaiting: "user" });
+    const events = [close, reopen];
+    const cards = foldItemCards(events);
+    const details = new Map([[item.num, { item, comments: [] }]]);
+    expect(cards.restated.get(close.seq)?.action).toBe("created");
+    expect(collapseItemReplies(quietCuts(events, cards, events, details), events, cards, details)).toEqual([
+        { ...close, payload: { ...close.payload, quietDone: true } },
+        reopen,
+    ]);
 });
 
 test.each(["task", "question"])("a closed %s without a comment enters the disclosure", (kind) => {
