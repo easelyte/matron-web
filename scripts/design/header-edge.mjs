@@ -115,8 +115,10 @@ export const EDGE_PAGES = {
     },
     "share-project": {
         params: "screen=project&share-fixture=empty",
-        go: async (page) =>
-            page.locator(".mn_SharedList").getByRole("button", { name: "Transfer ownership", exact: true }).click(),
+        go: async (page) => {
+            await page.getByRole("button", { name: "About", exact: true }).click();
+            await page.locator(".mn_SharedList").getByRole("button", { name: "Transfer ownership", exact: true }).click();
+        },
         wait: ".mn_ShareSheet",
     },
     "share-chat": {

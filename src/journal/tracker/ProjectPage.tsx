@@ -48,6 +48,8 @@ import { MergeProjectSheet, mergeTargets, useRowMove } from "./ProjectFiling";
 import { activityClass, NeedsYouPill } from "./ProjectsDashboard";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
+if (process.env.MATRON_FIXTURES !== "false") require("./project-page.pcss");
+
 /** The head's "…" menu: "Merge into…", disabled with nowhere to merge into. */
 function ProjectActionsMenu({ canMerge, onMerge }: { canMerge: boolean; onMerge: () => void }): React.ReactElement {
     const [open, setOpen] = useState(false);

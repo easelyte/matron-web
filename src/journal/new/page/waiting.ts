@@ -56,7 +56,7 @@ export function waitingAsk(
         recommended: null,
         reason: null,
     };
-    if (!item || thread === null || item.state !== "open" || item.awaiting !== "user") return ask;
+    if (!item || thread === null || !needsUser(item)) return ask;
     if (item.kind === "notice") return { ...ask, notice: true, options: ["Seen"] };
     if (!rowOffersItemAnswers(item)) return ask;
     const set = newestActionSet(item, offeredItemActions(item), thread);
@@ -159,6 +159,10 @@ export class WaitingAnswers {
     clear(): void {
         this.entries.clear();
         this.changed();
+    }
+
+    refresh(client: MatronJournalClient, num: number): void {
+        if (num && this.get(num)?.keys.size) void client.readItem(num).catch(() => undefined);
     }
 
     observe(item: TrackerItem, comments?: TrackerComment[]): void {

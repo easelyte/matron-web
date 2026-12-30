@@ -107,7 +107,6 @@ import {
     writeSince,
 } from "./server-archive";
 import { parseDisplayMode } from "./display-mode";
-import { appendFeedPage, kindsWithMore } from "./tracker/projectActivity";
 import { CHAT_TASKS_DONE_FETCH, chatTaskSections, planTaskMove } from "./tracker/chat-tasks";
 import { doneSortKey, inDone } from "./tracker/format";
 import {
@@ -6197,12 +6196,15 @@ export class MatronJournalClient {
         const api = this.api;
         const detail = this.state.trackerProject;
         if (!api || !detail || this.trackerProjectFeedRequest === detail) return;
-        const kinds = only ? (detail[only]?.next_before ? [only] : []) : kindsWithMore(detail);
-        if (kinds.length === 0) return;
+        if (only && !detail[only]?.next_before) return;
         const gen = this.trackerProjectGen;
         this.trackerProjectFeedRequest = detail;
-        this.patch({ trackerProjectFeedLoading: true });
         try {
+            const { appendFeedPage, kindsWithMore } = await import("./tracker/TrackerPane");
+            if (this.api !== api || this.trackerProjectGen !== gen || this.state.trackerProject !== detail) return;
+            const kinds = only ? [only] : kindsWithMore(detail);
+            if (kinds.length === 0) return;
+            this.patch({ trackerProjectFeedLoading: true });
             const pages = await Promise.all(
                 kinds.map(
                     async (kind) =>
@@ -6222,7 +6224,7 @@ export class MatronJournalClient {
         } finally {
             if (this.api === api && this.trackerProjectFeedRequest === detail) {
                 this.trackerProjectFeedRequest = undefined;
-                this.patch({ trackerProjectFeedLoading: false });
+                if (this.state.trackerProjectFeedLoading) this.patch({ trackerProjectFeedLoading: false });
             }
         }
     }
@@ -7196,14 +7198,15 @@ export class MatronJournalClient {
     ): Promise<boolean> {
         const api = this.api;
         if (!api) return false;
+        let closed;
         try {
-            const closed = await api.closeItem(id, { resolution, comment }, crypto.randomUUID());
-            if (this.api === api && closed) this.waitingAnswers?.observe(closed.item);
+            closed = await api.closeItem(id, { resolution, comment }, crypto.randomUUID());
         } catch (error) {
             if (this.api === api) this.patch({ trackerError: errorMessage(error) });
             return false;
         }
         if (this.api !== api) return true;
+        if (closed) this.waitingAnswers?.observe(closed.item);
         if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
         if (this.inboxTracked()) await this.loadInbox();
         if (this.state.inboxDone) void this.loadInboxDone();
@@ -7506,7 +7509,7 @@ export class MatronJournalClient {
         if (event.type === "item") {
             const num = asNumber(event.payload.num);
             this.bumpTrackerItemRevision(num);
-            if (num && this.waitingAnswers?.get(num)?.keys.size) void this.readItem(num).catch(() => undefined);
+            this.waitingAnswers?.refresh(this, num);
         }
         // The inbox feeds the For you badge on the rail, so it follows item markers even while the
         // pane is closed; everything else is refetched only for an open pane.

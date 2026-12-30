@@ -12,7 +12,7 @@ import { ErrorView } from "../../error-view";
 import { ChevronRightIcon, ConversationsIcon, DecisionsIcon, FileIcon, ImageFileIcon, ProjectsIcon } from "../../icons";
 import { MarkdownBody } from "../../markdown";
 import { snippetText } from "../../plain-text";
-import { decisionAt, fileRowId } from "../../tracker/projectActivity";
+import { decisionAt, fileRowId, isImage } from "../../tracker/projectActivity";
 import type { Milestone, ProjectDecisionRow, ProjectDetail, ProjectSection, TrackerLinkHandler } from "../../types";
 import { BriefFoot, BriefSection, PrLines, WaitingCard, type FootPill } from "../page/brief";
 import { fixedWhen, prLinks, splitStatus, withoutPrUrls } from "../page/brief-model";
@@ -140,7 +140,7 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
     const weekEnd = monday.getTime();
     const inWeek = (at = 0): boolean => at >= weekStart && at < weekEnd;
     const milestones = (detail.milestones?.rows ?? detail.recent_milestones).filter((row) => row.kind === "progress");
-    const images = files?.rows.filter((file) => file.content_type?.startsWith("image/")) ?? [];
+    const images = files?.rows.filter(isImage) ?? [];
     const thisWeek =
         milestones.some((row) => inWeek(row.created_at)) || images.some((file) => inWeek(file.posted_at ?? 0));
     const showWork = (at: number | null | undefined): boolean => (thisWeek ? inWeek(at ?? 0) : (at ?? 0) < weekStart);
