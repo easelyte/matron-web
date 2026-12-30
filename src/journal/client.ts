@@ -169,7 +169,6 @@ import {
     type Session,
     type SnapshotResponse,
     type SpawnConsentRows,
-    type StartOption,
     type StartSessionPicks,
     type TrackerAttachment,
     type JournalControlFrame,
@@ -518,39 +517,6 @@ export type WorkerKind = "claude" | "codex";
 /** How one item comment went: written, or not — with why, unless the session ended meanwhile
  *  (signed out, or another account signed in), when there is nothing left to report it to. */
 export type TrackerCommentOutcome = { ok: true } | { ok: false; reason?: string };
-
-function parseRecentFolders(raw: unknown): RecentFolder[] {
-    if (!Array.isArray(raw)) return [];
-    return raw.flatMap((entry): RecentFolder[] => {
-        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
-        const folder = entry as Record<string, unknown>;
-        if (
-            typeof folder.path !== "string" ||
-            folder.path.length === 0 ||
-            (folder.last_used !== null && (typeof folder.last_used !== "number" || !Number.isFinite(folder.last_used)))
-        ) {
-            return [];
-        }
-        return [{ path: folder.path, last_used: folder.last_used }];
-    });
-}
-
-// Bridge order is kept. A repeated value is dropped: the value is the option's identity.
-function parseStartOptions(raw: unknown): StartOption[] {
-    if (!Array.isArray(raw)) return [];
-    const seen = new Set<string>();
-    return raw.flatMap((entry): StartOption[] => {
-        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
-        const { value, label } = entry as Record<string, unknown>;
-        if (typeof value !== "string" || value.length === 0 || seen.has(value)) return [];
-        seen.add(value);
-        return [{ value, label: typeof label === "string" && label.length > 0 ? label : value }];
-    });
-}
-
-function parseOfferDefault(raw: unknown): string | null {
-    return typeof raw === "string" && raw.length > 0 ? raw : null;
-}
 
 export function workerKind(conversation: Conversation): WorkerKind | null {
     // Sub-chats resolve their kind from the convo-id infix: children go through
@@ -1761,21 +1727,8 @@ export class MatronJournalClient {
     // `start` there may name. A failed or malformed reply is an empty offer, never a throw.
     public async newSessionOffer(agentDeviceId: number): Promise<NewSessionOffer> {
         const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
-        const result =
-            reply.ok && typeof reply.result === "object" && reply.result !== null && !Array.isArray(reply.result)
-                ? (reply.result as Record<string, unknown>)
-                : {};
-        return {
-            folders: parseRecentFolders(result.folders),
-            agentOptions: parseStartOptions(result.agent_options),
-            defaultAgent: parseOfferDefault(result.default_agent),
-            // The bridge's model list mirrors its /model buttons, which lead with the `default`
-            // alias; the sheet's own Default row already stands for that, so drop the duplicate.
-            modelOptions: parseStartOptions(result.model_options).filter((option) => option.value !== "default"),
-            defaultModel: parseOfferDefault(result.default_model),
-            effortOptions: parseStartOptions(result.effort_options).filter((option) => option.value !== "default"),
-            defaultEffort: parseOfferDefault(result.default_effort),
-        };
+        const { parseNewSessionOffer } = await import("./new-session-options");
+        return parseNewSessionOffer(reply.ok ? reply.result : undefined);
     }
 
     // One ask of a box that may be asleep. The journal boots an idle-stopped box whenever a

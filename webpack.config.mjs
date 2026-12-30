@@ -306,7 +306,7 @@ export default (_environment, arguments_) => {
                     // also share the box wake and usage helpers that used to live in main.
                     deferredDialogHelpers: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:sheet-parts\.tsx|use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:sheet-parts\.tsx|use-focus-trap\.ts|box-wake\.ts|new-session-ui\.tsx|new[\\/]boxes[\\/]wake-copy\.ts)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
