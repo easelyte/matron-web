@@ -6146,3 +6146,23 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
     padding: var(--mj-space-2x);
     resize: vertical;
 }
+
+@media (max-width: 599px) {
+    :is(
+        .mj_SendingLabel_cancel,
+        .mj_AttachmentChip_actions button,
+        .mj_QueuedReplyButtons button,
+        .mj_Audio_retry,
+        .mj_FilesRetry,
+        .mj_TrackerTextButton,
+        .mj_RetryButton
+    ) {
+        min-inline-size: var(--matron-height-glass);
+        min-block-size: var(--matron-height-glass);
+        font-size: var(--matron-type-body);
+    }
+
+    .mj_AttachmentChip_actions {
+        flex-wrap: wrap;
+    }
+}

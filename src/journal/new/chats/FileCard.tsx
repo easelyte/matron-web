@@ -218,7 +218,7 @@ export function FileCard({ client, mediaId, filename, contentType, size, caption
                             setRequested((n) => n + 1);
                         }}
                     >
-                        {failed ? "Preview — try again" : "Preview"}
+                        {failed ? "Retry" : "Preview"}
                     </button>
                 ) : (
                     <div

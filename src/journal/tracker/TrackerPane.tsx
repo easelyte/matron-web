@@ -293,7 +293,7 @@ export function TrackerPane({
                         ? "Couldn't refresh this item, so it may be out of date."
                         : `Couldn't refresh this item. Showing what was loaded ${loadedAgo(state.trackerItemLoadedAt)} ago.`}{" "}
                     <button type="button" className="mj_TrackerTextButton" onClick={retryItem}>
-                        Try again
+                        Retry
                     </button>
                 </div>
             ) : null;
@@ -326,7 +326,7 @@ export function TrackerPane({
                 <div className="mj_TrackerEmpty" role="status">
                     <p className="mj_TrackerEmpty_title">Couldn't load this item</p>
                     <button type="button" className="mj_TrackerTextButton" onClick={retryItem}>
-                        Try again
+                        Retry
                     </button>
                     <button type="button" className="mj_TrackerTextButton" onClick={() => switchView("inbox")}>
                         Back to For you
@@ -346,7 +346,7 @@ export function TrackerPane({
                         <div className="mj_TrackerStaleNotice" role="status">
                             Couldn't refresh this mission, so it may be out of date.{" "}
                             <button type="button" className="mj_TrackerTextButton" onClick={retryMission}>
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : null}
@@ -378,7 +378,7 @@ export function TrackerPane({
         }
         // The selected mission's load failed with nothing loaded to show. Re-tapping its row would
         // not reload it (the selection doesn't change), so hand MissionDetail a null record: its
-        // empty state says so and its "Try again" reloads the selected mission.
+        // empty state says so and its "Retry" reloads the selected mission.
         if (view === "missions" && selectedMissionLoadFailed) {
             return (
                 <MissionDetail
@@ -453,7 +453,7 @@ export function TrackerPane({
                                     className="mj_TrackerTextButton"
                                     onClick={() => void client.loadProject(selectedProjectId)}
                                 >
-                                    Try again
+                                    Retry
                                 </button>
                             </div>
                         ) : null}
@@ -498,7 +498,7 @@ export function TrackerPane({
                         className="mj_TrackerTextButton"
                         onClick={() => void client.loadProject(selectedProjectId)}
                     >
-                        Try again
+                        Retry
                     </button>
                     <button type="button" className="mj_TrackerTextButton" onClick={() => switchView("missions")}>
                         Back to projects
@@ -572,7 +572,7 @@ export function TrackerPane({
                         <div className="mj_TrackerEmpty" role="status">
                             <p className="mj_TrackerEmpty_title">Couldn't load {list.noun}</p>
                             <button type="button" className="mj_TrackerTextButton" onClick={() => void list.reload()}>
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : (
@@ -592,7 +592,7 @@ export function TrackerPane({
                     ? `Couldn't refresh the inbox. Showing what was loaded ${loadedAgo(state.inboxLoadedAt)} ago.`
                     : `Couldn't refresh ${list.noun}, so ${view === "inbox" ? "it" : "they"} may be out of date.`}{" "}
                 <button type="button" className="mj_TrackerTextButton" onClick={() => void list.reload()}>
-                    Try again
+                    Retry
                 </button>
             </div>
         ) : null;
@@ -607,7 +607,7 @@ export function TrackerPane({
                                 className="mj_TrackerTextButton"
                                 onClick={() => void client.loadProjects()}
                             >
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : null}
@@ -619,7 +619,7 @@ export function TrackerPane({
                                 className="mj_TrackerTextButton"
                                 onClick={() => void client.loadMissions()}
                             >
-                                Try again
+                                Retry
                             </button>
                         </div>
                     ) : null}
@@ -747,7 +747,9 @@ export function TrackerPane({
                 </div>
             )}
 
-            {state.trackerError && !(phoneForYou && itemDetail && selectedItemLoadFailed) ? (
+            {state.trackerError &&
+            !(view === "inbox" && state.trackerError === state.inboxError) &&
+            !(phoneForYou && itemDetail && selectedItemLoadFailed) ? (
                 <div className="mj_TrackerErrorBanner" role="alert">
                     {state.trackerError}
                 </div>

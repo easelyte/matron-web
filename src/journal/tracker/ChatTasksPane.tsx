@@ -286,7 +286,7 @@ export function ChatTasksPane({
             <div className="mj_TrackerEmpty" role="status">
                 <p className="mj_TrackerEmpty_title">Couldn't load items</p>
                 <button type="button" className="mj_TrackerTextButton" onClick={() => void client.loadChatTasks()}>
-                    Try again
+                    Retry
                 </button>
             </div>
         ) : (
@@ -460,7 +460,7 @@ export function ChatTasksPane({
                                     className="mj_TrackerTextButton"
                                     onClick={() => void client.loadChatTasks()}
                                 >
-                                    Try again
+                                    Retry
                                 </button>
                             </div>
                         ) : null}

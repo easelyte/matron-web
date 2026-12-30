@@ -64,7 +64,7 @@ function ReadError({ what, retry }: { what: string; retry: () => void }) {
         <div className="mn_Requests_error" role="alert">
             <p>Couldn't load the {what}.</p>
             <button type="button" className="mn_PillButton mn_PillButton_outline" onClick={retry}>
-                Try again
+                Retry
             </button>
         </div>
     );
