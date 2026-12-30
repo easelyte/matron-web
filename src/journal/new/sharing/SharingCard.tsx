@@ -12,6 +12,7 @@ import { JournalApiError } from "../../api";
 import { asString, type JournalEvent, type GrantAnswer } from "../../types";
 import "./sharing.pcss";
 import { displayAddress } from "./address";
+import { ProjectShareWarning } from "./ProjectShareWarning";
 
 type Props = { client: MatronJournalClient; event: JournalEvent; readOnly: boolean };
 
@@ -51,6 +52,10 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const share = card.kind === "mission_share";
     const room = card.kind === "person_room";
     const handover = card.handover;
+    const wholeProject =
+        client.getSnapshot().projectShareEnabled && share && valueOf(payload.subject, "kind") === "project";
+    const projectTitle = valueOf(payload.subject, "title");
+    const preview = payload.preview as { missions?: number; finished?: number; kept_out?: number } | undefined;
     useEffect(() => {
         if (handover) return;
         let live = true;
@@ -145,7 +150,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Can help" : "View only";
     const fields = [
         ...(share || handover ? [[out ? "To" : "From", address]] : []),
-        ...(card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
+        ...(!wholeProject && card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
         ...(share || handover ? [["Access", access + (handover ? "" : " · " + card.access)]] : []),
         ...(card.why ? [["Why", card.why]] : []),
     ];
@@ -170,12 +175,29 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
         <article className="mn_SharingCard" data-card={card.kind} data-state={status}>
             <header className="mn_SharingHeader">
                 <PromptPeopleGlyph />
-                <strong>{card.label}</strong>
+                <strong>{wholeProject ? "Project share" : card.label}</strong>
                 {(share || handover) && open && <span className="mn_SharingNeed">Needs you</span>}
                 <time>{formatClockTime(event.ts)}</time>
             </header>
             <section className="mn_SharingBody">
-                <p className="mn_SharingHeadline">{card.headline}</p>
+                <p className="mn_SharingHeadline">
+                    {wholeProject
+                        ? out
+                            ? `Claude wants to share the whole project “${projectTitle}” with ${valueOf(peer, "name") || card.person}`
+                            : `${valueOf(peer, "name") || card.person} wants to share the whole project “${projectTitle}” with you. You will see its ${preview?.missions ?? 0} missions, and new ones as they are added.`
+                        : card.headline}
+                </p>
+                {wholeProject && out && preview && (
+                    <ProjectShareWarning
+                        name={valueOf(peer, "name") || card.person}
+                        preview={{
+                            missions: preview.missions ?? 0,
+                            finished: preview.finished ?? 0,
+                            kept_out: preview.kept_out,
+                        }}
+                        level={payload.level === "contribute" ? "contribute" : "read"}
+                    />
+                )}
                 {fields.length > 0 && (
                     <dl className="mn_SharingFields">
                         {fields.map(([label, value]) => (

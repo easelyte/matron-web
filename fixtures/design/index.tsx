@@ -865,6 +865,31 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     // Shared with you: none unless asked for.
     const sharedParam = params.get("shared");
     const shares = sharedParam === "legacy" ? legacySharedFixture(now) : sharedParam ? sharedFixture(now) : [];
+    if (sharedParam === "project") {
+        state.projectShareEnabled = true;
+        const mission = shares[0];
+        client.listGrants = async () => [
+            {
+                id: "gr_project",
+                subject_kind: "project",
+                direction: "in",
+                state: "active",
+                level: "contribute",
+                owner: mission.owner,
+                project: mission.owner_project!,
+            },
+            {
+                id: "gr_empty",
+                subject_kind: "project",
+                direction: "in",
+                state: "active",
+                level: "contribute",
+                owner: { name: "Sam", user_id: 22 },
+                project: { id: "pj_empty", num: 23, title: "Release checklist" },
+            },
+        ];
+        client.revokeGrant = async () => undefined;
+    }
     client.fetchSharedMissions = async () => {
         if (sharedParam === "error") throw new JournalApiError("Bad request", 400);
         return shares;
@@ -3644,7 +3669,21 @@ async function mountScreen(): Promise<void> {
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     Object.assign(state, approvalSetupFixture(approvalSetupMode, SESSION));
-    tracker.inboxItems = inboxItems;
+    if (params.get("project-sharing") === "offer" && open[0]) {
+        state.projectShareEnabled = true;
+        Object.assign(open[0], {
+            consent: "share",
+            title: "Sam wants to share the whole project “Release checklist” with you.",
+            body: "Sam wants to share the whole project “Release checklist” with you.\n\nYou will see its 12 missions, and new ones as they are added.",
+            latest_message: "You will see its 12 missions, and new ones as they are added.",
+            actions: ["Accept", "Decline"],
+            mission_id: null,
+            mission_num: null,
+            origin_device_id: undefined,
+            comment_count: 0,
+        });
+    }
+    tracker.inboxItems = params.get("project-sharing") === "offer" ? open.slice(0, 1) : inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
     tracker.missions = data.missions.map((m) => ({
         id: `ms_${m.number}`,

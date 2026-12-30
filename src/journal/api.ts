@@ -855,8 +855,8 @@ export class JournalApi {
         return response?.delivered === true;
     }
 
-    public async grants(): Promise<Grant[]> {
-        return (await this.json<{ grants: Grant[] }>("/grants?direction=out")).grants;
+    public async grants(direction = "out"): Promise<Grant[]> {
+        return (await this.json<{ grants: Grant[] }>(`/grants?direction=${direction}`)).grants;
     }
 
     public async share(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {

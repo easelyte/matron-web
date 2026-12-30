@@ -667,6 +667,15 @@ export interface JournalArchiveFrame {
     at?: unknown;
 }
 
+export interface JournalSharedFrame {
+    kind: "shared";
+    event: "mission_added" | "mission_changed" | "mission_removed";
+    mission_id: string;
+    grant_id?: string;
+    what?: "milestone" | "item" | "mission" | "grant";
+    owner?: SharedMission["owner"];
+}
+
 export type ServerFrame =
     | DocsFrame
     | DocsShareFrame
@@ -682,7 +691,8 @@ export type ServerFrame =
     | JournalDefaultsFrame
     | JournalBoxDefaultsFrame
     | JournalPinsFrame
-    | JournalArchiveFrame;
+    | JournalArchiveFrame
+    | JournalSharedFrame;
 
 export interface SessionStatus {
     // MCP extras the process was spawned with. Absent on older bridges means unknown; [] means none.

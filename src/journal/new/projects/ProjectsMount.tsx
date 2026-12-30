@@ -18,9 +18,11 @@ import type { MatronJournalClient } from "../../client";
 import { NewProjectSheet } from "../../tracker/ProjectFiling";
 import { openShellMore } from "../shell/shell-layout";
 import type {
+    Grant,
     Mission,
     Project,
     SharedMission,
+    Session,
     TimelineFinishedPage,
     TimelineListRow,
     TimelineWeek,
@@ -30,6 +32,8 @@ import type { ProjectsPage } from "./model";
 import { EVERYONE, ProjectsScreen, type Loaded, type SharedView } from "./ProjectsScreen";
 import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
 import { personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
+import { sharingChanged } from "../sharing/share-model";
+import { JournalApiError } from "../../api";
 
 /** A shared page open in place of the main pane: an owner's project, or a mission. */
 export type SharedOpen = { kind: "project"; key: string } | { kind: "mission"; id: string; from: string | null };
@@ -59,6 +63,9 @@ class ProjectsCache {
     openWeeks: ReadonlySet<string> = new Set();
     moreWeeksError = false;
     shared: Loaded<SharedMission[]> = undefined;
+    sharedGrants?: Grant[];
+    sharedError = false;
+    private sharedStarted = -Infinity;
     sharedView: SharedView = { tab: "owner", person: null };
     sharedOpen: SharedOpen | null = null;
     /** The week page last shown, where the shares come back to from a list page. */
@@ -68,7 +75,10 @@ class ProjectsCache {
     private listeners = new Set<() => void>();
     private revision = 0;
 
-    constructor(private client: MatronJournalClient) {}
+    constructor(
+        private client: MatronJournalClient,
+        readonly session?: Session,
+    ) {}
 
     subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
@@ -177,19 +187,79 @@ class ProjectsCache {
         );
     };
 
-    /** The shares; a journal that cannot list them (an older one, or a failed read) shows none. */
     loadShared = (): Promise<void> =>
         this.read(
             "shared",
-            () => this.client.fetchSharedMissions(),
-            (out) => {
-                this.shared = out;
-                this.dropRevoked(out);
+            async () => {
+                this.sharedStarted = Date.now();
+                const enabled = this.client.getSnapshot().projectShareEnabled;
+                return Promise.all([
+                    this.client.fetchSharedMissions(),
+                    enabled ? this.client.listGrants("in") : undefined,
+                ]);
+            },
+            ([rows, grants]) => {
+                this.sharedError = false;
+                this.shared = rows;
+                this.sharedGrants = grants?.filter(
+                    (grant) =>
+                        grant.direction === "in" &&
+                        grant.subject_kind === "project" &&
+                        grant.state === "active" &&
+                        grant.level !== "owner" &&
+                        !!grant.project,
+                );
+                this.dropRevoked(rows);
             },
             () => {
+                this.sharedError = true;
                 if (!Array.isArray(this.shared)) this.shared = "error";
             },
         );
+
+    watchShares(): () => void {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let watching = true;
+        const schedule = () => {
+            if (!watching || timer !== undefined) return;
+            timer = setTimeout(
+                () => {
+                    timer = undefined;
+                    const pending = this.inFlight.get("shared");
+                    if (pending) void pending.then(schedule);
+                    else void this.loadShared();
+                },
+                Math.max(0, 5_000 - (Date.now() - this.sharedStarted)),
+            );
+        };
+        const stop = this.client.addLiveListener({
+            frame: (frame) => {
+                if (sharingChanged(frame)) schedule();
+            },
+        });
+        // The first shared read may have started before hello advertised project sharing.
+        if (this.sharedStarted !== -Infinity && this.sharedGrants === undefined) schedule();
+        return () => {
+            watching = false;
+            clearTimeout(timer);
+            stop();
+        };
+    }
+
+    async leaveProject(grant: Grant): Promise<string | null> {
+        try {
+            await this.client.revokeGrant(grant.id);
+        } catch (error) {
+            if (!(error instanceof JournalApiError) || error.status !== 404)
+                return "Unable to stop sharing. Try again.";
+        }
+        await this.inFlight.get("shared");
+        this.sharedGrants = this.sharedGrants?.filter((row) => row.id !== grant.id);
+        if (Array.isArray(this.shared)) this.shared = this.shared.filter((row) => row.grant?.id !== grant.id);
+        this.openShared(null);
+        void this.loadShared();
+        return null;
+    }
 
     /**
      * A share revoked (or its owner gone) takes its open page with it, for good: sharing it again
@@ -198,13 +268,18 @@ class ProjectsCache {
     private dropRevoked(rows: SharedMission[]): void {
         const open = this.sharedOpen;
         if (
-            (open?.kind === "project" && !sharedProjects(rows).has(open.key)) ||
+            (open?.kind === "project" && !sharedProjects(rows, this.sharedGrants).has(open.key)) ||
             (open?.kind === "mission" && !rows.some((row) => row.id === open.id))
         ) {
             this.sharedOpen = null;
         }
         const person = this.sharedView.person;
-        if (person && person !== EVERYONE && !rows.some((row) => personKey(row) === person)) {
+        if (
+            person &&
+            person !== EVERYONE &&
+            !rows.some((row) => personKey(row) === person) &&
+            !this.sharedGrants?.some((grant) => personKey(grant) === person)
+        ) {
             this.sharedView = { ...this.sharedView, person: EVERYONE };
         }
     }
@@ -332,9 +407,10 @@ class ProjectsCache {
 const caches = new WeakMap<MatronJournalClient, ProjectsCache>();
 
 function cacheFor(client: MatronJournalClient): ProjectsCache {
+    const session = client.getSnapshot().session;
     let cache = caches.get(client);
-    if (!cache) {
-        cache = new ProjectsCache(client);
+    if (!cache || cache.session !== session) {
+        cache = new ProjectsCache(client, session);
         caches.set(client, cache);
     }
     return cache;
@@ -365,6 +441,10 @@ export function ProjectsMount({
     const [clock, setClock] = useState(Date.now);
     const now = fixedNow ?? clock;
     const [creating, setCreating] = useState(false);
+    const projectSharing = client.getSnapshot().projectShareEnabled;
+    useEffect(() => {
+        if (projectSharing) return cache.watchShares();
+    }, [cache, projectSharing]);
 
     useEffect(() => {
         if (!cache.checkRollover(fixedNow ?? Date.now()) && !cache.fresh("weeks")) void cache.loadWeeks();
@@ -405,6 +485,7 @@ export function ProjectsMount({
         if (detail != null && cache.sharedOpen) cache.openShared(null);
     }, [cache, detail]);
     const sharedRows = Array.isArray(cache.shared) ? cache.shared : [];
+    const grants = projectSharing ? cache.sharedGrants : undefined;
     const open = detail == null ? cache.sharedOpen : null;
     const tabLabel =
         cache.sharedView.tab === "all"
@@ -416,13 +497,15 @@ export function ProjectsMount({
     let sharedDetail: React.ReactNode = null;
     let sharedSelected: string | null = null;
     if (open?.kind === "project") {
-        const group = sharedProjects(sharedRows).get(open.key);
+        const group = sharedProjects(sharedRows, grants).get(open.key);
         if (group) {
             sharedSelected = group.person;
             sharedDetail = (
                 <SharedProjectPage
+                    key={group.key}
                     group={group}
                     now={now}
+                    leave={group.grant ? () => cache.leaveProject(group.grant!) : undefined}
                     backLabel={backLabel}
                     onBack={() => cache.openShared(null)}
                     onOpenMission={(id) => cache.openShared({ kind: "mission", id, from: open.key })}
@@ -475,6 +558,8 @@ export function ProjectsMount({
                 }}
                 detail={detail ?? sharedDetail}
                 shared={cache.shared}
+                sharedGrants={grants}
+                retryShares={projectSharing && cache.sharedError ? cache.loadShared : undefined}
                 sharedView={cache.sharedView}
                 sharedSelected={sharedSelected}
                 onSharedView={(view) => {

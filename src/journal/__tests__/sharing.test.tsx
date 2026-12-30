@@ -154,3 +154,22 @@ it("uses journal addresses for local names and preserves remote names", () => {
     expect(displayAddress("alice", "https://example.test")).toBe("alice@example.test");
     expect(displayAddress("bob@other.test", "https://example.test")).toBe("bob@other.test");
 });
+
+it("names an incoming whole project and its future missions when supported", async () => {
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, subject_kind: "project" });
+    await renderCard({
+        ...event,
+        payload: {
+            ...event.payload,
+            owner: { name: "Sam" },
+            subject: { kind: "project", title: "Release checklist", num: 1 },
+            preview: { missions: 12, finished: 5 },
+        },
+    });
+    expect(container.querySelector(".mn_SharingHeadline")?.textContent).toBe(
+        "Sam wants to share the whole project “Release checklist” with you. You will see its 12 missions, and new ones as they are added.",
+    );
+    expect(button("Accept")).toBeTruthy();
+    expect(button("Decline")).toBeTruthy();
+});

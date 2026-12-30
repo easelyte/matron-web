@@ -21,6 +21,7 @@ Please see LICENSE files in the repository root for full details.
 import { snippetText } from "../../plain-text";
 import { PrototypeIcon } from "../prototype-icon";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
+import { ErrorView } from "../../error-view";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, ProjectsIcon } from "../../icons";
@@ -28,6 +29,7 @@ import { SearchField } from "../../search-field";
 import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/ProjectsDashboard";
 import { filterProjects, filterTerms, missionMatches } from "../../tracker/projectsFilter";
 import type {
+    Grant,
     Mission,
     Project,
     SharedMission,
@@ -143,6 +145,8 @@ export const EVERYONE = "*";
 export interface SharedProps {
     /** GET /missions?scope=shared. Undefined or failed: no switch and no sidebar group. */
     shared?: Loaded<SharedMission[]>;
+    sharedGrants?: Grant[];
+    retryShares?: () => void;
     sharedView?: SharedView;
     onSharedView?: (view: SharedView) => void;
     /** A person's key: their sidebar row is marked (an open shared project of theirs). */
@@ -492,7 +496,11 @@ function SharedCard({
             onOpen={() => onOpen?.(group.key)}
         >
             <span className="mn_PxCard_project">Shared by {group.personName}</span>
-            {group.sentence ? <span className="mn_PxCard_text">{snippetText(group.sentence)}</span> : null}
+            {group.sentence ? (
+                <span className="mn_PxCard_text">{snippetText(group.sentence)}</span>
+            ) : group.grant && !group.open.length && !group.done.length ? (
+                <span className="mn_PxCard_text">No missions yet</span>
+            ) : null}
             <Marks marks={{ for_you: group.forYou, done: group.done.length, next: false }} />
         </ProjectCard>
     );
@@ -526,6 +534,7 @@ function SharedRow({
 /** Editor, Viewer and a filtered All: the shares grouped by person, then Finished. */
 function SharedLanding({
     rows,
+    grants,
     view,
     now,
     mediaUrl,
@@ -533,13 +542,14 @@ function SharedLanding({
     onOpenMission,
 }: {
     rows: SharedMission[];
+    grants?: Grant[];
     view: ProjectsView;
     now: number;
     mediaUrl?: (blobId: string) => Promise<string>;
     onOpenProject?: (key: string) => void;
     onOpenMission?: (id: string) => void;
 }): React.ReactElement {
-    const people = sharedPeople(rows);
+    const people = sharedPeople(rows, grants);
     const finished = finishedShares(rows);
     return (
         <>
@@ -704,7 +714,7 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
 
     // Shared with you: the landing's switch, the sidebar group and the shares a tab shows.
     const sharedRows = Array.isArray(props.shared) ? props.shared : [];
-    const hasShares = sharedRows.length > 0;
+    const hasShares = sharedRows.length > 0 || !!props.sharedGrants?.length;
     // The switch stays when nothing is shared (or the journal cannot say): Editor then reads
     // "Nothing shared" rather than the landing jumping when a share comes or goes.
     const roles = props.onSharedView != null;
@@ -721,7 +731,7 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
         setMainShown(true);
     };
     const [sharedOpen, setSharedOpen] = useState(true);
-    const people = useMemo(() => sharedPeople(sharedRows), [sharedRows]);
+    const people = useMemo(() => sharedPeople(sharedRows, props.sharedGrants), [sharedRows, props.sharedGrants]);
 
     const go = (next: ProjectsPage): void => {
         onPage(next);
@@ -983,8 +993,8 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
     // All, unfiltered: the owners' projects among the week's own.
     const mixed =
         sharedView.tab === "all" && !sharedPage
-            ? [...sharedProjects(sharedRows).values()]
-                  .filter((group) => group.open.length > 0)
+            ? [...sharedProjects(sharedRows, props.sharedGrants).values()]
+                  .filter((group) => group.grant || group.open.length > 0)
                   .sort((a, b) => b.latest - a.latest)
             : [];
     const sharedCard = (group: SharedProjectGroup): React.ReactElement => (
@@ -998,22 +1008,28 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
                   return mission ? { key: sharedView.person, name: sharedPeopleName(mission) } : undefined;
               })())
             : undefined;
-    const sharedShown = sharedPage
-        ? sharesFor(sharedRows, sharedView.tab, sharedView.person === EVERYONE ? null : sharedView.person)
-        : [];
+    const filterPerson = sharedView.person === EVERYONE ? null : sharedView.person;
+    const sharedGrants = props.sharedGrants?.filter(
+        (grant) =>
+            (sharedView.tab === "all" || grant.level === (sharedView.tab === "editor" ? "contribute" : "read")) &&
+            (!filterPerson || sharedKeyOf(grant) === filterPerson),
+    );
+    const sharedShown = sharedPage ? sharesFor(sharedRows, sharedView.tab, filterPerson, sharedGrants) : [];
 
     let body: React.ReactNode;
     if (sharedPage) {
-        body = (
-            <SharedLanding
-                rows={sharedShown}
-                view={view}
-                now={now}
-                mediaUrl={mediaUrl}
-                onOpenProject={props.onOpenSharedProject}
-                onOpenMission={props.onOpenSharedMission}
-            />
-        );
+        body =
+            props.retryShares && props.shared === "error" ? null : (
+                <SharedLanding
+                    rows={sharedShown}
+                    grants={sharedGrants}
+                    view={view}
+                    now={now}
+                    mediaUrl={mediaUrl}
+                    onOpenProject={props.onOpenSharedProject}
+                    onOpenMission={props.onOpenSharedMission}
+                />
+            );
     } else if (page.kind === "week") {
         if (weekData === undefined || weekData === "error")
             body = <Status loaded={weekData} onRetry={() => onLoadWeek(page.week)} />;
@@ -1187,7 +1203,9 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
                                         {sharedPerson ? `Shared by ${sharedPerson.name}` : "Shared with you"}
                                     </h1>
                                 ) : null}
-                                <span className="mn_PxHead_range">{sharedSummary(sharedShown, sharedView.tab)}</span>
+                                <span className="mn_PxHead_range">
+                                    {sharedSummary(sharedShown, sharedView.tab, sharedGrants)}
+                                </span>
                                 {sharedPerson ? (
                                     <button
                                         type="button"
@@ -1215,6 +1233,7 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
                                 )}
                             </header>
                         )}
+                        {props.retryShares && sharedView.tab !== "owner" && <ErrorView retry={props.retryShares} />}
                         {body}
                         {phone && page.kind === "week" && !sharedPage ? (
                             <div className="mn_PxFoot">

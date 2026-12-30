@@ -44,6 +44,7 @@ export const ItemListRow = React.memo(function ItemListRow({
             className={`mn_FyRow${selected ? " mn_FyRow_selected" : ""}${row.muted ? " mn_FyRow_muted" : ""}${row.wholeTitle ? " mn_FyRow_whole" : ""}`}
             data-num={row.num}
             data-kind={row.kind}
+            data-project-share={row.projectShare || undefined}
             {...events}
         >
             <button

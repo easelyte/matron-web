@@ -4011,8 +4011,8 @@ export class MatronJournalClient {
         return this.api.answerGrant(grantId, answer, signal);
     }
 
-    public listGrants(): Promise<Grant[]> {
-        return this.deviceAdminApi().grants();
+    public listGrants(direction?: "in"): Promise<Grant[]> {
+        return this.deviceAdminApi().grants(direction);
     }
 
     public shareSubject(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {

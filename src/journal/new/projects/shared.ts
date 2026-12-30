@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * person without project tiles, the access read from the grant, and nothing counted for you.
  */
 
-import type { SharedAccess, SharedMission, SharedOwnerProject } from "../../types";
+import type { Grant, SharedAccess, SharedMission, SharedOwnerProject } from "../../types";
 import { levelLabel } from "../sharing/share-model";
 
 /** The landing's switch: your own projects, shares by access, or both. */
@@ -39,8 +39,8 @@ export function accessOf(mission: SharedMission): SharedAccess {
 export const accessLabel = (mission: SharedMission): string => levelLabel(accessOf(mission));
 
 /** A stable key for the owner: their address across journals, else their user id here. */
-export function personKey(mission: SharedMission): string {
-    return mission.owner.address?.trim() || `user:${mission.owner.user_id}`;
+export function personKey({ owner }: Pick<SharedMission, "owner"> | Grant): string {
+    return owner?.address?.trim() || `user:${owner?.user_id}`;
 }
 
 /** The owner as the user reads them: the part of an address before the @. */
@@ -55,11 +55,19 @@ export const sharedActivity = (mission: SharedMission): number =>
     mission.last_activity_at ?? Math.max(mission.last_milestone_at ?? 0, mission.updated_at, mission.created_at);
 
 /** The shares a tab shows; `person` narrows to one owner. Owner shows none. */
-export function sharesFor(rows: SharedMission[], tab: SharedTab, person: string | null = null): SharedMission[] {
+export function sharesFor(
+    rows: SharedMission[],
+    tab: SharedTab,
+    person: string | null = null,
+    grants?: Grant[],
+): SharedMission[] {
     if (tab === "owner") return [];
+    const projects = new Set(grants?.map((grant) => grant.project?.id));
     return rows.filter(
         (mission) =>
-            (tab === "all" || accessOf(mission) === (tab === "editor" ? "contribute" : "read")) &&
+            (tab === "all" ||
+                accessOf(mission) === (tab === "editor" ? "contribute" : "read") ||
+                projects.has(mission.owner_project?.id)) &&
             (person == null || personKey(mission) === person),
     );
 }
@@ -70,6 +78,7 @@ export interface SharedProjectGroup {
     person: string;
     personName: string;
     project: SharedOwnerProject;
+    grant?: Grant;
     /**
      * The tile's line: the first sentence of the newest status among these shared missions (open
      * ones first). Never the project's own status, which the journal does not send a grantee.
@@ -112,7 +121,7 @@ function newestStatus(missions: SharedMission[]): string | null {
 export const projectKey = (person: string, projectId: string): string => `${person}|${projectId}`;
 
 /** The owners' projects the shown shares fall in, open or not. */
-export function sharedProjects(rows: SharedMission[]): Map<string, SharedProjectGroup> {
+export function sharedProjects(rows: SharedMission[], grants?: Grant[]): Map<string, SharedProjectGroup> {
     const out = new Map<string, SharedProjectGroup>();
     for (const mission of rows) {
         const project = mission.owner_project;
@@ -138,6 +147,26 @@ export function sharedProjects(rows: SharedMission[]): Map<string, SharedProject
         group.forYou += forYouOf(mission);
         if (isOpen(mission)) group.latest = Math.max(group.latest, sharedActivity(mission));
     }
+    for (const grant of grants ?? []) {
+        if (!grant.project) continue;
+        const person = personKey(grant);
+        const key = projectKey(person, grant.project.id);
+        const group = out.get(key);
+        if (group) group.grant = grant;
+        else
+            out.set(key, {
+                key,
+                person,
+                personName: grant.owner?.name || "Someone",
+                project: { ...grant.project, media: null },
+                grant,
+                sentence: null,
+                open: [],
+                done: [],
+                forYou: 0,
+                latest: 0,
+            });
+    }
     for (const group of out.values()) group.sentence = newestStatus(group.open) ?? newestStatus(group.done);
     return out;
 }
@@ -146,8 +175,8 @@ const byNeedThenRecent = <T extends { forYou: number; latest: number }>(a: T, b:
     Number(b.forYou > 0) - Number(a.forYou > 0) || b.latest - a.latest;
 
 /** People with an open share: those who need you first, then the most recently active. */
-export function sharedPeople(rows: SharedMission[]): SharedPersonGroup[] {
-    const projects = [...sharedProjects(rows).values()];
+export function sharedPeople(rows: SharedMission[], grants?: Grant[]): SharedPersonGroup[] {
+    const projects = [...sharedProjects(rows, grants).values()];
     const people = new Map<string, SharedPersonGroup>();
     for (const mission of rows.filter(isOpen)) {
         const key = personKey(mission);
@@ -162,7 +191,21 @@ export function sharedPeople(rows: SharedMission[]): SharedPersonGroup[] {
         if (!mission.owner_project) person.loose.push(mission);
     }
     for (const project of projects) {
-        if (project.open.length) people.get(project.person)?.projects.push(project);
+        if (!project.open.length && !project.grant) continue;
+        let person = people.get(project.person);
+        if (!person) {
+            person = {
+                key: project.person,
+                name: project.personName,
+                open: 0,
+                forYou: 0,
+                latest: 0,
+                projects: [],
+                loose: [],
+            };
+            people.set(person.key, person);
+        }
+        person.projects.push(project);
     }
     for (const person of people.values()) {
         person.projects.sort((a, b) => b.latest - a.latest);
@@ -181,9 +224,9 @@ export function finishedShares(rows: SharedMission[]): SharedMission[] {
 export const openShares = (rows: SharedMission[]): number => rows.filter(isOpen).length;
 
 /** The page's summary line: "6 open from 5 people · you can contribute". */
-export function sharedSummary(rows: SharedMission[], tab: SharedTab): string {
+export function sharedSummary(rows: SharedMission[], tab: SharedTab, grants?: Grant[]): string {
     const open = openShares(rows);
-    const people = new Set(rows.filter(isOpen).map(personKey)).size;
+    const people = new Set([...rows.filter(isOpen).map(personKey), ...(grants ?? []).map(personKey)]).size;
     const base = `${open} open from ${people} ${people === 1 ? "person" : "people"}`;
     if (tab === "editor") return `${base} · you can contribute`;
     if (tab === "viewer") return `${base} · you can read`;

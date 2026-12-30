@@ -273,3 +273,93 @@ describe("Shared with you on Projects", () => {
         expect($$(".mn_Card").some((card) => card.textContent?.startsWith("Shared with you"))).toBe(true);
     });
 });
+
+it("shows an empty active project grant and leaves it through the project menu", async () => {
+    const client = sharedClient([]);
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    const read = jest.spyOn(client, "listGrants").mockResolvedValue([
+        {
+            id: "gr_project",
+            direction: "in",
+            subject_kind: "project",
+            level: "read",
+            state: "active",
+            owner: { user_id: 2, name: "Sam" },
+            project: { id: "pj_checklist", num: 12, title: "Release checklist" },
+        },
+    ]);
+    const leave = jest.spyOn(client, "revokeGrant").mockImplementation(async () => {
+        read.mockResolvedValue([]);
+    });
+    await mount(client);
+    await tab("Viewer");
+    expect(read).toHaveBeenCalledWith("in");
+    expect(container.textContent).toContain("No missions yet");
+    await click("Release checklist");
+    expect(container.querySelector(".mn_PjBody h1")?.textContent).toBe("Release checklist");
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Project actions"]')!;
+    await act(async () => trigger.click());
+    const control = (selector: string) =>
+        [...document.querySelectorAll<HTMLElement>(selector)].find(
+            (button) => button.textContent?.trim() === "Stop seeing this project",
+        )!;
+    await act(async () => control('[role="menuitem"]').click());
+    await act(async () => control('[role="dialog"] button').click());
+    expect(leave).toHaveBeenCalledWith("gr_project");
+    expect(container.textContent).not.toContain("Release checklist");
+});
+
+it("coalesces shared frames into one trailing read across five seconds", async () => {
+    jest.useFakeTimers();
+    try {
+        const client = sharedClient([]);
+        jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+        jest.spyOn(client, "listGrants").mockResolvedValue([]);
+        const listeners = jest.spyOn(client, "addLiveListener");
+        await mount(client);
+        const notify = listeners.mock.calls.find(([listener]) => !!listener.frame)?.[0].frame!;
+        const frame = { kind: "shared", event: "mission_added", mission_id: "ms_sample" } as const;
+        await act(async () => {
+            notify(frame);
+            notify(frame);
+            jest.advanceTimersByTime(4_999);
+        });
+        expect(client.fetchSharedMissions).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            jest.advanceTimersByTime(1);
+        });
+        expect(client.fetchSharedMissions).toHaveBeenCalledTimes(2);
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+it("folds a shared project's Done list after twenty missions", async () => {
+    const sample = sharedFixture(NOW).find((mission) => mission.owner_project)!;
+    const client = sharedClient(
+        Array.from({ length: 22 }, (_, index) => ({
+            ...sample,
+            id: `ms_finished_${index}`,
+            state: "closed",
+            closed_at: NOW - index,
+        })),
+    );
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "listGrants").mockResolvedValue([
+        {
+            id: "gr_project",
+            direction: "in",
+            subject_kind: "project",
+            level: "read",
+            state: "active",
+            owner: sample.owner,
+            project: sample.owner_project!,
+        },
+    ]);
+    await mount(client);
+    await tab("Viewer");
+    await click(sample.owner_project!.title, ".mn_PxCard");
+    expect($$('[data-mission-state="done"] button strong')).toHaveLength(20);
+    await click("Show 2 more");
+    expect($$('[data-mission-state="done"] button strong')).toHaveLength(22);
+});

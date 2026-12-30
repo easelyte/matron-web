@@ -22,12 +22,14 @@ export function ProjectSectionFrame({
     title,
     backLabel = "Back to project",
     children,
+    actions,
 }: React.PropsWithChildren<{
     section: ProjectSection;
     onBack: () => void;
     /** The heading; by default the section's name. A shared project names itself. */
     title?: string;
     backLabel?: string;
+    actions?: React.ReactNode;
 }>): React.ReactElement {
     const heading = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
@@ -41,6 +43,7 @@ export function ProjectSectionFrame({
                         <ChevronLeftIcon aria-hidden="true" />
                     </button>
                     <TrackerHeadArrows />
+                    {actions}
                 </header>
                 <div className="mn_PjBody" data-project-view={section}>
                     <h1 className="mn_PageTitle" ref={heading} tabIndex={-1}>

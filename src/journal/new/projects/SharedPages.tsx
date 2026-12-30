@@ -20,6 +20,8 @@ import { oneLine } from "../../tracker/format";
 import type { MissionDetail, SharedMission } from "../../types";
 import { MissionScreen } from "../mission/MissionScreen";
 import { Card } from "../page/parts";
+import { KebabIcon } from "../../icons";
+import { PillButton, PopoverMenu, Sheet } from "../primitives/primitives";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { finishedAgo } from "./model";
@@ -31,13 +33,31 @@ export function SharedProjectPage({
     backLabel,
     onBack,
     onOpenMission,
+    leave,
 }: {
     group: SharedProjectGroup;
     now: number;
     backLabel: string;
     onBack: () => void;
     onOpenMission: (id: string) => void;
+    leave?: () => Promise<string | null>;
 }): React.ReactElement {
+    const [expanded, setExpanded] = useState(false);
+    const [menu, setMenu] = useState<{ x: number; y: number }>();
+    const [confirm, setConfirm] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const done = leave
+        ? [...group.done].sort((a, b) => (b.closed_at ?? b.updated_at) - (a.closed_at ?? a.updated_at))
+        : group.done;
+    const visibleDone = leave && !expanded ? done.slice(0, 20) : done;
+    const stop = async (): Promise<void> => {
+        if (!leave || busy) return;
+        setBusy(true);
+        setError(await leave());
+        setBusy(false);
+    };
     const open = [...group.open].sort((a, b) => sharedActivity(b) - sharedActivity(a));
     const row = (mission: SharedMission, status: string): React.ReactElement => (
         <button type="button" key={mission.id} onClick={() => onOpenMission(mission.id)}>
@@ -48,10 +68,35 @@ export function SharedProjectPage({
         </button>
     );
     return (
-        <ProjectSectionFrame section="missions" title={group.project.title} backLabel={backLabel} onBack={onBack}>
+        <ProjectSectionFrame
+            section="missions"
+            title={group.project.title}
+            backLabel={backLabel}
+            onBack={onBack}
+            actions={
+                leave && (
+                    <button
+                        type="button"
+                        className="mn_IconButton mn_PjSectionAction"
+                        ref={trigger}
+                        aria-label="Project actions"
+                        aria-haspopup="menu"
+                        aria-expanded={!!menu}
+                        onClick={(event) => {
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            setMenu({ x: rect.right, y: rect.bottom });
+                        }}
+                    >
+                        <KebabIcon />
+                    </button>
+                )
+            }
+        >
             <p className="mn_PjSentence">
-                Shared by {group.personName} · project #{group.project.num}
+                Shared by {group.personName}
+                {leave ? `, project #${group.project.num}` : ` · project #${group.project.num}`}
             </p>
+            {leave && !open.length && !done.length && <p className="mn_PjSentence">No missions yet</p>}
             {open.length > 0 && (
                 <section data-mission-state="open">
                     {open.map((mission) => row(mission, oneLine(mission.status?.trim() ?? "") || "No status yet"))}
@@ -60,7 +105,7 @@ export function SharedProjectPage({
             {group.done.length > 0 && (
                 <section data-mission-state="done">
                     <h2 className="mn_PjLabel">Done</h2>
-                    {group.done.map((mission) =>
+                    {visibleDone.map((mission) =>
                         row(
                             mission,
                             oneLine(mission.close_summary?.trim() ?? "") ||
@@ -68,7 +113,61 @@ export function SharedProjectPage({
                                 "Closed",
                         ),
                     )}
+                    {visibleDone.length < done.length && (
+                        <button type="button" onClick={() => setExpanded(true)}>
+                            Show {done.length - visibleDone.length} more
+                        </button>
+                    )}
                 </section>
+            )}
+            {menu && leave && (
+                <PopoverMenu
+                    at={menu}
+                    align="end"
+                    label="Project actions"
+                    anchor={trigger}
+                    items={[
+                        {
+                            label: "Stop seeing this project",
+                            destructive: true,
+                            onSelect: () => {
+                                setError(null);
+                                setConfirm(true);
+                            },
+                        },
+                    ]}
+                    onClose={(reason) => {
+                        setMenu(undefined);
+                        if (reason !== "outside") trigger.current?.focus();
+                    }}
+                />
+            )}
+            {confirm && leave && (
+                <Sheet
+                    confirmation
+                    title="Stop seeing this project?"
+                    busy={busy}
+                    onClose={() => setConfirm(false)}
+                    footer={
+                        <>
+                            <PillButton variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
+                                Cancel
+                            </PillButton>
+                            <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void stop()}>
+                                Stop seeing this project
+                            </PillButton>
+                        </>
+                    }
+                >
+                    <p className="mn_SheetNote">
+                        You’ll lose access to this project. Any missions shared with you one by one stay shared.
+                    </p>
+                    {error && (
+                        <p className="mn_SheetError" role="alert">
+                            {error}
+                        </p>
+                    )}
+                </Sheet>
             )}
         </ProjectSectionFrame>
     );
