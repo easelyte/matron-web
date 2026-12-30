@@ -155,15 +155,15 @@
     [data-look="new"] .mn_Toast_action {
         flex: none;
         position: relative;
-        min-width: var(--matron-height-glass);
     }
 
     [data-look="new"] .mn_Toast_action::after {
         position: absolute;
-        inset-inline: 0;
         top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
         height: var(--matron-height-glass);
-        transform: translateY(-50%);
+        transform: translate(-50%, -50%);
         content: "";
     }
 
