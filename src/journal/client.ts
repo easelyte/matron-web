@@ -151,6 +151,7 @@ import {
     type JournalEphemeralFrame,
     type JournalEvent,
     MESSAGE_EVENT_TYPES,
+    type MessageTo,
     normalizeServerUrl,
     type NewSessionOffer,
     type PendingMessage,
@@ -2705,7 +2706,12 @@ export class MatronJournalClient {
 
     private peopleReplay?: { controller: AbortController; pending: boolean };
 
-    public async sendMessage(bodyInput: string, targetConvoId?: string, mentions?: PeopleMention[]): Promise<boolean> {
+    public async sendMessage(
+        bodyInput: string,
+        targetConvoId?: string,
+        mentions?: PeopleMention[],
+        to?: MessageTo,
+    ): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
         if (!body || !conversationId || !this.database) return false;
@@ -2731,7 +2737,7 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: this.nextCreatedAt(),
-            ...(peopleDeviceId !== undefined && { peopleDeviceId, ...(mentions?.length && { mentions }) }),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId, to, ...(mentions?.length && { mentions }) }),
         };
         if (!peopleChat && isCommand(body)) {
             // A command is for now. With no connection it is refused at once and the text stays
@@ -8442,6 +8448,7 @@ export class MatronJournalClient {
                 db,
                 api,
                 deviceId,
+                !!this.state.peopleChatTo,
                 signal,
                 (id) => this.isPeopleConversation(id),
                 async (backfilled) => {
@@ -8483,7 +8490,7 @@ export class MatronJournalClient {
         // The connection consumes hello_ok rather than routing it through handleFrame.
         // Listeners reconcile non-replayed notifications after each successful welcome.
         const peopleChatEnabled = hello?.features?.people_chat === 1;
-        if (hello && peopleChatEnabled !== this.state.peopleChatEnabled) this.patch({ peopleChatEnabled });
+        if (hello) this.patch({ peopleChatEnabled, peopleChatTo: hello.features?.people_chat_to === 1 });
         const docsEnabled = hello?.features?.docs === true;
         if (docsEnabled !== Boolean(this.state.docsEnabled)) this.patch({ docsEnabled });
         const docsShareEnabled = hello?.features?.docs_share_v1 === true;
@@ -9195,6 +9202,8 @@ export class MatronJournalClient {
             (this.peopleReplay?.pending ||
                 !this.state.peopleChatEnabled ||
                 message.errorKind ||
+                // An older journal would drop `to` and give the message to the other person.
+                (message.to && !this.state.peopleChatTo) ||
                 message.peopleDeviceId !== this.state.session?.deviceId)
         )
             return false;
@@ -9220,6 +9229,7 @@ export class MatronJournalClient {
                 payload: {
                     body: message.body,
                     local_id: message.localId,
+                    to: message.to,
                     ...(message.mentions && { mentions: message.mentions }),
                 },
                 local_id: message.localId,
