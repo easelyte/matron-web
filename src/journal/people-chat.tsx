@@ -307,6 +307,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     docs,
     words,
     menu,
+    hasSession,
 }: {
     chat: PeopleChat;
     event: JournalEvent;
@@ -323,11 +324,19 @@ const PeopleMessage = React.memo(function PeopleMessage({
     words?: DocWords;
     /** Opens the menu of a message the reader's own agent can be given. */
     menu?: ReturnType<typeof useRowContextMenu<JournalEvent>>["rowHandlers"];
+    /** The reader's own agent works in this chat itself. */
+    hasSession: boolean;
 }) {
     if (isPeopleCardMarker(event))
         return (
             <Row>
-                <PeopleChatCard event={event} client={client} online={online} closed={closed} />
+                <PeopleChatCard
+                    event={event}
+                    client={client}
+                    online={online}
+                    closed={closed}
+                    coordinator={!hasSession}
+                />
             </Row>
         );
     const body = typeof event.payload.body === "string" ? event.payload.body : "";
@@ -568,12 +577,13 @@ export function PeopleScreen({
     const retry = current.state === "not_delivered" || (current.state === "open" && current.undelivered);
     const ended = current.state === "ended";
     const enabled = online && available && !failure?.readOnly;
-    const working = available && state.peopleChatWork === true;
     const { link } = current;
     const session = state.session;
     const skin = useChatsSkin();
     const own = useOwnSession(client, state, current);
     const hasSession = !!own;
+    // An agent with a session works right here: there is no mission or other chat to pass work to.
+    const working = available && state.peopleChatWork === true && !hasSession;
     const { convo: ownConvo, running = false } = own ?? {};
     const shown = own?.state ?? state;
     useEffect(() => {
@@ -781,6 +791,7 @@ export function PeopleScreen({
         mission: work && (link || current.state === "open") && (
             <LinkedMission work={work} fresh={fresh} last={lines?.last ?? 0} unlink={() => setConfirm("unlink")} />
         ),
+        hasSession,
         activity: (name: string, id: string) => setActivity({ name, id }),
     };
     const address = peer.address && peer.address !== peer.name ? peer.address : undefined;
@@ -860,6 +871,7 @@ export function PeopleScreen({
                     continuation={continuation}
                     waiting={event.seq === waitingSeq}
                     starting={hasSession}
+                    hasSession={hasSession}
                     reply={canReply ? reply : undefined}
                     docs={hasSession && (event.payload.docs || event.payload.files) ? docs : undefined}
                     words={docWords}

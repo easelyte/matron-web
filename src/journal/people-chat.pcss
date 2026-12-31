@@ -69,18 +69,11 @@ Please see LICENSE files in the repository root for full details.
 /* The strips under the header, as the ones of any chat (.mj_CompactNudge). */
 [data-look="new"] .mj_PeopleReaders,
 [data-look="new"] .mj_PeopleBanner {
-    margin: var(--matron-space-4) var(--matron-space-6) 0;
+    margin: var(--matron-space-4) var(--mn-frame-gutter) 0;
     padding: var(--matron-space-3) var(--matron-space-4);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
     overflow-wrap: anywhere;
-}
-
-@container mj-chat (width > 700px) {
-    [data-look="new"] .mj_PeopleReaders,
-    [data-look="new"] .mj_PeopleBanner {
-        margin-inline: var(--mn-frame-gutter);
-    }
 }
 
 [data-look="new"] .mj_PeopleReaders {

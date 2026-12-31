@@ -24,6 +24,7 @@ export function PeopleChatCard({
     closed,
     revision = event.seq,
     more,
+    coordinator = true,
 }: {
     event: JournalEvent;
     client: MatronJournalClient;
@@ -33,6 +34,8 @@ export function PeopleChatCard({
     revision?: number;
     /** Below the answers, while there is something to answer. */
     more?: React.ReactNode;
+    /** Whether a question can go on to the reader's Coordinator. */
+    coordinator?: boolean;
 }) {
     const [item, setItem] = useState<TrackerItem>();
     const [loadFailed, setLoadFailed] = useState(false);
@@ -118,7 +121,9 @@ export function PeopleChatCard({
                 <>
                     <div className="mj_PromptOptions">
                         {actions
-                            .filter((label) => item.actions?.includes(label))
+                            .filter(
+                                (label) => item.actions?.includes(label) && (coordinator || label !== ASK_COORDINATOR),
+                            )
                             .map((label, index) => (
                                 <button
                                     key={label}
