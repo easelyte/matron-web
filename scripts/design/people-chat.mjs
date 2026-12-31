@@ -246,6 +246,38 @@ async function checkSession(width, theme) {
     }
 }
 
+/** The agent of the chat can be asked right where its document is read, and files that stay behind say so. */
+async function checkDocumentAndFiles(width, theme) {
+    const shot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-${theme}.png` });
+    for (const [variant, own] of [
+        ["session-doc-priya", "Codex"],
+        ["session-doc", "Claude"],
+    ]) {
+        const { context, page, errors } = await visit(width, theme, variant);
+        try {
+            await page.locator(".mn_DocCard").click();
+            const ask = page.getByRole("textbox", { name: `Ask ${own} to change this…` });
+            await ask.waitFor();
+            await page.getByText("We open on Monday 15 June").waitFor();
+            const box = await page.locator(".mn_DocMessage").boundingBox();
+            assert.ok(box.x >= 0 && box.x + box.width <= width, `${variant}: the box is off the screen`);
+            await shot(page, `${variant}-window`);
+            assert.deepEqual(errors, []);
+        } finally {
+            await context.close();
+        }
+    }
+    const { context, page, errors } = await visit(width, theme, "session-far");
+    try {
+        await page.getByText("To Priya · Priya got the name, not the file").waitFor();
+        await page.getByText("Priya gets the name, not the file.").waitFor();
+        await shot(page, "session-far");
+        assert.deepEqual(errors, []);
+    } finally {
+        await context.close();
+    }
+}
+
 async function checkNewSurfaces(width) {
     const phone = width === 390;
     const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
@@ -734,6 +766,7 @@ try {
         }
         await checkRecipient(width);
         await checkSession(width, width === 390 ? "dark" : "light");
+        await checkDocumentAndFiles(width, width === 390 ? "light" : "dark");
         await checkNewSurfaces(width);
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {

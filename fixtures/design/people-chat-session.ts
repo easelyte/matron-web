@@ -9,8 +9,8 @@ Please see LICENSE files in the repository root for full details.
  * A people chat where the reader's own agent is a session (`&peopleChat=session-…`): two people
  * change one document, each through their own agent (`doc`), or make a price list and ask the
  * other's agent for more (`price`). These are Sam's side; `doc-priya` and `price-priya` are the same
- * moment on Priya's. `price-more` has three requests in a row. `parts` is the work of ./harmony, for
- * the comparison with a normal chat.
+ * moment on Priya's. `price-more` has three requests in a row. `far` sends files to someone on
+ * another server. `parts` is the work of ./harmony, for the comparison with a normal chat.
  */
 
 import type { MatronJournalClient } from "../../src/journal/client";
@@ -29,8 +29,10 @@ function serve(chat: string, answers: Record<string, unknown>): void {
     window.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : String(input), location.href);
         const prefix = `/people-chats/${chat}`;
-        if (!url.pathname.startsWith(prefix)) return fetch(input, init);
-        const route = `${init?.method ?? "GET"} ${url.pathname.slice(prefix.length)}`;
+        const method = init?.method ?? "GET";
+        const elsewhere = answers[`${method} ${url.pathname}`];
+        if (!elsewhere && !url.pathname.startsWith(prefix)) return fetch(input, init);
+        const route = elsewhere ? `${method} ${url.pathname}` : `${method} ${url.pathname.slice(prefix.length)}`;
         document.documentElement.dataset.peopleRequest = route;
         const body = answers[route];
         return new Response(JSON.stringify(body ?? { error: "not_found" }), {
@@ -167,12 +169,30 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
         }
     }
 
+    const other = chat.people.find((person) => !person.me)!;
+    // Files reach only somebody on the same server.
+    other.address = scene === "far" ? `${other.name.toLowerCase()}@matron.example` : undefined;
+    if (scene === "far") {
+        const file = { blob_ref: "price-list", name: "price-list.pdf", mime: "application/pdf", size: 210_000 };
+        if (priya) {
+            const line = "price-list.pdf is ready. Your Matron can't open files here yet.";
+            say(4, "person:Sam", `Here are our prices.\n${line}`, { via: "user", to: "peer" });
+        } else {
+            say(4, "user:Sam", "Here are our prices.", { to: "peer", files: [{ id: "cf_1", ...file }] });
+            state.composerAttachments = {
+                [id]: [{ id: "tray", file: new File(["costs"], "costs.csv", { type: "text/csv" }), state: "staged" }],
+            };
+        }
+    }
+
     if (scene === "parts") {
-        const { ask, steps, answer, file, thanks, mine: own } = HARMONY_WORK;
+        const { ask, steps, answer, file, thanks, mine: own, more, stopped } = HARMONY_WORK;
         say(2, "user:Sam", ask, { to: "own" });
         for (const [words, command] of steps) step(3, words, command);
         say(4, "agent:chat", answer, { ...mine, files: [{ id: "cf_1", ...file }] });
         say(5, "user:Sam", thanks, { to: "own", files: [{ id: "cf_2", ...own }] });
+        say(6, "user:Sam", more, { to: "own" });
+        work(7, "tool_output", stopped);
     }
 
     state.events = chatEvents;
@@ -191,7 +211,27 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
     client.peopleSessions = () => [hidden];
     client.conversationEvents = async (convo) => (convo === WORK ? workEvents : []);
     client.mediaUrl = async () => pricePage();
+    const text = {
+        title: plan.title,
+        markdown:
+            "# Launch plan\n\nWe open on Monday 15 June, with one page and one price list.\n\n## Packages\n\n- Small, €19\n- Large, €49\n\n## Before we open\n\n1. Check every photo\n2. Send the price list",
+        version: plan.version,
+        updated_at: plan.updated_at,
+        threads: [],
+    };
+    const received = {
+        ...text,
+        share_id: plan.share_id,
+        revision: 1,
+        owner_label: peer,
+        role: plan.role,
+        last_by: "owner_agent",
+        ...(away ? {} : { editable: true, base: "v3" }),
+    };
+    const share = { share_id: plan.share_id, contact_id: "ct_1", revision: 1, recipient_label: peer, role: plan.role };
     serve(chat.id, {
+        "GET /docs/shared-with-me/sh_plan": received,
+        "GET /docs/doc_plan/sharing": { ...text, share, thread_share_id: "sh_plan", revision: 1, archives: [] },
         "GET /docs": { docs: documents, incomplete: false },
         "GET /docs/choices": {
             docs: [

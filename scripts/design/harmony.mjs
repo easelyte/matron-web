@@ -147,6 +147,7 @@ const PAIRS = [
         pieces: [
             same("steps", ".mn_StepsCard", { control: true, above: true }),
             same("steps, words", ".mn_StepsCard .mj_TurnCard_toggle", { control: true }),
+            same("steps, stopped", ".mn_StepsEnded"),
             same("answer", other("Change anything you like."), { bubble: true }),
             same("file", file(false), { control: true, above: true }),
             same("own file", file(true), { control: true, above: true }),
