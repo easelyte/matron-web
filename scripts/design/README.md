@@ -37,8 +37,9 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   letter spacing, colour, padding, gap, radius, control height and the space above, at 390 and
   1440, for web and for iPhone with touch. Any difference fails unless the table gives a reason for
   that piece and property; so does a reason nothing needs any more, and a selector that finds
-  nothing. A new pair is a name, two harness addresses and a list of pieces in
-  `scripts/design/harmony.mjs`. `--only <pair>` runs one pair, `--show` prints every value.
+  nothing. A reason can also carry the one value allowed here. A new pair is a name, two harness
+  addresses and a list of pieces in `scripts/design/harmony.mjs`. `--only <pair>` runs one pair,
+  `--show` prints every value.
 
 - **Header sharpness.** The WebKit iPhone profiles exercise both phone sizes and themes with
   the installed safe-area insets, plus zero top inset for item detail routes. The status-edge
