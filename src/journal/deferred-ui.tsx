@@ -38,7 +38,6 @@ import { PREVIEW_ESCAPE_OWNERS } from "./new/side-panel/escape-owners";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").ConnectedSettingsSheet>;
-type NewSessionSheetProps = ComponentProps<typeof import("./NewSessionSheet").NewSessionSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
 type MintedInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").MintedInviteSheet>;
 type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").InviteAskSection>;
@@ -213,25 +212,9 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
     false,
 );
 
-export const NewSessionSheet = deferred<NewSessionSheetProps>(
-    () => import("./NewSessionSheet").then((module) => module.NewSessionSheet),
-    (props, failed, retry) => (
-        <SheetFrame
-            scrimClassName="mj_UploadConfirm_scrim"
-            sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
-            label={props.title ?? "New session"}
-            newLook={false}
-            failed={failed}
-            retry={retry}
-            onClose={props.onClose}
-        />
-    ),
-    false,
-);
-
 // Load the next sheet with either chooser so choosing New coordinator chat can mount it immediately.
 const preloadCoordinatorNewChat = (): Promise<void> =>
-    NewSessionSheet.preload().then(
+    NewSessionSheetNew.preload().then(
         () => undefined,
         () => undefined,
     );
@@ -767,7 +750,7 @@ export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
-            label="New Chat"
+            label={props.title ?? "New Chat"}
             newLook
             failed={failed}
             retry={retry}

@@ -210,7 +210,8 @@ describe("New session sheet, new look", () => {
         {
             boxes = [BOX_A, BOX_B, BOX_C, BOX_D],
             onClose = jest.fn(),
-        }: { boxes?: DeviceDTO[]; onClose?: jest.Mock } = {},
+            ...props
+        }: Partial<React.ComponentProps<typeof NewSessionSheetNew>> & { boxes?: DeviceDTO[] } = {},
     ): Promise<HTMLElement> {
         if (rendered) {
             await act(async () => rendered?.root.unmount());
@@ -219,7 +220,7 @@ describe("New session sheet, new look", () => {
         if (!jest.isMockFunction(client.listAgents)) jest.spyOn(client, "listAgents").mockResolvedValue(boxes);
         if (!jest.isMockFunction(client.sessionOptions))
             jest.spyOn(client, "sessionOptions").mockResolvedValue(OPTIONS);
-        rendered = await render(<NewSessionSheetNew client={client} onClose={onClose} />);
+        rendered = await render(<NewSessionSheetNew {...props} client={client} onClose={onClose} />);
         return document.querySelector<HTMLElement>('.mn_Ns[role="dialog"]')!;
     }
 
@@ -618,6 +619,59 @@ describe("New session sheet, new look", () => {
         expect(boxRowFor(dialog, "box-a").q('[role="radio"]')?.getAttribute("aria-checked")).toBe("true");
     });
 
+    it("drops the Coordinator model on a box without it and retries with the same picks", async () => {
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = { ...client.getSnapshot(), session: SESSION };
+        setRememberLastChoices(SESSION, true);
+        writeLastChoices(SESSION, 11, { model: "sonnet", effort: "high" });
+        jest.spyOn(client, "sessionOptions").mockResolvedValue({
+            ...OPTIONS,
+            models: [{ value: "sonnet", label: "Sonnet" }],
+            defaultModel: "sonnet",
+        });
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "uncertain" });
+        const dialog = await open(client, { boxes: [BOX_B], initialModel: "opus", onCreated: jest.fn() });
+        expect(modelButton(dialog).textContent).toBe("Default");
+        await act(async () => byText(dialog, "button", "Start session").click());
+        expect(dialog.textContent).toContain("May have started. Check your list before trying again.");
+        await act(async () => byText(dialog, "button", "Try again").click());
+        expect(start).toHaveBeenCalledTimes(2);
+        expect(start).toHaveBeenCalledWith(11, "/srv/project", false, {
+            agent: "claude",
+            model: undefined,
+            effort: "high",
+            idempotencyKey: expect.any(String),
+        });
+        expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
+    });
+
+    it("wakes Coordinator boxes independently and stops probing when the sheet closes", async () => {
+        jest.useFakeTimers();
+        const client = new MatronJournalClient();
+        let answer!: (result: "up") => void;
+        const firstWake = new Promise<"up">((resolve) => (answer = resolve));
+        const probe = jest
+            .spyOn(client, "probeAgent")
+            .mockImplementation((id) => (id === 12 ? firstWake : Promise.resolve("booting")));
+        const onClose = jest.fn();
+        const dialog = await open(client, {
+            boxes: [BOX_A, { ...BOX_C, wakeable: undefined }, { ...BOX_D, connected: false }],
+            onClose,
+            onCreated: jest.fn(),
+        });
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Wake box-c"]')!.click());
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Wake box-d"]')!.click());
+        expect(probe.mock.calls).toEqual([[12], [13]]);
+        await act(async () => answer("up"));
+        expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Online");
+        expect(boxRowFor(dialog, "box-d").q(".mn_Ns_state")?.textContent).toBe("Waking…");
+        expect(boxRowFor(dialog, "box-a").pick.getAttribute("aria-checked")).toBe("true");
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+        await act(async () => jest.advanceTimersByTimeAsync(30_000));
+        expect(onClose).toHaveBeenCalledWith(false);
+        expect(probe).toHaveBeenCalledTimes(2);
+    });
+
     describe("while a start is in flight", () => {
         it("freezes every pick, keeps focus where it is, and lands the outcome on the same box", async () => {
             const client = new MatronJournalClient();
@@ -984,6 +1038,17 @@ describe("New session in the app", () => {
         await app();
         expect(document.querySelector('[data-look="new"].mn_NsScrim .mn_Ns[role="dialog"]')).not.toBeNull();
         expect(document.querySelector(".mj_FolderList")).toBeNull();
+    });
+
+    it("closes New session when Settings opens and closes Settings when New session opens", async () => {
+        const container = await app();
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!.click());
+        expect(document.querySelector(".mn_Ns")).toBeNull();
+        expect(container.querySelector(".mj_SettingsSheet")).not.toBeNull();
+
+        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="New session"]')!.click());
+        expect(container.querySelector(".mj_SettingsSheet")).toBeNull();
+        expect(document.querySelector(".mn_Ns")).not.toBeNull();
     });
 
     it("does not fetch the new look in the idle preload", async () => {

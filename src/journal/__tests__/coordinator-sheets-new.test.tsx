@@ -245,9 +245,9 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await click(railCoordinator());
         await click(button(chooser()!, "New coordinator chat…"));
         expect(chooser()).toBeNull();
-        const title = document.querySelector("#mj-new-session-title");
-        expect(title?.textContent).toBe("New coordinator chat");
-        await click(title!.closest(".mj_NewSessionSheet")!.querySelector('button[aria-label="Close"]'));
+        const sheet = document.querySelector(".mn_Ns")!;
+        expect(sheet.querySelector(".mn_Ns_title")?.textContent).toBe("New coordinator chat");
+        await click(sheet.querySelector('button[aria-label="Close"]'));
         expect(chooser()).not.toBeNull();
         expect(newDialog()).toBe(chooser());
     });

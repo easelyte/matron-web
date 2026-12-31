@@ -160,6 +160,8 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
         expect(chooser()).toBeNull();
     });
 
+    const newChat = (): HTMLElement | null => document.querySelector(".mn_Ns");
+
     it("goes back to the chooser when the new coordinator chat is closed", async () => {
         const client = signedInClient(
             { coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true }) },
@@ -170,15 +172,16 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
         await act(async () => railCoordinator().click());
         await act(async () => button(chooser()!, "New coordinator chat…").click());
         expect(chooser()).toBeNull();
-        const title = document.querySelector("#mj-new-session-title");
-        expect(title?.textContent).toBe("New coordinator chat");
-        await act(async () =>
-            title!
-                .closest(".mj_NewSessionSheet")!
-                .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
-                .click(),
-        );
-        expect(document.querySelector("#mj-new-session-title")).toBeNull();
+        const sheet = newChat();
+        expect(sheet?.querySelector(".mn_Ns_title")?.textContent).toBe("New coordinator chat");
+        const close = sheet!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
+        expect(document.activeElement).toBe(close);
+        const tab = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+        await act(async () => document.dispatchEvent(tab));
+        expect(tab.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(sheet!.querySelector("textarea"));
+        await act(async () => close.click());
+        expect(newChat()).toBeNull();
         expect(chooser()).not.toBeNull();
     });
 
@@ -194,31 +197,34 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
         jest.spyOn(client, "listAgents").mockResolvedValue([
             { device_id: 10, kind: "agent", name: "box-a", connected: true, is_self: false },
         ]);
-        jest.spyOn(client, "newSessionOffer").mockResolvedValue({
+        jest.spyOn(client, "sessionOptions").mockResolvedValue({
             folders: [],
-            agentOptions: [],
-            defaultAgent: null,
-            modelOptions: [
+            agents: ["claude"],
+            models: [
                 { value: "opus", label: "Opus" },
                 { value: "sonnet", label: "Sonnet" },
             ],
             defaultModel: "sonnet",
             effortOptions: [{ value: "high", label: "High" }],
-            defaultEffort: null,
         });
         const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "c_new" });
-        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        let opened!: () => void;
+        const select = jest
+            .spyOn(client, "selectConversation")
+            .mockReturnValue(new Promise((resolve) => (opened = resolve)));
         await render(client);
         await act(async () => railCoordinator().click());
         await act(async () => button(chooser()!, "New coordinator chat…").click());
-        const sheet = document
-            .querySelector<HTMLElement>("#mj-new-session-title")!
-            .closest<HTMLElement>(".mj_NewSessionSheet")!;
+        const sheet = newChat()!;
         expect(sheet.contains(document.activeElement)).toBe(true);
-        await act(async () => button(sheet, "Start").click());
-        expect(start.mock.calls[0][3]).toEqual({ model: "opus", effort: "high" });
+        await act(async () => button(sheet, "Start session").click());
+        expect(start.mock.calls[0][3]).toMatchObject({ model: "opus", effort: "high" });
+        expect(select).toHaveBeenCalledWith("c_new", { fromRpcCreate: true });
+        expect(putCoordinator).not.toHaveBeenCalled();
+        expect(chooser()).toBeNull();
+        await act(async () => opened());
         expect(putCoordinator).toHaveBeenCalledWith("c_new");
-        expect(document.querySelector("#mj-new-session-title")).toBeNull();
+        expect(newChat()).toBeNull();
         expect(chooser()).toBeNull();
         // The rail asked before the assignment landed: no Coordinator yet, but no chooser either.
         await act(async () => railCoordinator().click());
@@ -226,6 +232,36 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
         await act(async () => answer({ convo_id: "c_new", consent: true }));
         expect(chooser()).toBeNull();
         expect(client.getSnapshot().coordinatorConvoId).toBe("c_new");
+    });
+
+    it("returns to the chooser without opening a chat created after dismissal", async () => {
+        const putCoordinator = jest.fn();
+        const client = signedInClient(
+            { coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true }), putCoordinator },
+            { coordinatorConvoId: null },
+        );
+        jest.spyOn(client, "listAgents").mockResolvedValue([
+            { device_id: 10, kind: "agent", name: "box-a", connected: true, is_self: false },
+        ]);
+        jest.spyOn(client, "sessionOptions").mockResolvedValue({
+            folders: [],
+            models: [],
+            agents: ["claude"],
+            effortOptions: [],
+        });
+        let created!: (outcome: { kind: "created"; convoId: string }) => void;
+        jest.spyOn(client, "startSessionRpc").mockReturnValue(new Promise((resolve) => (created = resolve)));
+        const select = jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+
+        await render(client);
+        await act(async () => railCoordinator().click());
+        await act(async () => button(chooser()!, "New coordinator chat…").click());
+        await act(async () => button(newChat()!, "Start session").click());
+        await act(async () => newChat()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+        expect(chooser()).not.toBeNull();
+        await act(async () => created({ kind: "created", convoId: "c_new" }));
+        expect(select).not.toHaveBeenCalled();
+        expect(putCoordinator).not.toHaveBeenCalled();
     });
 
     it("shows the Coordinator in Settings with Change… and Clear, and returns to Settings from the chooser", async () => {
