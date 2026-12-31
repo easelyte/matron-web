@@ -170,6 +170,13 @@ const PAIRS = [
             same("header, documents", ".mn_DocsTrigger", {
                 control: true,
                 within: ".mj_HeaderControls",
+                only: 1440,
+            }),
+            same("header, documents on a phone", ".mn_DocsTrigger", {
+                control: true,
+                within: ".mj_HeaderControls",
+                only: 390,
+                keep: { padding: ["0px 0px 0px 8px", "first in the pill here; there Search is, with room of its own"] },
             }),
             same("header, documents, sign", ".mn_DocsTrigger > svg", { control: true, within: ".mj_HeaderControls" }),
             same("header, documents, count", ".mn_DocsCount", { control: true, within: ".mj_HeaderControls" }),
