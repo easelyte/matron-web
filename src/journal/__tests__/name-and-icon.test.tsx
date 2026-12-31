@@ -17,7 +17,7 @@ import { reloadLooks, setAllLooks } from "../look";
 import { NameIconSheet } from "../new/chats/NameIconSheet";
 import { ChatAvatar } from "../new/chats/ChatScreen";
 import { PinDialogNew } from "../new/coordinator/CoordinatorSheetsNew";
-import type { ClientState, Conversation, Session } from "../types";
+import type { ClientState, Conversation, ConvoPin, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -185,8 +185,27 @@ describe("the pin dialog on a journal with chat names", () => {
         );
         expect(field().value).toBe("");
         await act(async () => button("Pin").click());
-        expect(client.savePin).toHaveBeenCalledWith("a", { label: "A title well over the li", emoji: "" });
-        expect(client.saveChatLabel).toHaveBeenCalledWith("a", { label: "" });
+        expect(jest.mocked(client.savePin).mock.calls).toEqual([["a", { label: "", emoji: "" }]]);
+        expect(client.saveChatLabel).not.toHaveBeenCalled();
+    });
+
+    it("takes the name away from a pinned chat in the same request", async () => {
+        const pin = { convo_id: "a", label: "Help desk", emoji: "🛟", position: 0 } as ConvoPin;
+        const client = await open(convo("a", { own_name: "Help desk", own_icon: "🛟" }), { journalPins: [pin] });
+        type(field(), "");
+        await act(async () => button("Save").click());
+        expect(jest.mocked(client.savePin).mock.calls).toEqual([["a", { label: "", emoji: "🛟" }]]);
+        expect(client.saveChatLabel).not.toHaveBeenCalled();
+    });
+
+    it("still needs a name on a journal without them, starting from the title", async () => {
+        const client = await open(convo("a", { title: "[ab] A title well over the limit" }), { chatLabels: null });
+        expect(field().value).toBe("A title well over the li");
+        type(field(), " ");
+        expect(button("Pin").disabled).toBe(true);
+        type(field(), "Desk");
+        await act(async () => button("Pin").click());
+        expect(client.savePin).toHaveBeenCalledWith("a", { label: "Desk", emoji: "" });
     });
 
     it("starts from the chat's own name and saves it with the pin", async () => {

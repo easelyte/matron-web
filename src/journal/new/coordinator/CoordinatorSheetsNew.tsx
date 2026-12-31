@@ -999,9 +999,7 @@ function PinEditSheetNew({
         if (saving || (!trimmed && !optional)) return;
         setSaving(true);
         setError(undefined);
-        let failure = await client.savePin(convoId, { label: trimmed || suggested, emoji: emoji.trim() });
-        // The journal takes no pin without a label, and keeps what it gets as the chat's name.
-        if (!failure && !trimmed) failure = await client.saveChatLabel(convoId, { label: "" });
+        const failure = await client.savePin(convoId, { label: trimmed, emoji: emoji.trim() });
         if (!mountedRef.current) return;
         setSaving(false);
         if (failure) setError(failure);

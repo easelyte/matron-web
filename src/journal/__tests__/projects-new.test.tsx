@@ -354,7 +354,7 @@ describe("ProjectsScreen", () => {
         for (const story of data.stories) story.project = { ...story.project, ...look };
         const bare = data.stories.filter((story) => !story.media).length;
         expect(bare).toBeGreaterThan(0);
-        await act(async () => void render({ ...props, weekPages: { ...props.weekPages, [key]: data } }));
+        await act(async () => void render({ ...props, projects: [], weekPages: { ...props.weekPages, [key]: data } }));
         const arts = [...container.querySelectorAll<HTMLElement>(".mn_PxGrid .mn_PxArt, .mn_PxList .mn_PxArt")];
         expect(arts).toHaveLength(data.stories.length);
         for (const art of arts) {
@@ -367,11 +367,35 @@ describe("ProjectsScreen", () => {
             project: { ...story.project, emoji: "" },
             media: null,
         }));
-        await act(async () => void render({ ...props, weekPages: { ...props.weekPages, [key]: data } }));
+        await act(async () => void render({ ...props, projects: [], weekPages: { ...props.weekPages, [key]: data } }));
         for (const art of container.querySelectorAll<HTMLElement>(".mn_PxArt")) {
             expect(art.querySelector("svg")).not.toBeNull();
             expect(art.dataset.projectColour).toBe("teal");
         }
+    });
+
+    it("draws a week's tiles with the look their project has now, a cleared one included", async () => {
+        const props = render();
+        const key = timelineFixture(NOW).weeks[0].week;
+        const data = timelineFixture(NOW).pages[key];
+        const [changed, cleared] = props.projects;
+        data.stories = [changed, cleared].map((project, index) => ({
+            ...data.stories[index],
+            media: null,
+            project: { id: project.id, num: project.num, title: project.title, emoji: "🚀", colour: "teal" as const },
+        }));
+        const weekPages = { ...props.weekPages, [key]: data };
+        const projects = [
+            { ...changed, emoji: "🌱", colour: "pink" as const },
+            { ...cleared, emoji: "", colour: null },
+        ];
+        await act(async () => void render({ ...props, projects, weekPages }));
+        const [first, second] = container.querySelectorAll<HTMLElement>(".mn_PxGrid .mn_PxArt");
+        expect([first.textContent, first.dataset.projectColour]).toEqual(["🌱", "pink"]);
+        expect([second.textContent, second.dataset.projectColour]).toEqual(["", undefined]);
+        // A project the list does not have keeps what the week says.
+        await act(async () => void render({ ...props, projects: [], weekPages }));
+        expect(container.querySelector(".mn_PxGrid .mn_PxArt")!.textContent).toBe("🚀");
     });
 
     it("asks for the shown week when it has not loaded, and offers a retry when it failed", () => {

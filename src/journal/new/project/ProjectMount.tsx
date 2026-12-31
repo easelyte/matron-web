@@ -237,7 +237,7 @@ export function ProjectMount({
             onAddMission={(missionId, share) => client.moveTrackerMission(missionId, id, share)}
             onEditFacts={(fields) => client.setProjectFacts(id, fields)}
             onEditStatus={(status) => client.setProjectStatus(id, status)}
-            onRename={(title, look) => client.renameTrackerProject(id, title, look)}
+            onRename={(change) => client.renameTrackerProject(id, change)}
             looks={features?.project_emoji_v1 === true}
             onMerge={(intoId, confirmShared, filing) => client.mergeTrackerProject(id, intoId, confirmShared, filing)}
             onCloseProject={(summary) => client.closeTrackerProject(id, summary)}

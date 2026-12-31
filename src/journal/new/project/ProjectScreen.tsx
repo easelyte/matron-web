@@ -75,7 +75,8 @@ export interface ProjectScreenProps extends Omit<
     onEditFacts?: SaveFacts;
     onEditStatus?: (status: string) => Promise<string | null>;
     /** `look` only when it changed. */
-    onRename?: (title: string, look?: ProjectLook) => Promise<string | null>;
+    /** With only the fields changed since the sheet opened. */
+    onRename?: (change: ProjectLook & { title?: string }) => Promise<string | null>;
     /** The journal keeps an emoji and a colour for a project. */
     looks?: boolean;
     onMerge?: (intoId: string, confirmShared?: boolean, share?: FilingShare) => Promise<string | null>;
@@ -111,8 +112,13 @@ function ActionSheet({
     const liveStatus = project.status ?? "";
     const statusAt = project.status_updated_at;
     const [statusBase, setStatusBase] = useState({ text: liveStatus, at: statusAt });
-    const wasLook = { emoji: project.emoji ?? "", colour: project.colour ?? null };
-    const [look, setLook] = useState(wasLook);
+    // What the project had when the sheet opened: a save sends only the parts changed here.
+    const [was] = useState(() => ({
+        title: project.title,
+        emoji: project.emoji ?? "",
+        colour: project.colour ?? null,
+    }));
+    const [look, setLook] = useState<Required<ProjectLook>>({ emoji: was.emoji, colour: was.colour });
     const [chat, setChat] = useState("");
     const request = useRef<{ title: string; chat: string; key: string } | undefined>(undefined);
     const [target, setTarget] = useState<Project | null>(null);
@@ -354,14 +360,8 @@ function ActionSheet({
     }
     const rename = kind === "rename";
     const editing = kind === "status";
-    const submit = rename
-        ? props.onRename
-        : editing
-          ? props.onEditStatus
-          : kind === "close"
-            ? props.onCloseProject
-            : undefined;
-    if (!submit) return null;
+    const submit = editing ? props.onEditStatus : kind === "close" ? props.onCloseProject : undefined;
+    if (rename ? !props.onRename : !submit) return null;
     const closed = editing && project.state === "closed";
     const edited = text !== statusBase.text;
     const advanced = statusBase.text !== liveStatus || statusBase.at !== statusAt;
@@ -371,14 +371,18 @@ function ActionSheet({
     }
     const trimmed = text.trim();
     const length = trimmed.length;
-    const relooked = look.emoji !== wasLook.emoji || look.colour !== wasLook.colour;
+    const change = {
+        ...(trimmed !== was.title && { title: trimmed }),
+        ...(look.emoji !== was.emoji && { emoji: look.emoji }),
+        ...(look.colour !== was.colour && { colour: look.colour }),
+    };
     const valid =
         kind === "close" ||
         (!!length &&
             (rename
-                ? trimmed !== project.title || relooked
+                ? Object.keys(change).length > 0
                 : !closed && length <= 600 && trimmed !== statusBase.text.trim() && trimmed !== liveStatus.trim()));
-    const save = () => void run(() => (rename && relooked ? props.onRename!(trimmed, look) : submit(trimmed)));
+    const save = () => void run(() => (rename ? props.onRename!(change) : submit!(trimmed)));
     const input = {
         className: rename ? "mn_Field_input mn_Field_input_line" : "mn_Field_input",
         value: text,

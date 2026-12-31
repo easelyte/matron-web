@@ -1104,7 +1104,8 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
                                     key={story.project.id}
                                     title={story.title?.trim() || story.project.title}
                                     media={story.media}
-                                    look={story.project}
+                                    // The week is a copy; the project's own row has its look as it is now.
+                                    look={projects.find(({ id }) => id === story.project.id) ?? story.project}
                                     view={view}
                                     mediaUrl={mediaUrl}
                                     onOpen={() => onOpenProject(story.project.num)}

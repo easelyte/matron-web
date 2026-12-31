@@ -190,7 +190,7 @@ describe("ProjectScreen", () => {
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
         await act(async () => byText('[role="dialog"] button', "Rename").click());
-        expect(onRename).toHaveBeenCalledWith("App health");
+        expect(onRename).toHaveBeenCalledWith({ title: "App health" });
         expect(document.querySelector('[role="alert"]')!.textContent).toBe("Couldn't rename.");
         await act(async () => byText('[role="dialog"] button', "Rename").click());
         expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -232,7 +232,27 @@ describe("ProjectScreen", () => {
         act(() => radios[4].click());
         expect(rename.disabled).toBe(false);
         await act(async () => rename.click());
-        expect(onRename).toHaveBeenCalledWith("App reliability", { emoji: "🚀", colour: "teal" });
+        expect(onRename).toHaveBeenCalledWith({ emoji: "🚀", colour: "teal" });
+    });
+
+    it("saves only what was changed in the Rename sheet, over a rename made elsewhere meanwhile", async () => {
+        const onRename = jest.fn().mockResolvedValue("offline");
+        const { detail } = projectFixture(NOW);
+        const show = (over: object): void =>
+            void render({ onRename, looks: true, detail: { ...detail, project: { ...detail.project, ...over } } });
+        show({ emoji: "🌱", colour: "teal" });
+        click(document.querySelector('[aria-label="Project actions"]'));
+        await act(async () => byText('[role="menuitem"]', "Rename…").click());
+        show({ title: "Renamed elsewhere", emoji: "🚀", colour: "teal" });
+        const pick = (name: string): void =>
+            act(() => document.querySelector<HTMLInputElement>(`[role="radiogroup"] [aria-label="${name}"]`)!.click());
+        const save = async (): Promise<void> => act(async () => byText('[role="dialog"] button', "Rename").click());
+        pick("Pink");
+        await save();
+        expect(onRename).toHaveBeenLastCalledWith({ colour: "pink" });
+        pick("No colour");
+        await save();
+        expect(onRename).toHaveBeenLastCalledWith({ colour: null });
     });
 
     it("shows the emoji on its colour before the title, and nothing without either", () => {
@@ -453,9 +473,9 @@ describe("client project actions", () => {
 
     it("renames through PATCH /projects/:id, refusing a blank name", async () => {
         const { client, api } = signedIn();
-        expect(await client.renameTrackerProject("pj_1", "  ")).toBe("A project needs a name.");
+        expect(await client.renameTrackerProject("pj_1", { title: "" })).toBe("A project needs a name.");
         expect(api.patchProject).not.toHaveBeenCalled();
-        expect(await client.renameTrackerProject("pj_1", " New name ")).toBeNull();
+        expect(await client.renameTrackerProject("pj_1", { title: "New name" })).toBeNull();
         expect(api.patchProject).toHaveBeenCalledWith("pj_1", { title: "New name" });
     });
 
@@ -476,7 +496,7 @@ describe("client project actions", () => {
                     finish = resolve;
                 }),
         );
-        const rename = client.renameTrackerProject(project.id, project.title);
+        const rename = client.renameTrackerProject(project.id, { title: project.title });
         await Promise.resolve();
         expect(client.getSnapshot().trackerProject?.project).toEqual(project);
         expect(client.getSnapshot().projects?.find((entry) => entry.id === project.id)).toEqual(project);

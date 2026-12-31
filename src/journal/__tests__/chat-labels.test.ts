@@ -10,7 +10,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { MatronJournalClient } from "../client";
 import { roomTitle } from "../conversation-rooms";
 import { decodeServerFrame } from "../frame-decode";
-import { readStoredLabels, writeStoredLabels } from "../labels";
+import { type ChatLabels, readStoredLabels, writeStoredLabels } from "../labels";
 import { chatRowTitle, chatTitleMatches, chatTopicTitle } from "../new/chats/titles";
 import { pinChooserView } from "../pins";
 import { displayTitle } from "../SessionTag";
@@ -49,6 +49,7 @@ type Internals = {
     api: { putLabel: jest.Mock };
     database: { conversations: jest.Mock } | undefined;
     labelsAt: number;
+    journalLabels: ChatLabels | null;
     runReady(hello: JournalControlFrame, epoch: number): Promise<void>;
     handleFrame(frame: ServerFrame): Promise<void>;
     refreshConversations(): Promise<void>;
@@ -64,6 +65,7 @@ function client(over: Partial<ClientState> = {}): { c: MatronJournalClient; i: I
         conversations: [convo("a"), convo("b")],
         ...over,
     };
+    i.journalLabels = i.state.chatLabels;
     i.api = { putLabel: jest.fn().mockResolvedValue({}) };
     return { c, i };
 }
@@ -127,6 +129,53 @@ describe("chat names and icons in the client", () => {
         await i.handleFrame({ kind: "labels", changes: [{ convo_id: "a", label: "Elsewhere", emoji: "" }], at: 9 });
         await saved;
         expect(names(i)[0]).toBe("Elsewhere");
+    });
+
+    it("never brings back a name the journal cleared while a clear of ours was refused", async () => {
+        const { c, i } = client({ chatLabels: new Map([["a", { label: "Help desk", emoji: "" }]]) });
+        let refuse!: (error: Error) => void;
+        i.api.putLabel.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+        const saved = c.saveChatLabel("a", { label: "" });
+        await i.handleFrame({ kind: "labels", changes: [{ convo_id: "a", label: "", emoji: "" }], at: 9 });
+        refuse(new Error("offline"));
+        await expect(saved).resolves.toBe("offline");
+        expect(names(i)[0]).toBe("");
+        expect(readStoredLabels(SESSION)).toEqual({ labels: new Map(), at: 9 });
+    });
+
+    it("stores only what the journal said while a save waits, and shows the save over it", async () => {
+        const { c, i } = client({ chatLabels: new Map([["a", { label: "Help desk", emoji: "" }]]) });
+        let refuse!: (error: Error) => void;
+        i.api.putLabel.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+        const saved = c.saveChatLabel("a", { label: "Desk" });
+        await i.handleFrame({ kind: "labels", changes: [{ convo_id: "b", label: "Beta", emoji: "" }], at: 9 });
+        expect(names(i)).toEqual(["Desk", "Beta"]);
+        expect(readStoredLabels(SESSION)?.labels.get("a")?.label).toBe("Help desk");
+        refuse(new Error("offline"));
+        await saved;
+        expect(names(i)).toEqual(["Help desk", "Beta"]);
+    });
+
+    it("lets a change made after ours stand when the answer to ours comes late", async () => {
+        const { c, i } = client({ chatLabels: new Map() });
+        let accept!: (value: unknown) => void;
+        i.api.putLabel.mockReturnValue(new Promise((resolve) => (accept = resolve)));
+        const saved = c.saveChatLabel("a", { label: "Desk" });
+        await i.handleFrame({ kind: "labels", changes: [{ convo_id: "a", label: "Desk", emoji: "" }], at: 5 });
+        await i.handleFrame({ kind: "labels", changes: [{ convo_id: "a", label: "", emoji: "" }], at: 6 });
+        accept({});
+        await saved;
+        expect(names(i)[0]).toBe("");
+    });
+
+    it("keeps a second save when the first is refused", async () => {
+        const { c, i } = client({ chatLabels: new Map() });
+        i.api.putLabel.mockRejectedValueOnce(new Error("offline"));
+        const first = c.saveChatLabel("a", { label: "One" });
+        const second = c.saveChatLabel("a", { label: "Two" });
+        await Promise.all([first, second]);
+        expect(names(i)[0]).toBe("Two");
+        expect(readStoredLabels(SESSION)?.labels.get("a")?.label).toBe("Two");
     });
 });
 

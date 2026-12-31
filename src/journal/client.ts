@@ -2183,21 +2183,28 @@ export class MatronJournalClient {
         if (this.setFlag("pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
     }
 
-    /** The version of the last names and icons adopted, 0 for none: `labels_since` of the next hello. */
+    /** Names and icons as the journal last said, and its version of them, 0 for none: `labels_since`
+     *  of the next hello. Null on a journal without them. */
+    private journalLabels: ChatLabels | null = null;
     private labelsAt = 0;
+    /** Saves the journal has yet to answer, laid over its map in what is shown. */
+    private savingLabels: { convoId: string; change: Partial<ChatLabel>; overtaken: boolean }[] = [];
 
     // ── Journal pins (only while state.journalPins is non-null) ─────────────
 
     /**
-     * PUT /pins/:convo_id — pin (label required) or edit a pin. Resolves to an inline error
+     * PUT /pins/:convo_id — pin or edit a pin. A label of "" leaves the chat without a name of its
+     * own, on a journal with chat names; an older one requires a label. Resolves to an inline error
      * message, or undefined on success (the list then comes from the response).
      */
     public savePin(convoId: string, pin: { label: string; emoji: string }): Promise<string | undefined> {
         const api = this.api;
         const editing = this.state.journalPins?.some((row) => row.convo_id === convoId);
         return this.pinRequest((api) => api.putPin(convoId, pin)).then((error) => {
-            if (!error && this.api === api)
-                this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label: pin.label } });
+            if (error || this.api !== api) return error;
+            // Pinned without a name, a chat goes by what the pin shows: the start of its title.
+            const label = pin.label || this.state.journalPins?.find((row) => row.convo_id === convoId)?.label || "";
+            this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label } });
             return error;
         });
     }
@@ -2246,30 +2253,50 @@ export class MatronJournalClient {
     public async saveChatLabel(convoId: string, change: Partial<ChatLabel>): Promise<string | undefined> {
         const { api } = this;
         if (!api) return "Not signed in.";
-        const before = this.state.chatLabels?.get(convoId) ?? { label: "", emoji: "" };
-        const show = (label: ChatLabel, save: boolean): void =>
-            this.adoptLabels({ changes: [{ convo_id: convoId, ...label }], at: this.labelsAt }, undefined, save);
-        show({ ...before, ...change }, false);
-        const shown = this.state.chatLabels?.get(convoId);
+        const saving = { convoId, change, overtaken: false };
+        this.savingLabels.push(saving);
+        this.showLabels();
+        let failure: string | undefined;
         try {
             await api.putLabel(convoId, change);
         } catch (error) {
-            // Not over a newer change from another device.
-            if (this.api === api && this.state.chatLabels?.get(convoId) === shown) show(before, true);
-            return errorMessage(error);
+            failure = errorMessage(error);
         }
-        if (this.api === api) this.adoptLabels({ changes: [], at: this.labelsAt });
+        // Signed out meanwhile: the saves were dropped then.
+        if (this.api !== api) return failure;
+        this.savingLabels = this.savingLabels.filter((other) => other !== saving);
+        // The answer has no version, so where the journal has spoken of the chat since, its frames
+        // say which came last. A save that changed nothing there sends no frame.
+        if (failure || saving.overtaken) this.showLabels();
+        else {
+            const label = { ...this.journalLabels?.get(convoId), ...change };
+            this.adoptLabels({ changes: [{ convo_id: convoId, ...label }], at: this.labelsAt });
+        }
+        return failure;
     }
 
-    /** Names and icons from the journal or a save, applied over the ones held. */
-    private adoptLabels(raw: unknown, held: ChatLabels = this.state.chatLabels ?? new Map(), save = true): void {
-        const next = applyLabels(held, raw);
+    /** Names and icons from the journal, applied over the ones it sent before (`all`: over none). */
+    private adoptLabels(raw: unknown, all = false): void {
+        const before = (!all && this.journalLabels) || new Map<string, ChatLabel>();
+        const next = applyLabels(before, raw);
         const session = this.state.session;
         if (!next || !session) return;
+        const { changes } = raw as { changes: { convo_id?: unknown }[] };
+        for (const saving of this.savingLabels)
+            saving.overtaken ||= all || changes.some((change) => change?.convo_id === saving.convoId);
+        this.journalLabels = next.labels;
         this.labelsAt = next.at;
-        this.patch({ chatLabels: next.labels, conversations: withLabels(this.state.conversations, next.labels) });
-        // Not a save the journal has yet to accept: the version stored would never bring it back.
-        if (save) writeStoredLabels(session, next);
+        writeStoredLabels(session, next);
+        this.showLabels();
+    }
+
+    /** The journal's names and icons with the saves under way over them. */
+    private showLabels(): void {
+        const chatLabels = this.savingLabels.reduce<ChatLabels | null>((labels, { convoId, change }) => {
+            const label = { ...labels?.get(convoId), ...change };
+            return applyLabels(labels ?? new Map(), { changes: [{ convo_id: convoId, ...label }] })!.labels;
+        }, this.journalLabels);
+        this.patch({ chatLabels, conversations: withLabels(this.state.conversations, chatLabels) });
     }
 
     private reportPinError(error: string | undefined): void {
@@ -7565,11 +7592,11 @@ export class MatronJournalClient {
     }
 
     /**
-     * "Rename…" on a project page: renames the project, then refetches the page and the projects
-     * list. Resolves to why it did not, for the sheet to show, or null once renamed.
+     * "Rename…" on a project page: saves the fields given, then refetches the page and the projects
+     * list. Resolves to why it did not, for the sheet to show, or null once saved.
      */
-    public renameTrackerProject(projectId: string, title: string, look?: ProjectLook): Promise<string | null> {
-        return this.patchTrackerProject(projectId, { title: title.trim(), ...look });
+    public renameTrackerProject(projectId: string, change: ProjectLook & { title?: string }): Promise<string | null> {
+        return this.patchTrackerProject(projectId, change);
     }
 
     public setProjectStatus(projectId: string, status: string): Promise<string | null> {
@@ -7917,7 +7944,8 @@ export class MatronJournalClient {
 
         const stored = applyLabels(new Map(), initialSnapshot?.labels) ?? readStoredLabels(session);
         this.labelsAt = stored?.at ?? 0;
-        const chatLabels = stored?.labels ?? null;
+        const chatLabels = (this.journalLabels = stored?.labels ?? null);
+        this.savingLabels = [];
         const conversations = withLabels(await this.database.conversations(), chatLabels);
         const storedConversationId = storedSelectedConversation(session);
         const sets = this.rereadIds(session, false);
@@ -8573,7 +8601,7 @@ export class MatronJournalClient {
         const rows = await db.conversations();
         if (!owns()) return;
         // Every name there is; the hello that follows brings what changed since.
-        this.adoptLabels(snapshot.labels, new Map());
+        this.adoptLabels(snapshot.labels, true);
         const conversations = this.keepRows(rows);
         const sets = this.rereadIds(this.state.session, true);
         const selectedConversation = firstSelectableConversation(
@@ -8717,11 +8745,13 @@ export class MatronJournalClient {
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) {
             this.applyJournalPins(pinsFromContainer(hello));
-            if (flags.chat_labels_v1) this.adoptLabels(hello.labels, this.labelsAt ? undefined : new Map());
+            if (flags.chat_labels_v1) this.adoptLabels(hello.labels, !this.labelsAt);
             else if (this.state.chatLabels) {
                 // A journal rolled back to before chat names.
+                this.journalLabels = null;
                 this.labelsAt = 0;
-                this.patch({ chatLabels: null, conversations: withLabels(this.state.conversations, null) });
+                this.savingLabels = [];
+                this.showLabels();
                 if (this.state.session) writeStoredLabels(this.state.session);
             }
         }
