@@ -545,3 +545,30 @@ describe("an open shared page follows the owner's writes", () => {
         expect(api.item).toHaveBeenCalledTimes(2);
     });
 });
+
+it("shows the reader a question waiting on the owner as waiting for them, with nothing tappable to a chat", async () => {
+    const read = client.fetchSharedMission.bind(client);
+    jest.spyOn(client, "fetchSharedMission").mockImplementation(async (id: string) => {
+        const out = await read(id);
+        return { ...out, items: out.items.map((item) => ({ ...item, state: "open", awaiting: "user" as const })) };
+    });
+    const item = api.item.getMockImplementation()!;
+    api.item.mockImplementation(async (id: string) => {
+        const out = await item(id);
+        return { ...out, item: { ...out.item, awaiting: "user" } };
+    });
+    await openBoard("Editor");
+    const columns = [...container.querySelectorAll(".mn_BoardColumn")].map((column) => column.textContent ?? "");
+    expect(columns[0]).toMatch(/^Waiting for \w+.*Redraw the welcome screen/);
+    expect(columns[1]).not.toContain("Redraw the welcome screen");
+    await press("Redraw the welcome screen", true);
+    await settle();
+    expect($(".mj_TrackerStatusPill")?.textContent).toMatch(/^Waiting for \w+$/);
+    await press("Back to Mission");
+    await tab("Overview");
+    expect(container.querySelector(".mn_DoneRow_title")).not.toBeNull();
+    expect(words()).not.toContain("tap a line");
+    expect(container.querySelector('li:not([data-kind="decision"]) button.mn_DoneRow_open')).toBeNull();
+    expect(container.querySelector(".mn_Track button")?.textContent ?? "").not.toContain("Done");
+    expect(words()).not.toContain("Waiting on you");
+});

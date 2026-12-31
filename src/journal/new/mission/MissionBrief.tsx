@@ -87,7 +87,7 @@ function DoneRowView({
 }: {
     row: DoneRow;
     now: number;
-    onJump: (milestone: Milestone) => void;
+    onJump?: (milestone: Milestone) => void;
     onOpenItem: (num: number) => void;
 }): React.ReactElement {
     const when = timelineWhen(row.at, now);
@@ -114,20 +114,29 @@ function DoneRowView({
     const mine = milestone.kind === "user_input";
     const body = withoutPrUrls(snippetText(milestone.body));
     const title = milestone.title || `#${milestone.num}`;
+    const words = (
+        <>
+            <span className="mn_DoneRow_title">{title}</span>
+            {body ? <span className="mn_DoneRow_sub">{body}</span> : null}
+        </>
+    );
     return (
         <li className="mn_DoneRow" data-kind={mine ? "input" : "milestone"}>
             <span className="mn_DoneRow_when">{when}</span>
             <span className="mn_DoneRow_node" aria-hidden="true" />
             <span className="mn_DoneRow_main">
-                <button
-                    type="button"
-                    className="mn_DoneRow_open"
-                    aria-label={`${title}${mine ? ", your input" : ""}, open its chat`}
-                    onClick={() => onJump(milestone)}
-                >
-                    <span className="mn_DoneRow_title">{title}</span>
-                    {body ? <span className="mn_DoneRow_sub">{body}</span> : null}
-                </button>
+                {onJump ? (
+                    <button
+                        type="button"
+                        className="mn_DoneRow_open"
+                        aria-label={`${title}${mine ? ", your input" : ""}, open its chat`}
+                        onClick={() => onJump(milestone)}
+                    >
+                        {words}
+                    </button>
+                ) : (
+                    <div className="mn_DoneRow_open">{words}</div>
+                )}
                 <PrLines prs={row.prs} />
             </span>
         </li>
@@ -155,7 +164,7 @@ export function DoneTimeline({
     /** The closed items' read: more pages to fetch, in flight, or failed (with a retry). */
     decisions?: { more: boolean; loading: boolean; failed: boolean; onMore: () => void };
     now: number;
-    onJump: (milestone: Milestone) => void;
+    onJump?: (milestone: Milestone) => void;
     onOpenItem: (num: number) => void;
 }): React.ReactElement {
     const [inputsOnly, setInputsOnly] = useState(false);
@@ -173,7 +182,7 @@ export function DoneTimeline({
         >
             <BriefSection
                 title="Done so far"
-                note={rows.length ? "tap a line to open it" : null}
+                note={rows.some((row) => onJump || row.kind === "decision") ? "tap a line to open it" : null}
                 trailing={
                     hasInputs || inputsOnly ? (
                         <Switch

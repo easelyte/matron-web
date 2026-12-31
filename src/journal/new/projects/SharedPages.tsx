@@ -219,10 +219,12 @@ const accessText = (mission: SharedMission): string =>
  * The owner's waiting items are the owner's: in shared mode they read as open work, not as
  * something that needs the user.
  */
-function asShared(detail: MissionDetail): MissionDetail {
+function asShared(detail: MissionDetail, owner: string): MissionDetail {
     return {
         ...detail,
-        items: detail.items.map((item) => (item.awaiting === "user" ? { ...item, awaiting: "agent" } : item)),
+        items: detail.items.map((item) =>
+            item.awaiting === "user" ? { ...item, awaiting: "agent", waiting_for: owner } : item,
+        ),
     };
 }
 
@@ -260,13 +262,14 @@ export function SharedMissionPage({
     const onBackRef = useRef(onBack);
     onBackRef.current = onBack;
     const missionId = mission.id;
+    const owner = personName(mission);
     const generation = client.sessionGeneration;
     const reading = itemId === undefined;
     useEffect(() => {
         if (!reading) return;
         let live = true;
         client.fetchSharedMission(missionId).then(
-            (out) => live && setDetail(asShared(out)),
+            (out) => live && setDetail(asShared(out, owner)),
             (error: unknown) => {
                 if (!live) return;
                 if (isTrackerNotFound(error)) {
@@ -278,7 +281,7 @@ export function SharedMissionPage({
         return () => {
             live = false;
         };
-    }, [client, missionId, attempt, reading, revalidate]);
+    }, [client, missionId, owner, attempt, reading, revalidate]);
 
     useEffect(
         () =>
@@ -373,7 +376,6 @@ export function SharedMissionPage({
                 }}
                 // A shared mission's chats and milestones live in the owner's log, not this one.
                 onOpenConversation={() => undefined}
-                onJump={() => undefined}
                 sharedAccess={
                     <Card title="Shared with you">
                         <div className="mn_Prose">

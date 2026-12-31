@@ -1478,6 +1478,8 @@ export interface TrackerItem {
     state: TrackerItemState;
     resolution: TrackerResolution | null;
     awaiting: TrackerAwaiting | null;
+    /** Set by the shared pages only: who the item waits on, when that is not the reader. */
+    waiting_for?: string;
     rank: number;
     title: string;
     body: string;
@@ -1741,6 +1743,8 @@ export interface MissionItemRef {
     kind: TrackerItemKind;
     state: TrackerItemState;
     awaiting: TrackerAwaiting | null;
+    /** As TrackerItem.waiting_for. */
+    waiting_for?: string;
     title: string;
     origin_convo_id: string;
     updated_at: number;
