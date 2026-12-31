@@ -7,8 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The Mac app's navigation rail (MacNavColumn.swift): a fixed 72px column of large icons with
- * labels beneath, a red count badge on entries that need the user (Conversations has none: its
- * rows carry their own unread marks), and the app's
+ * labels beneath, a red count badge on entries that need the user (on Conversations, the people
+ * chats with something new), and the app's
  * chrome (theme, settings, account) at its foot. Entries route to the tracker views or back to
  * the conversation list; the parent owns that routing, so this component knows nothing about
  * the client. The Mac's Coordinator entry is omitted: the web has no Coordinator conversation
@@ -33,7 +33,8 @@ import {
 
 export type NavKey = "search" | "projects" | "decisions" | "conversations" | "memories" | "ops";
 
-export type NavCounts = Partial<Record<Exclude<NavKey, "conversations">, number>>;
+/** `conversations` is the journal's count of people chats with something new, never of messages. */
+export type NavCounts = Partial<Record<NavKey, number>>;
 
 /** Width of the rail in CSS px; the list panel's resizer subtracts it. */
 export const NAV_RAIL_WIDTH = 72;
@@ -170,10 +171,11 @@ export function NavRail({
             {pins}
             {ENTRIES.map(({ key, label: defaultLabel, Icon }) => {
                 const label = labels?.[key] ?? defaultLabel;
-                const count = key === "conversations" ? 0 : (counts[key] ?? 0);
+                const count = counts[key] ?? 0;
                 // The Coordinator's conversation is under Conversations, but its own entry is current.
                 const selected = key === active && !(key === "conversations" && coordinator?.selected);
-                const name = count > 0 ? `${label}, ${count} need you` : label;
+                const noun = key === "conversations" ? "unread" : "need you";
+                const name = count > 0 ? `${label}, ${count} ${noun}` : label;
                 const hint = entryHint(shortcuts ? name : label, shortcuts?.[key]);
                 const Glyph = icons?.[key] ?? Icon;
                 return (

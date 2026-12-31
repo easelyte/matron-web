@@ -479,6 +479,10 @@ const FLAGS = {
 type FlagKey = keyof typeof FLAGS;
 const FLAG_ENTRIES = Object.entries(FLAGS) as [FlagKey, (typeof FLAGS)[FlagKey]][];
 // The journal-synced sets (src/journal/server-archive.ts) and the state they cache.
+/** A count of chats off the wire, or nothing. */
+const chatCount = (value: unknown): number | undefined =>
+    Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
+
 const SYNCED = { archive: "archivedIds", unread_marks: "unreadOverrideIds" } as const;
 const SYNCED_NAMES = Object.keys(SYNCED) as SyncedSetName[];
 
@@ -8646,6 +8650,9 @@ export class MatronJournalClient {
         const features: Partial<ClientState> = {
             features: hello?.features,
             ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
+            ...(hello && {
+                peopleChatUnread: flags.people_chat_unread_v1 === true ? (chatCount(hello.people_chat_unread) ?? 0) : 0,
+            }),
             docsEnabled: flags.docs === true,
             projectShareEnabled: flags.project_share_v1 === true,
             docsShareEnabled: flags.docs_share_v1 === true,
@@ -8809,6 +8816,12 @@ export class MatronJournalClient {
                 agents: [...others, entry].sort((a, b) => a.device_id - b.device_id),
                 boxAvatars: this.mergeBoxAvatars([entry]),
             });
+            return;
+        }
+        if (frame.kind === "people_chat_unread") {
+            const count = chatCount(frame.count);
+            if (this.state.features?.people_chat_unread_v1 && count !== undefined)
+                this.patch({ peopleChatUnread: count });
             return;
         }
         if (frame.kind === "box_avatar") {

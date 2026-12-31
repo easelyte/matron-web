@@ -28,6 +28,8 @@ Please see LICENSE files in the repository root for full details.
  * equal destination label steps, pin and separator pitches, Coordinator avatar size and centre
  * relative to the list header, label overflow in both normal and wider fallback faces, and
  * clearance from each preceding label to the next badge (including Projects).
+ * Checks that the Chats badge is the For you badge in every measure, at 1440 and 390, both themes.
+ * Without `chatsUnread` the fixture's Chats has no badge, and the responsive steps require that.
  * Also checks the installed window's history arrows at 1440 and 1000:
  * appearance against the prototype, placement against the app's fixture headers (the controls
  * beside the arrows can differ). Writes .design-out/rail/<step>.json, and a side-by-side pair
@@ -506,6 +508,68 @@ function stepProblems(got, want, pins) {
     return problems;
 }
 
+// The Chats badge (people chats with something new) is For you's badge: same box, type, padding,
+// place on its icon, ring and colours, with one digit, two and the cap, on the rail and the tab bar.
+async function chatsBadgeParity(browser, base, width, theme, count) {
+    const phone = width < 600;
+    const { context, page } = await openPage(browser, {
+        viewport: { width, height: HEIGHT },
+        now: NOW,
+        theme,
+        url:
+            `${base}/?screen=chats&${phone ? "list=1" : "chat=c-desk"}&theme=${theme}&platform=web&${LOOKS}` +
+            `&chatsUnread=${count}&forYou=${count}`,
+    });
+    try {
+        const host = page.getByTestId(phone ? "shell-tab-bar" : "nav-rail");
+        const chats = host.locator(phone ? '[data-tab="chats"]' : '[data-nav="conversations"]');
+        const forYou = host.locator(phone ? '[data-tab="for-you"]' : '[data-nav="decisions"]');
+        const badge = phone ? ".mn_ShellBadge" : ".mj_NavRail_badge";
+        const read = (entry) =>
+            entry.locator(badge).evaluate((node) => {
+                const box = node.getBoundingClientRect();
+                const icon = node.parentElement.getBoundingClientRect();
+                const style = getComputedStyle(node);
+                const facts = {
+                    text: node.textContent,
+                    className: node.className,
+                    width: box.width,
+                    height: box.height,
+                    offsetX: box.x - icon.x,
+                    offsetY: box.y - icon.y,
+                };
+                for (const key of [
+                    "fontFamily",
+                    "fontSize",
+                    "fontWeight",
+                    "lineHeight",
+                    "padding",
+                    "minWidth",
+                    "borderRadius",
+                    "color",
+                    "backgroundColor",
+                    "boxShadow",
+                ])
+                    facts[key] = style[key];
+                return facts;
+            });
+        const got = await read(chats);
+        const want = await read(forYou);
+        const problems = Object.keys(want)
+            .filter((key) =>
+                typeof want[key] === "number" ? Math.abs(want[key] - got[key]) > 0.01 : want[key] !== got[key],
+            )
+            .map((key) => `${key}: ${got[key]} (For you ${want[key]})`);
+        const shown = count > 99 ? "99+" : String(count);
+        if (got.text !== shown) problems.push(`shows ${got.text}, want ${shown}`);
+        const name = await chats.getAttribute("aria-label");
+        if (name !== `Chats, ${count} unread`) problems.push(`accessible name "${name}"`);
+        return { facts: got, problems };
+    } finally {
+        await context.close();
+    }
+}
+
 // Check actual label boxes, also in a deliberately wider fallback face.
 async function measureRailFit(browser, base, width, theme, pins, installed, step, outDir) {
     const { context, page } = await openPage(browser, {
@@ -867,6 +931,20 @@ async function main() {
                     fitFailures += problems.length;
                     console.log(
                         `${problems.length ? "off " : "ok  "} responsive ${width} ${theme} installed=${installed}`,
+                    );
+                    for (const problem of problems) console.log(`  ${problem}`);
+                }
+            }
+        }
+        for (const width of [1440, 390]) {
+            for (const theme of ["light", "dark"]) {
+                for (const count of [2, 12, 120]) {
+                    const { facts, problems } = await chatsBadgeParity(browser, base, width, theme, count);
+                    fitFailures += problems.length;
+                    console.log(
+                        `${problems.length ? "off " : "ok  "} Chats badge = For you badge ${width} ${theme} ${facts.text}: ` +
+                            `${facts.width}x${facts.height} ${facts.fontSize}/${facts.fontWeight} padding ${facts.padding} ` +
+                            `at ${facts.offsetX},${facts.offsetY} ${facts.color} on ${facts.backgroundColor}`,
                     );
                     for (const problem of problems) console.log(`  ${problem}`);
                 }

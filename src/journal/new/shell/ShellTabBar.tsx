@@ -286,7 +286,11 @@ export function ShellTabBar({
                         noun: "need you",
                         tone: "needs-you",
                     })}
-                    {tabButton("chats", "Chats", <ChatBubbleIcon />, () => choose(() => onSelect("conversations")))}
+                    {tabButton("chats", "Chats", <ChatBubbleIcon />, () => choose(() => onSelect("conversations")), {
+                        count: counts.conversations ?? 0,
+                        noun: "unread",
+                        tone: "needs-you",
+                    })}
                     <button
                         ref={moreButton}
                         type="button"
