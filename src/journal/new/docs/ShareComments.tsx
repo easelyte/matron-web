@@ -552,7 +552,7 @@ export function ShareComments({
                                 body={body}
                                 edit={edit}
                                 started={started}
-                                agent={agent?.name ?? ask?.agent ?? "Claude"}
+                                agent={agent?.name ?? ask?.agent ?? YOUR_AGENT}
                                 onComment={writable ? comment : undefined}
                                 askable={() => !!askText || canAskChat(ask, host)}
                                 onAsk={(text, section) =>

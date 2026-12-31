@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { YOUR_AGENT } from "../../agent-name";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
@@ -176,7 +177,7 @@ export default function SharedDocument({
             owner: ownerName ?? "",
             owner_agent: `${ownerName}’s agent`,
             you: "You",
-            your_agent: "Your agent",
+            your_agent: YOUR_AGENT,
             other: "",
         })[who];
     let edit: PageEdit | undefined;
@@ -208,7 +209,7 @@ export default function SharedDocument({
             owner: ownerName,
             owner_agent: `${ownerName}'s agent`,
             you: "You",
-            your_agent: "Your agent",
+            your_agent: YOUR_AGENT,
             other: "Edited earlier",
         }[received.last_by];
     const Frame = place ? DocPane : Sheet;

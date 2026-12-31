@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 
+import { YOUR_AGENT } from "../../agent-name";
 import { useFeedback } from "../../feedback";
 import { MarkdownBody, RichTextContext } from "../../markdown";
 import type { TrackerLinkHandler } from "../../types";
@@ -96,7 +97,7 @@ export default function VersionBody({
                             version={version}
                             body={body}
                             edit={edit}
-                            agent={ask?.agent ?? "Claude"}
+                            agent={ask?.agent ?? YOUR_AGENT}
                             askable={() => canAskChat(ask, host)}
                             onAsk={
                                 ask &&

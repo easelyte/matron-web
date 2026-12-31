@@ -69,6 +69,9 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
 
     // Saves of one stay in the page count as one version: the server knows them by this.
     const stay = crypto.randomUUID();
+    // A journal that went back to an older release refuses it. Its saves are versions of their own then.
+    let apart = false;
+    const joins = () => !apart && options.joins();
     let title = options.head.title;
     // The title stands above the page. A text that begins with it goes on doing so.
     let { line, body } = splitTitle(options.head);
@@ -101,19 +104,30 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         },
         owner,
         share,
-        joins: options.joins,
+        joins,
         async put({ base, markdown, title, mutation }, signal) {
-            const answer = await api<{ version?: number; revision?: number; doc?: { version: number } }>(path, {
-                method: "PUT",
-                body: {
-                    ...(typeof base === "number" ? { base_version: base } : { base }),
-                    ...(options.named && { title }),
-                    markdown,
-                    mutation_key: mutation,
-                    ...(options.joins() && { sitting: stay }),
-                },
-                signal,
-            });
+            const send = (sitting?: string) =>
+                api<{ version?: number; revision?: number; doc?: { version: number } }>(path, {
+                    method: "PUT",
+                    body: {
+                        ...(typeof base === "number" ? { base_version: base } : { base }),
+                        ...(options.named && { title }),
+                        markdown,
+                        mutation_key: mutation,
+                        ...(sitting && { sitting }),
+                    },
+                    signal,
+                });
+            let answer;
+            if (!joins()) answer = await send();
+            else
+                try {
+                    answer = await send(stay);
+                } catch (failure) {
+                    if (!(failure instanceof JournalApiError) || failure.code !== "bad_request") throw failure;
+                    answer = await send();
+                    apart = true;
+                }
             revision = answer.revision;
             return answer.doc?.version ?? answer.version;
         },

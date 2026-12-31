@@ -18,6 +18,7 @@ import {
     type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { midSentence } from "../../../agent-name";
 import { reportChunkError } from "../../../chunk-error";
 import type { MatronJournalClient } from "../../../client";
 import { useFeedback } from "../../../feedback";
@@ -343,7 +344,7 @@ export default function EditorPage({
         <Control label="Comment" text={typable ? undefined : "Comment"} icon={ChatBubbleIcon} onClick={comment} />
     );
     const askTool = onAsk && (askable?.() ?? true) && (
-        <Control label={`Ask ${agent}`} text={`Ask ${agent}`} icon={AskIcon} onClick={ask} />
+        <Control label={`Ask ${midSentence(agent)}`} text={`Ask ${midSentence(agent)}`} icon={AskIcon} onClick={ask} />
     );
     const tools = link ? (
         <LinkField start={link.start} width={link.width} add={closeLink} close={() => closeLink()} />

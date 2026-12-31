@@ -44,6 +44,10 @@ let markdown: string;
 let role: "edit" | "comment";
 let threads: Thread[];
 let failure: Error | undefined;
+/** Whether this server knows the id that a stay in the page gives its saves. */
+let joins: boolean;
+/** Whether a received document says so. */
+let announced: boolean;
 let writes: { path: string; body: Record<string, unknown> }[];
 
 const shared = () => ({ title: "Launch plan", version, updated_at: 1, revision: version, threads });
@@ -61,7 +65,16 @@ const received = (): Received => ({
 beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     localStorage.clear();
-    [version, markdown, role, threads, failure, writes] = [3, plan, "edit", [], undefined, []];
+    [version, markdown, role, threads, failure, joins, announced, writes] = [
+        3,
+        plan,
+        "edit",
+        [],
+        undefined,
+        true,
+        false,
+        [],
+    ];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     app = new MatronJournalClient();
@@ -72,6 +85,7 @@ beforeEach(() => {
         if (options.method === "PUT") {
             writes.push({ path, body });
             if (failure) throw failure;
+            if (!joins && body.sitting) throw new JournalApiError("", 400, "bad_request");
             if (body.base_version !== version && body.base !== `shown-${version}`)
                 throw new JournalApiError("", 409, "stale_version");
             markdown = (body.markdown as string).replace(note, "");
@@ -80,7 +94,8 @@ beforeEach(() => {
         } else if (options.method === "POST") {
             writes.push({ path, body });
             value = { thread_id: "new" };
-        } else if (path.startsWith("/docs/shared-with-me/")) value = received();
+        } else if (path.startsWith("/docs/shared-with-me/"))
+            value = { ...received(), ...(announced && { joins_saves: true }) };
         else if (path === "/docs/plan") value = { ...shared(), id: "plan", markdown: markdown + note };
         else if (path === "/docs/plan/sharing")
             value = { ...shared(), markdown, share: null, thread_share_id: null, archives: [] };
@@ -333,4 +348,27 @@ describe("the title", () => {
         await settle();
         expect(Object.keys(writes[0].body).sort()).toEqual(["base_version", "markdown", "mutation_key"]);
     });
+});
+
+it.each<[string, SharedTarget]>([
+    ["the reader's own", { shareId: null, docId: "plan" }],
+    ["a received", { shareId: "share" }],
+])("saves %s document without the stay's id once its server refuses that", async (_, target) => {
+    announced = true;
+    await open(target, { docs_join_saves: true });
+    joins = false;
+    await put("Summer: ");
+    await leave();
+    await settle();
+    expect(writes.map(({ body }) => typeof body.sitting)).toEqual(["string", "undefined"]);
+    const [refused, sent] = writes.map(({ body }) => body);
+    expect({ ...sent, sitting: refused.sitting }).toEqual(refused);
+    expect(markdown).toContain("Summer: Doors open");
+    expect(document.querySelector(".mn_DocShare_bar")?.textContent).not.toContain("Not saved");
+    await put("Early ");
+    await leave();
+    await settle();
+    expect(writes).toHaveLength(3);
+    expect(writes[2].body.sitting).toBeUndefined();
+    expect(markdown).toContain("Early");
 });
