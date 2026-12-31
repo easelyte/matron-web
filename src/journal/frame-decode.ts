@@ -223,6 +223,7 @@ export function decodeServerFrame(raw: unknown): FrameDecodeResult {
         case "labels":
         case "archive":
         case "unread_marks":
+        case "people_chat_unread":
         case "notify":
         case "people":
         case "docs":

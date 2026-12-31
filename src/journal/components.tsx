@@ -1934,6 +1934,8 @@ function ConversationListView({
     const navCounts = {
         projects: projectsNeedsYouTotal,
         decisions: needsYouTotal,
+        // People chats with something new, as the journal counts them.
+        conversations: state.peopleChatUnread,
     };
     const Rail = shellLook === "new" ? NewNavRail : NavRail;
     const settingsPanel = (accountOpen || (routedSettings && !coordinatorSheet && !moreNavigation?.more)) && (

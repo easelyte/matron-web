@@ -434,6 +434,7 @@ export class JournalConnection {
                                 "project_suggestions_v1",
                                 "chat_labels_v1",
                                 "project_emoji_v1",
+                                "people_chat_unread_v1",
                                 "integrations_settings_v1",
                             ],
                             token: this.token,
