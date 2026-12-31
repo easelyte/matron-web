@@ -198,7 +198,7 @@ describe("a long list", () => {
     it("keeps the drawn rows' elements while it scrolls", async () => {
         await draw(day(convos(400)));
         const element = row("c10");
-        await scrollTo(1_300);
+        await scrollTo(1_600);
         expect(ids()[0]).not.toBe("c0");
         expect(row("c10")).toBe(element);
     });

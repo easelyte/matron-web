@@ -30,7 +30,9 @@ import { rowRuns, type RowRun, type RowSpan, rowsInBand } from "./list-window";
 
 /** Up to this many rows the list draws them all. */
 export const DRAW_ALL_ROWS = 60;
-/** Rows are drawn this far past each edge of the screen, or one screen if that is more. */
+/** Rows are drawn this far past each edge of the screen, whichever is more. On a phone the browser
+ *  scrolls ahead of a busy page, and a flick can cross a screen before the next rows are drawn. */
+const OVERSCAN_SCREENS = 1.5;
 const MIN_OVERSCAN_PX = 600;
 /** Layout passes allowed per update while the first heights are measured. */
 const MAX_PASSES = 4;
@@ -190,7 +192,7 @@ export function ChatListWindow({
         // A hidden list keeps its rows: it comes back to the same place.
         if (!scroller?.clientHeight) return spans;
         const height = scroller.clientHeight;
-        const overscan = Math.max(height, MIN_OVERSCAN_PX);
+        const overscan = Math.max(OVERSCAN_SCREENS * height, MIN_OVERSCAN_PX);
         const edge = scroller.getBoundingClientRect().top;
         const next = new Map<string, RowSpan>();
         let changed = false;

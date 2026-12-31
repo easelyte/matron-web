@@ -212,6 +212,9 @@ for (const [platform, engine, options] of PLATFORMS) {
         }
 
         // A chat that jumps to the top while the reader is further down moves nothing on screen.
+        const title = (row) => row.locator(".mn_ChatRow_titleLabel").textContent();
+        await scrollTo(end.end);
+        const jumper = await title(rows.last());
         await scrollTo(Math.round(end.end * 0.4));
         const firstSeen = () =>
             list.evaluate((el) => {
@@ -231,6 +234,9 @@ for (const [platform, engine, options] of PLATFORMS) {
             `${seen} at ${offset} to ${stillSeen} at ${newOffset}`,
         );
         check(!(await look()).blank, "no blank stretch after a chat jumps to the top");
+        await scrollTo(0);
+        const topmost = await title(rows.first());
+        check(topmost === jumper, "the chat that jumps is now the first one", `${topmost}, not ${jumper}`);
 
         // Search leaves a short list drawn whole, and clearing it brings the long one back.
         // The pinned chats take their real height once they have been on screen.
