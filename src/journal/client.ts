@@ -2194,10 +2194,11 @@ export class MatronJournalClient {
 
     /**
      * PUT /pins/:convo_id — pin or edit a pin. A label of "" leaves the chat without a name of its
-     * own, on a journal with chat names; an older one requires a label. Resolves to an inline error
+     * own, on a journal with chat names; an older one requires a label for a new pin. A part left
+     * out stays as it is. Resolves to an inline error
      * message, or undefined on success (the list then comes from the response).
      */
-    public savePin(convoId: string, pin: { label: string; emoji: string }): Promise<string | undefined> {
+    public savePin(convoId: string, pin: Partial<ChatLabel>): Promise<string | undefined> {
         const api = this.api;
         const editing = this.state.journalPins?.some((row) => row.convo_id === convoId);
         return this.pinRequest((api) => api.putPin(convoId, pin)).then((error) => {
@@ -2256,23 +2257,28 @@ export class MatronJournalClient {
         const saving = { convoId, change, overtaken: false };
         this.savingLabels.push(saving);
         this.showLabels();
-        let failure: string | undefined;
+        // Signing out drops the saves under way.
+        const settle = (): void => {
+            this.savingLabels = this.savingLabels.filter((other) => other !== saving);
+            if (this.api === api) this.showLabels();
+        };
         try {
             await api.putLabel(convoId, change);
         } catch (error) {
-            failure = errorMessage(error);
+            settle();
+            return errorMessage(error) || "Couldn't save the name and icon.";
         }
-        // Signed out meanwhile: the saves were dropped then.
-        if (this.api !== api) return failure;
-        this.savingLabels = this.savingLabels.filter((other) => other !== saving);
-        // The answer has no version, so where the journal has spoken of the chat since, its frames
-        // say which came last. A save that changed nothing there sends no frame.
-        if (failure || saving.overtaken) this.showLabels();
-        else {
+        if (this.api !== api) return;
+        if (saving.overtaken) {
+            // The journal spoke of the chat meanwhile, and the answer does not say which came last.
+            const labels = await api.labels(this.labelsAt).catch(() => undefined);
+            // Frames that came during the read may already say more than it does.
+            if (labels && this.api === api && labels.at >= this.labelsAt) this.adoptLabels(labels);
+        } else {
             const label = { ...this.journalLabels?.get(convoId), ...change };
             this.adoptLabels({ changes: [{ convo_id: convoId, ...label }], at: this.labelsAt });
         }
-        return failure;
+        settle();
     }
 
     /** Names and icons from the journal, applied over the ones it sent before (`all`: over none). */
@@ -7599,7 +7605,8 @@ export class MatronJournalClient {
      * list. Resolves to why it did not, for the sheet to show, or null once saved.
      */
     public renameTrackerProject(projectId: string, change: ProjectLook & { title?: string }): Promise<string | null> {
-        return this.patchTrackerProject(projectId, change);
+        const { title } = change;
+        return this.patchTrackerProject(projectId, title === undefined ? change : { ...change, title: title.trim() });
     }
 
     public setProjectStatus(projectId: string, status: string): Promise<string | null> {
@@ -7945,7 +7952,8 @@ export class MatronJournalClient {
             }
         }
 
-        const stored = applyLabels(new Map(), initialSnapshot?.labels) ?? readStoredLabels(session);
+        // A snapshot has every name there is, and leaves them out when there are none.
+        const stored = initialSnapshot ? applyLabels(new Map(), initialSnapshot.labels) : readStoredLabels(session);
         this.labelsAt = stored?.at ?? 0;
         const chatLabels = (this.journalLabels = stored?.labels ?? null);
         this.savingLabels = [];
@@ -8603,8 +8611,9 @@ export class MatronJournalClient {
         if (!owns()) return;
         const rows = await db.conversations();
         if (!owns()) return;
-        // Every name there is; the hello that follows brings what changed since.
-        this.adoptLabels(snapshot.labels, true);
+        // Every name there is, left out when there are none (or on a journal without them, where none
+        // are held either); the hello that follows brings what changed since.
+        this.adoptLabels(snapshot.labels ?? (this.journalLabels && { changes: [], at: 0 }), true);
         const conversations = this.keepRows(rows);
         const sets = this.rereadIds(this.state.session, true);
         const selectedConversation = firstSelectableConversation(

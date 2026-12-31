@@ -194,7 +194,7 @@ describe("the pin dialog on a journal with chat names", () => {
         const client = await open(convo("a", { own_name: "Help desk", own_icon: "🛟" }), { journalPins: [pin] });
         type(field(), "");
         await act(async () => button("Save").click());
-        expect(jest.mocked(client.savePin).mock.calls).toEqual([["a", { label: "", emoji: "🛟" }]]);
+        expect(jest.mocked(client.savePin).mock.calls).toEqual([["a", { label: "" }]]);
         expect(client.saveChatLabel).not.toHaveBeenCalled();
     });
 
@@ -212,8 +212,46 @@ describe("the pin dialog on a journal with chat names", () => {
         const client = await open(convo("a", { own_name: "Help desk", own_icon: "🛟" }));
         expect(field().value).toBe("Help desk");
         await act(async () => button("Pin").click());
-        expect(client.savePin).toHaveBeenCalledWith("a", { label: "Help desk", emoji: "🛟" });
+        type(field(), "Desk");
+        await act(async () => button("Pin").click());
+        expect(jest.mocked(client.savePin).mock.calls).toEqual([
+            // Untouched, the name is the chat's own to keep.
+            ["a", { emoji: "🛟" }],
+            ["a", { label: "Desk", emoji: "🛟" }],
+        ]);
         expect(client.saveChatLabel).not.toHaveBeenCalled();
+    });
+
+    it("sends only what was changed on a pinned chat, over a name given elsewhere meanwhile", async () => {
+        const pin = { convo_id: "a", label: "Help desk", emoji: "🛟", position: 0 } as ConvoPin;
+        const onClose = jest.fn();
+        const named = (own_name: string): Partial<ClientState> => ({
+            conversations: [convo("a", { own_name, own_icon: "🛟" })],
+            journalPins: [{ ...pin, label: own_name }],
+        });
+        const client = signedIn(named("Help desk"));
+        client.savePin = jest.fn().mockResolvedValue("offline");
+        const show = async (over: Partial<ClientState>): Promise<void> =>
+            act(async () =>
+                root.render(
+                    <PinDialogNew
+                        client={client}
+                        state={{ ...client.getSnapshot(), ...over }}
+                        target={{ kind: "edit", convoId: "a" }}
+                        onClose={onClose}
+                    />,
+                ),
+            );
+        await show({});
+        await show(named("Named elsewhere"));
+        act(() => button("Use first letter").click());
+        await act(async () => button("Save").click());
+        expect(client.savePin).toHaveBeenLastCalledWith("a", { emoji: "" });
+        await act(async () => root.render(<></>));
+        await show({});
+        await act(async () => button("Save").click());
+        expect(client.savePin).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });
 

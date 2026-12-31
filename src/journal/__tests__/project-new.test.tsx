@@ -473,9 +473,9 @@ describe("client project actions", () => {
 
     it("renames through PATCH /projects/:id, refusing a blank name", async () => {
         const { client, api } = signedIn();
-        expect(await client.renameTrackerProject("pj_1", { title: "" })).toBe("A project needs a name.");
+        expect(await client.renameTrackerProject("pj_1", { title: "  " })).toBe("A project needs a name.");
         expect(api.patchProject).not.toHaveBeenCalled();
-        expect(await client.renameTrackerProject("pj_1", { title: "New name" })).toBeNull();
+        expect(await client.renameTrackerProject("pj_1", { title: " New name " })).toBeNull();
         expect(api.patchProject).toHaveBeenCalledWith("pj_1", { title: "New name" });
     });
 

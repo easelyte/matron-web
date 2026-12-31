@@ -5,9 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import "fake-indexeddb/auto";
 import { TextEncoder as NodeTextEncoder } from "node:util";
 
+import { JournalApi } from "../api";
 import { MatronJournalClient } from "../client";
+import { JournalConnection } from "../connection";
 import { roomTitle } from "../conversation-rooms";
 import { decodeServerFrame } from "../frame-decode";
 import { type ChatLabels, readStoredLabels, writeStoredLabels } from "../labels";
@@ -46,8 +49,10 @@ const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
 
 type Internals = {
     state: ClientState;
-    api: { putLabel: jest.Mock };
-    database: { conversations: jest.Mock } | undefined;
+    api: { putLabel: jest.Mock; labels: jest.Mock; snapshot?: jest.Mock };
+    database: { conversations: jest.Mock; [method: string]: jest.Mock } | undefined;
+    replaceSnapshot(): Promise<void>;
+    startSession(session: Session): Promise<void>;
     labelsAt: number;
     journalLabels: ChatLabels | null;
     runReady(hello: JournalControlFrame, epoch: number): Promise<void>;
@@ -66,7 +71,7 @@ function client(over: Partial<ClientState> = {}): { c: MatronJournalClient; i: I
         ...over,
     };
     i.journalLabels = i.state.chatLabels;
-    i.api = { putLabel: jest.fn().mockResolvedValue({}) };
+    i.api = { putLabel: jest.fn().mockResolvedValue({}), labels: jest.fn().mockRejectedValue(new Error("offline")) };
     return { c, i };
 }
 
@@ -166,6 +171,89 @@ describe("chat names and icons in the client", () => {
         accept({});
         await saved;
         expect(names(i)[0]).toBe("");
+    });
+
+    it("keeps an accepted save on screen past an earlier change, then takes what the journal says", async () => {
+        const { c, i } = client({ chatLabels: new Map() });
+        const label = (text: string): object => ({ convo_id: "a", label: text, emoji: "" });
+        let accept!: (value: unknown) => void;
+        let answer!: (value: unknown) => void;
+        i.api.putLabel.mockReturnValue(new Promise((resolve) => (accept = resolve)));
+        i.api.labels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        const saved = c.saveChatLabel("a", { label: "Desk" });
+        await i.handleFrame({ kind: "labels", changes: [label("Elsewhere")], at: 5 } as never);
+        accept({});
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(names(i)[0]).toBe("Desk");
+        expect(i.api.labels).toHaveBeenCalledWith(5);
+        answer({ changes: [label("Desk")], at: 6 });
+        await expect(saved).resolves.toBeUndefined();
+        expect(names(i)[0]).toBe("Desk");
+        expect(readStoredLabels(SESSION)).toEqual({ labels: new Map([["a", { label: "Desk", emoji: "" }]]), at: 6 });
+    });
+
+    it("does not go back to an answer older than the frames that came during the read", async () => {
+        const { c, i } = client({ chatLabels: new Map() });
+        const label = (text: string): object => ({ convo_id: "a", label: text, emoji: "" });
+        i.api.putLabel.mockImplementation(() =>
+            i.handleFrame({ kind: "labels", changes: [label("Desk")], at: 5 } as never),
+        );
+        i.api.labels.mockImplementation(async () => {
+            await i.handleFrame({ kind: "labels", changes: [label("Later")], at: 7 } as never);
+            return { changes: [label("Desk")], at: 5 };
+        });
+        await c.saveChatLabel("a", { label: "Desk" });
+        expect(names(i)[0]).toBe("Later");
+        expect(i.labelsAt).toBe(7);
+    });
+
+    it("takes a refusal without a message for a refusal", async () => {
+        const { c, i } = client({ chatLabels: new Map([["a", { label: "Help desk", emoji: "" }]]) });
+        i.api.putLabel.mockRejectedValue(new Error(""));
+        await expect(c.saveChatLabel("a", { label: "Desk" })).resolves.toBe("Couldn't save the name and icon.");
+        expect(names(i)[0]).toBe("Help desk");
+        expect(readStoredLabels(SESSION)).toBeUndefined();
+    });
+
+    it("has no names after a snapshot without any, on a journal that keeps them", async () => {
+        for (const chatLabels of [new Map([["a", { label: "Help desk", emoji: "" }]]), null]) {
+            localStorage.clear();
+            const { i } = client({ chatLabels });
+            i.labelsAt = chatLabels ? 4 : 0;
+            const rows = [convo("a"), convo("b")];
+            i.api.snapshot = jest.fn().mockResolvedValue({ conversations: rows, seq: 1 });
+            i.database = {
+                replaceWithSnapshot: jest.fn().mockResolvedValue(undefined),
+                reconcilePersistedOwnMessages: jest.fn().mockResolvedValue([]),
+                conversations: jest.fn().mockResolvedValue(rows),
+                events: jest.fn().mockResolvedValue([]),
+                outbox: jest.fn().mockResolvedValue([]),
+            };
+            await i.replaceSnapshot();
+            expect(names(i)).toEqual(chatLabels ? ["", ""] : [undefined, undefined]);
+            expect(i.labelsAt).toBe(0);
+            expect(readStoredLabels(SESSION)).toEqual(chatLabels ? { labels: new Map(), at: 0 } : undefined);
+        }
+    });
+
+    it("starts from the first snapshot's names, not from ones kept by an earlier sign-in", async () => {
+        writeStoredLabels(SESSION, { labels: new Map([["a", { label: "Help desk", emoji: "" }]]), at: 3 });
+        jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+        jest.spyOn(JournalApi.prototype, "snapshot").mockResolvedValue({ conversations: [convo("a")], seq: 1 });
+        const i = new MatronJournalClient() as unknown as Internals;
+        await i.startSession(SESSION);
+        expect(i.state.conversations).toHaveLength(1);
+        expect(names(i)).toEqual([undefined]);
+        expect(i.labelsAt).toBe(0);
+        jest.restoreAllMocks();
+    });
+
+    it("keeps the names over a hello that says nothing of them", async () => {
+        const { i } = client({ chatLabels: new Map([["a", { label: "Help desk", emoji: "" }]]) });
+        i.labelsAt = 4;
+        await i.runReady(hello(undefined), 0);
+        expect(i.state.chatLabels?.get("a")?.label).toBe("Help desk");
+        expect(i.labelsAt).toBe(4);
     });
 
     it("keeps a second save when the first is refused", async () => {

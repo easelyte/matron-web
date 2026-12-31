@@ -987,8 +987,12 @@ function PinEditSheetNew({
     // A pin shows the chat's own name where the journal has those, and the start of its title without one.
     const optional = conversation?.own_name !== undefined;
     const suggested = pinLabelFromTitle(conversation?.title.trim() || convoId);
-    const [label, setLabel] = useState(() => (optional ? conversation.own_name! : (existing?.label ?? suggested)));
-    const [emoji, setEmoji] = useState(() => conversation?.own_icon ?? existing?.emoji ?? "");
+    const [was] = useState(() => ({
+        label: optional ? conversation.own_name! : (existing?.label ?? suggested),
+        emoji: conversation?.own_icon ?? existing?.emoji ?? "",
+    }));
+    const [label, setLabel] = useState(was.label);
+    const [emoji, setEmoji] = useState(was.emoji);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string>();
     const mountedRef = useSheetLifecycle(onClose);
@@ -997,9 +1001,16 @@ function PinEditSheetNew({
 
     const save = async (): Promise<void> => {
         if (saving || (!trimmed && !optional)) return;
+        // Only the parts changed here. A new pin needs a label, unless the chat has a name to keep.
+        const renamed = trimmed !== was.label;
+        const pin = {
+            ...((renamed || (!existing && !conversation?.own_name)) && { label: trimmed }),
+            ...((emoji !== was.emoji || !existing) && { emoji: emoji.trim() }),
+        };
+        if (Object.keys(pin).length === 0) return onClose();
         setSaving(true);
         setError(undefined);
-        const failure = await client.savePin(convoId, { label: trimmed, emoji: emoji.trim() });
+        const failure = await client.savePin(convoId, pin);
         if (!mountedRef.current) return;
         setSaving(false);
         if (failure) setError(failure);

@@ -634,7 +634,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await click(picker.querySelector("button"));
         expect(sheet.querySelector(".mn_PinSheet_glyph")?.textContent).toBe(custom);
         await click(button(sheet, "Save"));
-        expect(putPin).toHaveBeenCalledWith("c1", { label: "Release", emoji: custom });
+        expect(putPin).toHaveBeenCalledWith("c1", { emoji: custom });
         expect(client.getSnapshot().journalPins?.[0].emoji).toBe(custom);
         expect(onClose).toHaveBeenCalled();
     });
@@ -663,7 +663,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await type(sheet.querySelector("#mj-pin-label"), "Desk");
         await act(async () => (sheet as HTMLFormElement).requestSubmit());
         await settle();
-        expect(savePin).toHaveBeenCalledWith("c1", { label: "Desk", emoji: "" });
+        expect(savePin).toHaveBeenCalledWith("c1", { label: "Desk" });
         expect(onClose).toHaveBeenCalled();
     });
 

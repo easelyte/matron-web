@@ -1661,6 +1661,11 @@ export class JournalApi {
         });
     }
 
+    /** GET /labels — the user's own chat names and icons changed since a version. */
+    public labels(since: number): Promise<{ changes: unknown[]; at: number }> {
+        return this.json(`/labels?since=${since}`);
+    }
+
     /** PUT /labels/:convo_id — the user's own name or icon for a chat; "" clears a part. */
     public putLabel(convoId: string, body: Partial<ChatLabel>): Promise<ChatLabel> {
         return this.json<ChatLabel>(`/labels/${encodeURIComponent(convoId)}`, { method: "PUT", body });
