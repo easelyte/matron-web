@@ -15,6 +15,7 @@ import { BriefSection } from "../page/brief";
 import { DocRow } from "./DocRow";
 import { shareApi } from "./doc-request";
 import type { DocSummary } from "./source";
+import { YOUR_AGENT } from "../../agent-name";
 
 const PREVIEW_COUNT = 5;
 
@@ -112,7 +113,7 @@ export default function MissionDocuments({
                 <DocRow
                     key={doc.id}
                     doc={doc}
-                    agent={doc.updated_by === "user" ? "You" : doc.updated_by === "agent" ? "Claude" : undefined}
+                    agent={doc.updated_by === "user" ? "You" : doc.updated_by === "agent" ? YOUR_AGENT : undefined}
                     onOpen={
                         chat
                             ? () => {

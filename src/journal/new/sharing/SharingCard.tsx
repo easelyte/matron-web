@@ -11,6 +11,7 @@ import { HandoverSection } from "../../handover-card";
 import { JournalApiError } from "../../api";
 import { asString, type JournalEvent, type GrantAnswer } from "../../types";
 import { useLook } from "../../look";
+import { agentKindName } from "../../agent-name";
 import "./sharing.pcss";
 import { displayAddress } from "./address";
 import { watchSharingReads } from "./share-model";
@@ -214,7 +215,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                 <p className="mn_SharingHeadline">
                     {wholeProject
                         ? out
-                            ? `Claude wants to share the whole project “${projectTitle}” with ${valueOf(peer, "name") || card.person}`
+                            ? `${agentKindName(client.getSnapshot().conversations.find(({ id }) => id === event.convo_id)?.agent_kind)} wants to share the whole project “${projectTitle}” with ${valueOf(peer, "name") || card.person}`
                             : `${valueOf(peer, "name") || card.person} wants to share the whole project “${projectTitle}” with you.${raiseWords || ` You will see its ${preview?.missions ?? 0} missions, and new ones as they are added.`}`
                         : `${card.headline}${raiseWords && `.${raiseWords}`}`}
                 </p>

@@ -1269,6 +1269,16 @@ test("author runs skip cards and steps but break on another message author, own 
     expect(run(text(19))).toBe(true);
 });
 
+test("a version change starts a new author run, and a card without a model does not", () => {
+    const run = authorRun();
+    const text = (seq: number, model: string) => event(seq, "text", { body: "Example", model });
+    expect(run(event(1, "tool_output", { command: "Review" }))).toBe(false);
+    expect(run(text(2, "claude-opus-5-5"))).toBe(true);
+    expect(run(event(3, "tool_output", { command: "Review" }))).toBe(true);
+    expect(run(text(4, "claude-opus-5-5"))).toBe(true);
+    expect(run(text(5, "claude-opus-5-6"))).toBe(false);
+});
+
 test("fold rendered adjacency, repeated events, latest rename, latest tool and failures", () => {
     const notice = (seq: number, kind: string, summary: string) => event(seq, "text", { notice: { kind, summary } });
     const events = [

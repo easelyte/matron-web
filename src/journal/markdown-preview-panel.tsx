@@ -18,6 +18,7 @@ import type { MatronJournalClient } from "./client";
 import { CloseIcon, CodeBracketsIcon, DownloadIcon } from "./icons";
 import { exceedsMarkdownRenderLimit, MarkdownBody, OwnerLocalFilesContext } from "./markdown";
 import { loadMarkdownText, type MarkdownPreviewTarget } from "./markdown-preview";
+import "./markdown-preview-panel.pcss";
 
 type LoadState =
     | { phase: "loading" }

@@ -426,6 +426,19 @@ describe("the phone tab bar", () => {
         expect(tab("more").getAttribute("aria-current")).toBe("page");
     });
 
+    it("leads to Docs from More where the journal can list documents", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1")]);
+        (client as unknown as { patch: (state: object) => void }).patch({ features: { docs_list_v1: true } });
+        await render(client);
+        await act(async () => tab("more").click());
+        const rows = [...container.querySelectorAll<HTMLElement>(".mn_ShellMore [data-nav]")];
+        expect(rows.map((row) => row.dataset.nav)).toEqual(["projects", "docs", "memories", "ops", "settings"]);
+        await act(async () => rows[1].click());
+        expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "docs" });
+        expect(tab("more").getAttribute("aria-current")).toBe("page");
+    });
+
     it("restores the More page and its heading when browser history returns to it", async () => {
         setLook("shell", "new");
         await render(signedInClient([convo("c1")]));

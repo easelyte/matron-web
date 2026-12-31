@@ -88,6 +88,87 @@ async function rows(locator) {
     );
 }
 
+const sizes = (locator) =>
+    locator.evaluateAll((buttons) =>
+        buttons.map((button) => {
+            const css = getComputedStyle(button);
+            const rect = button.getBoundingClientRect();
+            return {
+                like: [rect.height, css.fontSize, css.fontWeight, css.borderRadius].join(" "),
+                width: rect.width,
+                right: rect.right,
+                // The tap band a phone draws around a control.
+                tap: parseFloat(getComputedStyle(button, "::after").height) || rect.height,
+            };
+        }),
+    );
+
+/** A service's page with its switches, and what a change comes to. */
+async function switches({ page, check, phone, openMore, settings, entry }, engine, theme, mode) {
+    if (phone) await openMore();
+    await settings();
+    await page.locator(".mn_Settings").waitFor();
+    // The switch is the app's segmented control: Appearance has the other one on this screen.
+    await page.locator('.mn_SetNav_item[data-group="appearance"]').click();
+    const appearance = page.locator(".mn_Settings .mj_SettingsSheet_appearance button");
+    await appearance.first().waitFor();
+    const reference = await sizes(appearance);
+    if (phone) {
+        await page.getByRole("button", { name: "Back to Settings" }).click();
+        await page.getByRole("button", { name: "Back to More" }).click();
+    }
+    await entry.click();
+    const list = page.locator(".mn_Integrations");
+    await list.getByRole("button", { name: /^Gmail/ }).waitFor();
+    const shot = async (name) => {
+        if (shots && engine === chromium) {
+            await page.screenshot({ path: path.join(shots, `${name}-${phone ? "phone" : "mac"}-${theme}.png`) });
+        }
+    };
+    if (mode === "switch") {
+        const drive = list.getByRole("button", { name: /^Google Drive/ }).locator(".mn_IntegrationState");
+        check("Claude off, Codex on reads Differs", (await drive.textContent()) === "Differs");
+        check("no read-only note", (await list.getByText("You can't change anything here yet.").count()) === 0);
+        await shot("list");
+    }
+    await list.getByRole("button", { name: /^Gmail/ }).click();
+    const group = list.getByRole("group", { name: "When Claude can use Gmail on studio" });
+    await group.waitFor();
+    check("a switch per box", (await list.getByRole("group").count()) === 2);
+    const choose = (name) => group.getByRole("button", { name, exact: true }).click();
+    if (mode === "switch") {
+        const buttons = await sizes(group.getByRole("button"));
+        check(
+            `segment as Appearance: ${buttons[0].like} / ${reference[0].like}`,
+            buttons.every((button) => button.like === reference[0].like),
+        );
+        if (phone)
+            check(
+                "44 px targets",
+                buttons.every((button) => button.tap >= 44 && button.width >= 44),
+            );
+        const edges = await sizes(list.getByRole("group").getByRole("button", { name: "Every chat" }));
+        check("switches end on one edge", Math.abs(edges[0].right - edges[1].right) <= 0.5);
+    } else if (mode === "saving" || mode === "waiting") {
+        if (mode === "saving") await choose("Off");
+        await group
+            .locator("xpath=..")
+            .getByText(mode === "saving" ? "Saving…" : "Waiting for studio", { exact: true })
+            .waitFor();
+    } else {
+        await choose("Off");
+        await list.getByRole("alert").getByText("Couldn't save this").waitFor();
+        if (phone) check("44 px Retry", (await list.getByRole("button", { name: "Retry" }).boundingBox()).height >= 44);
+    }
+    check(
+        "nothing overflows",
+        await list.evaluate((el) =>
+            [...el.querySelectorAll(".mj_SettingsSheet_row")].every((row) => row.scrollWidth <= row.clientWidth),
+        ),
+    );
+    await shot(mode === "switch" ? "on" : mode === "save-error" ? "error" : mode);
+}
+
 try {
     for (const [engine, width] of [
         [chromium, 390],
@@ -304,6 +385,23 @@ try {
         }
     } finally {
         await browser.close();
+    }
+
+    for (const [engine, width] of [
+        [chromium, 390],
+        [chromium, 1440],
+        [webkit, 390],
+    ]) {
+        const browser = await engine.launch();
+        try {
+            for (const theme of ["dark", "light"]) {
+                for (const mode of ["switch", "saving", "waiting", "save-error"]) {
+                    await scenario(browser, width, theme, mode, (run) => switches(run, engine, theme, mode));
+                }
+            }
+        } finally {
+            await browser.close();
+        }
     }
 } finally {
     server.close();

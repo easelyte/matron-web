@@ -12,6 +12,7 @@ import { PillButton } from "../primitives/primitives";
 import { dueLabel, HEALTH_LABELS, missionHealth, type PrLink } from "./brief-model";
 import { waitingAsk, type WaitingAsk } from "./waiting";
 import "./brief.pcss";
+import { YOUR_AGENT } from "../../agent-name";
 
 /** The head's quiet marks after the title: the health dot and the due date, each only when set. */
 export function BriefHeadMarks({ facts }: { facts: TrackerFacts }): React.ReactElement | null {
@@ -64,7 +65,7 @@ export function PrLines({ prs }: { prs: readonly PrLink[] }): React.ReactElement
     );
 }
 
-/** The small four-point star before Claude's pick. */
+/** The small four-point star before the agent's pick. */
 function PickMark(): React.ReactElement {
     return (
         <svg className="mn_WaitAsk_mark" viewBox="0 0 12 12" aria-hidden="true">
@@ -75,7 +76,7 @@ function PickMark(): React.ReactElement {
 
 /**
  * Waiting on you: the page's one card. Each open item that waits on the user, with the answers
- * its live set offers (Claude's pick filled), "Claude would pick X. Why" when Claude gave one,
+ * its live set offers (the agent's pick filled), "Your agent would pick X. Why" when the agent gave one,
  * and Reply (or Open, without answers here) to open the item. Nothing when nothing waits.
  */
 export function WaitingCard<T extends MissionItemRef>({
@@ -121,7 +122,8 @@ export function WaitingCard<T extends MissionItemRef>({
                             <p className="mn_WaitAsk_rec">
                                 <PickMark />
                                 <span>
-                                    Claude would pick <b>{ask.recommended}</b>.{ask.reason ? ` ${ask.reason}` : null}
+                                    {ask.by ?? YOUR_AGENT} would pick <b>{ask.recommended}</b>.
+                                    {ask.reason ? ` ${ask.reason}` : null}
                                 </span>
                             </p>
                         ) : null}

@@ -571,7 +571,7 @@ async function checkProjectSummary(browser, base, dir) {
         try {
             await expect(host.getByRole("heading", { name: "Docs site launch" })).toBeVisible();
             await expect(host.getByRole("heading", { name: "Next" })).toBeVisible();
-            await expect(host.getByText("Updated 20m ago by Claude", { exact: true })).toBeVisible();
+            await expect(host.getByText("Updated 20m ago by your agent", { exact: true })).toBeVisible();
             await expect(host.getByText("Latest", { exact: true })).toHaveCount(0);
             await host.locator(".mn_PjDone .mn_PjFilePicture img").first().waitFor();
             await host.screenshot({ path: path.join(dir, `summary--${platform}.png`) });

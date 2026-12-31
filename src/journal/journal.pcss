@@ -261,15 +261,6 @@ textarea {
     flex: 1 1 auto;
 }
 
-.mj_HeaderModel {
-    display: block;
-    overflow: hidden;
-    color: inherit;
-    font: inherit;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .mj_HeaderModel,
 .mj_HeaderMeta .mj_HeaderState {
     flex: 0 1 auto;
@@ -3408,13 +3399,8 @@ textarea {
     max-height: 360px;
     overflow: auto;
     box-sizing: border-box;
-    border-radius: var(--mj-radius-sm);
-    background: var(--mj-color-bg-subtle-secondary);
-    padding: var(--mj-space-3x);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font-family: var(--mj-font-family-mono);
-    font-size: var(--mj-font-size-xs);
 }
 
 /* Tool output on the Mac's terminal block, in both themes; the ANSI palette is tuned for it. */
@@ -4598,64 +4584,6 @@ button.mj_File {
     min-height: 0;
     overflow: auto;
     padding: var(--mj-space-4x) var(--mj-space-5x);
-}
-
-.mj_MdPreview_doc {
-    color: var(--mj-color-text-primary);
-    font: 400 16px/26px var(--mj-font-family-ui);
-    overflow-wrap: anywhere;
-}
-
-.mj_MdPreview_doc h1 {
-    font-size: 24px;
-    line-height: 32px;
-}
-
-.mj_MdPreview_doc h2 {
-    font-size: 20px;
-    line-height: 28px;
-}
-
-.mj_MdPreview_doc h3 {
-    font-size: 17px;
-    line-height: 24px;
-}
-
-.mj_MdPreview_doc table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-}
-
-.mj_MdPreview_source {
-    margin: 0;
-    color: var(--mj-color-text-primary);
-    font: 13px/20px var(--mj-font-family-mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    user-select: text;
-}
-
-.mj_MdPreview_note {
-    color: var(--mj-color-text-secondary);
-    font: var(--mj-font-body-sm-regular);
-    margin-bottom: var(--mj-space-3x);
-}
-
-.mj_MdPreview_state {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--mj-space-3x);
-}
-
-.mj_MdPreview_stateActions {
-    display: flex;
-    gap: var(--mj-space-2x);
-}
-
-.mj_MdPreview_error {
-    color: var(--mj-color-text-critical-primary);
 }
 
 /* An image in a previewed file never loads: it shows as its alt text. */

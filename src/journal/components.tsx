@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { agentKindName, YOUR_AGENT } from "./agent-name";
 import { DOC_SHARE_ASK } from "./types";
 import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
@@ -439,6 +440,7 @@ import {
     CHATS_FIELD_MAX_PX,
     ChatsLookContext,
     LatestAgentReply,
+    TranscriptEvents,
     StructuredChatEvents,
     useChatsLook,
     type ChatsSkin,
@@ -460,6 +462,7 @@ import { readSplit, usePersistedSplit } from "./use-persisted-split";
 const NAV_VIEW = {
     search: "search",
     projects: "missions",
+    docs: "docs",
     decisions: "inbox",
     memories: "memories",
     settings: "settings",
@@ -467,6 +470,7 @@ const NAV_VIEW = {
 } as const;
 const NAV_KEY_FOR_VIEW: Record<NonNullable<ClientState["trackerView"]>["view"] & string, NavKey | "settings"> = {
     missions: "projects",
+    docs: "docs",
     inbox: "decisions",
     memories: "memories",
     settings: "settings",
@@ -1946,6 +1950,7 @@ function ConversationListView({
         >
             <Rail
                 active={navActive}
+                docs={state.features?.docs_list_v1 === true}
                 counts={navCounts}
                 pins={
                     shellLook === "new" ? (
@@ -1997,6 +2002,7 @@ function ConversationListView({
                     counts={navCounts}
                     coordinatorUnread={coordinatorUnread}
                     coordinator
+                    docs={state.features?.docs_list_v1 === true}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
                     onMore={() => setAccountOpen(false)}
@@ -4705,10 +4711,10 @@ function SessionChatHeader({
         desktop && !coordinatorChat ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
     const agentName =
         desktop && headerDetails && coordinatorChat
-            ? codex
-                ? "Codex"
-                : kind === "claude" || status?.model
-                  ? "Claude"
+            ? kind || /^claude\b/i.test(status?.model ?? "")
+                ? agentKindName(kind ?? "claude")
+                : status?.model
+                  ? YOUR_AGENT
                   : undefined
             : undefined;
     const workdir = headerDetails ? status?.workdir : undefined;
@@ -7551,35 +7557,30 @@ function SenderHeader({
     // A sender with no kind (the journal's own cards) keeps the plain header, with its time.
     const label = roomLabel?.side === "other" ? null : roomLabel;
     const sideText = label?.side === "ours" ? "Our side" : label?.side === "theirs" ? "Their side" : undefined;
-    // The new Chats look names the chat's own agent by the model that wrote the message ("Opus"),
-    // beside an initial circle. Only the message's own model counts: the session's current model
-    // would relabel older messages after a /model switch. Everyone else keeps their own name.
+    // The new Chats look names the chat's own agent by the model that wrote the message
+    // ("Opus 5.6"), beside an initial circle. The session's current model would relabel older
+    // messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
     const coordinatorId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
     const coordinator =
         event.convo_id === coordinatorId && (event.sender === "agent" || event.sender.startsWith("agent:"));
-    const name =
-        coordinator && skin
-            ? "Coordinator"
-            : label
-              ? label.name
-              : (skin?.messageAgentName(event) ?? displaySender(event.sender));
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
-            {label?.side !== "system" &&
-                (skin ? (
-                    <skin.SenderInitial
-                        client={client}
-                        name={name}
-                        coordinator={coordinator}
-                        event={event}
-                        roomWithPerson={inRoom}
-                    />
-                ) : (
-                    <MsgAvatar coordinatorClient={coordinator ? client : undefined} />
-                ))}
-            <span className="mj_SenderName_displayName">{name}</span>
-            {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
+            {skin ? (
+                <skin.MessageAuthor
+                    client={client}
+                    event={event}
+                    label={label}
+                    coordinator={coordinator}
+                    roomWithPerson={inRoom}
+                />
+            ) : (
+                <>
+                    {label?.side !== "system" && <MsgAvatar coordinatorClient={coordinator ? client : undefined} />}
+                    <span className="mj_SenderName_displayName">{label?.name ?? displaySender(event.sender)}</span>
+                    {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
+                </>
+            )}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
             {showTime && label?.side !== "system" && <MessageTime seq={event.seq} ts={event.ts} />}
             {actions}
@@ -8091,13 +8092,6 @@ function Timeline({
                 : undefined,
         [search],
     );
-    // The new look names a streaming reply as its agent's last message was named, so the name
-    // does not change when the reply lands; "agent" before the agent has written anything.
-    const coordinatorStream = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
-    const streamName = useMemo(
-        () => (coordinatorStream && chatsSkin ? "Coordinator" : (chatsSkin?.streamAgentName(state.events) ?? "agent")),
-        [coordinatorStream, chatsSkin, state.events],
-    );
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -8173,6 +8167,14 @@ function Timeline({
         agentChatResolutions,
         coordinatorDecisions,
     } = useMemo(() => foldTranscript(state.events, voiceLookups), [state.events, voiceLookups, voiceLookupsVersion]);
+    // The new look names a streaming reply as its agent's last message was named, so the name
+    // does not change when the reply lands; "agent" before the agent has written anything.
+    const coordinatorStream = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const streamName = useMemo(
+        () =>
+            coordinatorStream && chatsSkin ? "Coordinator" : (chatsSkin?.streamName(state, unfoldedEvents) ?? "agent"),
+        [coordinatorStream, chatsSkin, unfoldedEvents, state.sessionStatus, state.conversations],
+    );
     const [allCoordinatorEvents, setAllCoordinatorEvents] = useCoordinatorEvents(client);
     // Side labels distinguish another person's messages from those of our own agents.
     const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
@@ -9472,7 +9474,9 @@ function Timeline({
                     <StructuredChatEvents.Provider value={batchQuiet}>
                         <QuietFolds.Provider value={quietMode && quietCoordinator}>
                             <LatestAgentReply.Provider value={latestAgentReply}>
-                                {timelineMain}
+                                <TranscriptEvents.Provider value={unfoldedEvents}>
+                                    {timelineMain}
+                                </TranscriptEvents.Provider>
                             </LatestAgentReply.Provider>
                         </QuietFolds.Provider>
                     </StructuredChatEvents.Provider>

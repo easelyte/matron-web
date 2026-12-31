@@ -11,7 +11,8 @@ import type { Session } from "../../types";
 import { cardsRoot, type ShareCard } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
 import { useShareWrites } from "./share-write";
-import { ChatBubbleIcon } from "../shell/rail-icons";
+import { PillButton } from "../primitives/primitives";
+import { ChatBubbleIcon, DocsIcon } from "../shell/rail-icons";
 
 export default function ShareCardRow({
     client,
@@ -54,13 +55,15 @@ export default function ShareCardRow({
     });
     const card = state.value ?? (cached && !shareRevision(account, cached.share_id)?.ended ? cached : undefined);
     if (card) alert.current = Math.max(alert.current, card.alert_revision);
+    const arrived = card?.kind === "shared";
     const seen = useShareWrites()();
     const markSeen = () =>
         void seen.run(async (signal) => {
             let revision = alert.current;
             // A 423 or an offline peer cannot resolve the card. The local marker carries the revision.
             for (const event of conversationId ? await client.conversationEvents(conversationId) : []) {
-                const alert = event.payload.alert_revision;
+                // The marker of a document that was just shared has none: its card alerts once.
+                const alert = event.payload.alert_revision ?? (event.payload.share_card === "shared" ? 1 : undefined);
                 if (
                     event.type === "item" &&
                     event.payload.item_id === id &&
@@ -78,9 +81,7 @@ export default function ShareCardRow({
     return (
         <li className="mn_FyRow" ref={item} data-kind="notice">
             {state.ended || !visible ? (
-                <span className="mn_FyRow_open">
-                    {state.ended ? "Document comment unavailable" : "Document comment"}
-                </span>
+                <span className="mn_FyRow_open">{state.ended ? "Shared document unavailable" : "Shared document"}</span>
             ) : (
                 !state.paused && (
                     <button
@@ -91,17 +92,30 @@ export default function ShareCardRow({
                         onClick={() => (card ? onOpen(card) : refresh())}
                     >
                         <span className="mn_KindGlyph">
-                            <ChatBubbleIcon aria-hidden />
+                            {arrived ? <DocsIcon aria-hidden /> : <ChatBubbleIcon aria-hidden />}
                         </span>
                         <span className="mn_FyRow_head">
                             <span className="mn_FyRow_title">
-                                {card?.title ?? (state.failed ? "Retry document comment" : "Document comment")}
+                                {card?.title ?? (state.failed ? "Retry shared document" : "Shared document")}
                             </span>
                             <span className="mn_FyRow_time">{time}</span>
                         </span>
-                        {card && <span className="mn_FyRow_summary">Shared document</span>}
+                        {card && (
+                            <span className="mn_FyRow_summary">
+                                {!arrived || !card.role
+                                    ? "Shared document"
+                                    : card.role === "edit"
+                                      ? "Can edit"
+                                      : "Can comment"}
+                            </span>
+                        )}
                     </button>
                 )
+            )}
+            {arrived && !state.ended && !state.paused && visible && (
+                <PillButton className="mn_FyRow_button" aria-label={`Open: ${card.title}`} onClick={() => onOpen(card)}>
+                    <span>Open</span>
+                </PillButton>
             )}
             {canMark && (
                 <div className="mn_FyRow_open">

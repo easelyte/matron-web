@@ -52,6 +52,7 @@ if (process.env.MATRON_FIXTURES !== "false") require("./legacy-tracker.pcss");
 // The client loads the feed helpers through the same deferred entry as the project page.
 export { appendFeedPage, kindsWithMore } from "./projectActivity";
 
+const DocsMount = lazy(() => import("../new/docs/page/DocsMount"));
 // The new Memories screen loads only when its look is on, so the current look never fetches it.
 const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
 
@@ -90,7 +91,8 @@ export function TrackerPane({
     const forYouHostsDetail =
         forYouLook === "new" && view === "inbox" && (selectedProjectId == null || selectedItemId == null);
     const screenOwnsTop =
-        newShell && (forYouHostsDetail || (memoriesLook === "new" && view === "memories") || newSearch);
+        newShell &&
+        (forYouHostsDetail || view === "docs" || (memoriesLook === "new" && view === "memories") || newSearch);
     // The fixture look switch can still show the legacy mission or project page.
     const missionLook = useLook("mission");
     const projectsLook = useLook("projects");
@@ -106,7 +108,7 @@ export function TrackerPane({
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
     // Prime once per pane open: leaving Memories later does not refetch what is already loaded.
-    const memoriesView = view === "memories";
+    const memoriesView = view === "memories" || view === "docs";
     const primedFor = useRef<unknown>(undefined);
     useEffect(() => {
         if (memoriesView || primedFor.current === client) return;
@@ -756,7 +758,7 @@ export function TrackerPane({
                 </div>
             ) : null}
 
-            {memoriesLook === "new" && view === "memories" ? (
+            {view === "docs" || (memoriesLook === "new" && view === "memories") ? (
                 <div className="mj_TrackerPane_body" data-look="new">
                     <Suspense
                         fallback={
@@ -765,7 +767,11 @@ export function TrackerPane({
                             </div>
                         }
                     >
-                        <MemoriesMount client={client} state={state} visible={visible} />
+                        {view === "docs" ? (
+                            <DocsMount client={client} state={state} />
+                        ) : (
+                            <MemoriesMount client={client} state={state} visible={visible} />
+                        )}
                     </Suspense>
                 </div>
             ) : forYouHostsDetail ? (
