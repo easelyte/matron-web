@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { agentKindName, YOUR_AGENT } from "./agent-name";
 import { DOC_SHARE_ASK } from "./types";
 import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
@@ -4710,10 +4711,10 @@ function SessionChatHeader({
         desktop && !coordinatorChat ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
     const agentName =
         desktop && headerDetails && coordinatorChat
-            ? codex
-                ? "Codex"
-                : kind === "claude" || status?.model
-                  ? "Claude"
+            ? kind || /^claude\b/i.test(status?.model ?? "")
+                ? agentKindName(kind ?? "claude")
+                : status?.model
+                  ? YOUR_AGENT
                   : undefined
             : undefined;
     const workdir = headerDetails ? status?.workdir : undefined;

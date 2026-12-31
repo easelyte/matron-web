@@ -512,6 +512,7 @@ export type DocsGoogleFrame =
 export interface JournalControlFrame {
     features?: {
         integrations_v1?: boolean;
+        integrations_settings_v1?: boolean;
         docs?: boolean;
         project_share_v1?: boolean;
         docs_share_v1?: boolean;
@@ -678,6 +679,16 @@ export interface BoxIntegrationsFrame {
     reported_at: number | null;
     services: unknown;
     tools: unknown;
+    /** The saved settings' `rev` the box last applied; absent on a box without switches. */
+    settings_rev?: unknown;
+}
+
+/** A box's saved integration switches, whole, after any change. */
+export interface IntegrationsSettingsFrame {
+    kind: "integrations_settings";
+    device_id: number;
+    rev: unknown;
+    services: unknown;
 }
 
 export interface JournalSharedFrame {
@@ -691,6 +702,7 @@ export interface JournalSharedFrame {
 
 export type ServerFrame =
     | BoxIntegrationsFrame
+    | IntegrationsSettingsFrame
     | DocsFrame
     | DocsShareFrame
     | DocsGoogleFrame

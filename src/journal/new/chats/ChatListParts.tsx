@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * keeps the state and the rules and hands them in.
  */
 
+import { agentKindName } from "../../agent-name";
 import { rowPreviewText } from "../../plain-text";
 import React from "react";
 
@@ -90,7 +91,11 @@ export function ChatRow({
             : conversationBox(conversation, agents)?.name?.trim() || conversation.agent_device_name?.trim();
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
-    const agent = coordinator ? "Claude" : !room && workerKind(conversation) === "codex" ? "Codex" : undefined;
+    const agent = coordinator
+        ? agentKindName(workerKind(conversation))
+        : !room && workerKind(conversation) === "codex"
+          ? "Codex"
+          : undefined;
     const rowTitle = chatRowTitle(conversation, pin?.label, coordinator);
     // A changed topic can identify the mission label even on snapshots without a mission number.
     const missionNum = conversation.mission_num;

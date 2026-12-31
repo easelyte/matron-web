@@ -36,7 +36,7 @@ export default function CommentChatPicker({
     client,
     close,
     pick,
-    title = "Ask Claude in a chat",
+    title = "Ask your agent in a chat",
     forDocument,
 }: {
     client: MatronJournalClient;
