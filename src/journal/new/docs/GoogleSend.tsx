@@ -6,10 +6,10 @@ Please see LICENSE files in the repository root for full details.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { whoHas, type GoogleFile, type GooglePreview } from "./google-api";
-import { useAllSeen, useFeedback, usePreview } from "./google-feedback";
+import { useAllSeen, useFeedback, usePreview, useVersionTime } from "./google-feedback";
 import { tapHeld, type GoogleStore, type OwnTap } from "./google-store";
 import { Confirm, Name, type Fixes } from "./google-ui";
-import { checkProblem, problemFor, wordsProblem } from "./google-words";
+import { checkProblem, problemFor, textTime, wordsProblem } from "./google-words";
 
 /** The journal has no name for someone who typed straight into the Google Doc. */
 export const nameless = "Edited in Google Docs";
@@ -34,7 +34,7 @@ export function Outward({ preview, to }: { preview: GooglePreview; to: string })
     );
 }
 
-function Removed({ edits, version }: { edits: GooglePreview["removed_edits"]; version: number }) {
+function Removed({ edits }: { edits: GooglePreview["removed_edits"] }) {
     if (!edits.length) return null;
     return (
         <div className="mn_Google_field">
@@ -52,7 +52,7 @@ function Removed({ edits, version }: { edits: GooglePreview["removed_edits"]; ve
                                     <Name>{author_label}</Name>’s edit
                                 </>
                             )}
-                            {section && ` in “${section}”`} isn’t in v{version} and will be removed:{" "}
+                            {section && ` in “${section}”`} isn’t in your text and will be removed:{" "}
                             {old_text && <del>{old_text}</del>} {new_text && <ins>{new_text}</ins>}
                         </li>
                     ),
@@ -120,13 +120,14 @@ export function GoogleSend({
     const { preview, last, code, retry } = usePreview(store, unread ? undefined : outgoing, !!note.trim());
     const { to } = whoHas(file);
     const shown = preview ?? last;
+    const since = useVersionTime(store, !!shown?.changes?.length)(file.copied_version);
     const replies = outgoing?.replies.length ?? 0;
 
     async function send() {
         if (!held && (!outgoing || !preview)) return;
         const sent = await tap.send({
             kind: "send_version",
-            about: { version, ...(outgoing?.note && { note: outgoing.note }) },
+            about: outgoing?.note ? { note: outgoing.note } : undefined,
             body: { ...outgoing, reply: undefined, preview_sha256: preview?.preview_sha256 },
         });
         if (!sent || sent.refused?.retry) return;
@@ -147,8 +148,8 @@ export function GoogleSend({
             : undefined;
     return (
         <Confirm
-            title={`Send v${version} to ${to}?`}
-            action={sendLabel(version, replies)}
+            title={`Send your text to ${to}?`}
+            action={sendLabel(replies)}
             ready={!!preview}
             waiting={shown && "Checking the words…"}
             run={send}
@@ -170,7 +171,7 @@ export function GoogleSend({
             </p>
             {!!shown?.changes?.length && (
                 <div className="mn_Google_field">
-                    <strong>Changes since v{file.copied_version}</strong>
+                    <strong>Changes since {since ? textTime(since) : "the last version sent"}</strong>
                     <ul>
                         {shown.changes.map((change, index) => (
                             <li key={index}>{change}</li>
@@ -178,7 +179,7 @@ export function GoogleSend({
                     </ul>
                 </div>
             )}
-            {shown && <Removed edits={shown.removed_edits} version={version} />}
+            {shown && <Removed edits={shown.removed_edits} />}
             <details>
                 <summary>Add a note</summary>
                 <textarea
@@ -198,5 +199,5 @@ export function GoogleSend({
     );
 }
 
-export const sendLabel = (version: number, replies: number) =>
-    `Send v${version}${replies ? ` and ${replies} ${replies === 1 ? "reply" : "replies"}` : ""}`;
+export const sendLabel = (replies: number) =>
+    replies ? `Send with ${replies} ${replies === 1 ? "reply" : "replies"}` : "Send";

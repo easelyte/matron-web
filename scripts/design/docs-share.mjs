@@ -307,9 +307,9 @@ try {
         await named(page, "Alex").click();
         const person = page.getByRole("dialog", { name: "Alex" });
         await expect(person.getByRole("heading", { name: "Shared with you" })).toBeVisible();
-        await expect(person.getByRole("button", { name: /Packing plan.*v2/ })).toBeVisible();
+        await expect(person.getByRole("button", { name: /Packing plan/ })).toBeVisible();
         await shot("shared-with-you");
-        await person.getByRole("button", { name: /Packing plan.*v2/ }).click();
+        await person.getByRole("button", { name: /Packing plan/ }).click();
         await expect(page.getByText("From Alex · can comment")).toBeVisible();
     });
 

@@ -15,9 +15,18 @@ import type { ChatDocs } from "./context";
 import { openGoogle, whoHas, type GoogleDoc, type GoogleFile } from "./google-api";
 import { returnedDoc } from "./google-return";
 import { tapBusy, tapHeld, useGoogleDoc } from "./google-store";
-import { useGoogleWrite } from "./google-feedback";
+import { useGoogleWrite, useVersions } from "./google-feedback";
 import { CopyButton, MenuButton, Name, ProblemNote, TextAction, UnknownNote } from "./google-ui";
-import { agreeBlocked, checkProblem, movedText, problemFor, progress, tapProblem } from "./google-words";
+import {
+    agreeBlocked,
+    checkProblem,
+    movedText,
+    problemFor,
+    progress,
+    tapProblem,
+    textTime,
+    textTimes,
+} from "./google-words";
 import { fixes, GoogleDialogs, type Dialog } from "./GoogleDialogs";
 import { GoogleHistory } from "./GoogleVersions";
 import type { DocSummary } from "./source";
@@ -99,6 +108,10 @@ export default function GoogleLine({
     const who = whoHas(current ?? { people: [] });
     const head = Math.max(summary.version, value?.version ?? 0);
     const company = current?.account.company;
+    const { versions } =
+        useVersions(store, !!current && (current.state === "agreed" || head > current.copied_version)).state.value ??
+        {};
+    const writtenAt = (version: number) => versions?.find((entry) => entry.version === version)?.updated_at;
     const running = progress(tap, who.to) ?? (state.behind || slow ? "Checking the Google Doc…" : undefined);
     const expired = current?.account.state === "needs_sign_in" && current.state === "active";
 
@@ -139,29 +152,38 @@ export default function GoogleLine({
         const has = current.copied_version;
         const waiting = outstanding(value);
         const newer = head > has;
-        next = <CopyButton key={current.link} text={current.link} label="Copy link" quiet />;
         const name = <Name>{who.name}</Name>;
+        const whose = who.one ? <>{name}’s</> : current.people.length ? "their" : "the";
+        const times = textTimes(writtenAt(head) ?? summary.updated_at, writtenAt(has));
+        const apart = times ? (
+            <>
+                Your text {times[0]}, {whose} copy {times[1]}
+            </>
+        ) : (
+            <>Your text is newer than {whose} copy</>
+        );
+        next = <CopyButton key={current.link} text={current.link} label="Copy link" quiet />;
         status = (
             <>
-                {name} {who.has} v{has}
+                {name} {who.has} the latest version
             </>
         );
         if (current.state === "agreed") {
-            status = `Agreed at v${current.agreed_version ?? has} · PDF saved`;
+            const { at } =
+                versions?.flatMap(({ agreed }) => agreed).find(({ file_id }) => file_id === current.file_id) ?? {};
+            status = `Agreed${at ? ` ${textTime(at)}` : ""} · PDF saved`;
             next = button("Start a new draft", () => void newDraft(current));
         } else if (value.changed_while_sending) {
             const look = lookFirst(value);
             status = (
                 <>
-                    <strong>
-                        {who.one ? name : "Someone"} typed while v{has} was being sent
-                    </strong>
-                    <small>{look ? "Look at that first" : `Send v${head} once more`}</small>
+                    <strong>{who.one ? name : "Someone"} typed while the last version was being sent</strong>
+                    <small>{look ? "Look at that first" : "Send it once more"}</small>
                 </>
             );
             next = look
                 ? button("Review", () => show("review"), true)
-                : !blocked.includes(value.check_error ?? "") && button(`Send v${head}`, () => show("send"), true);
+                : !blocked.includes(value.check_error ?? "") && button("Send", () => show("send"), true);
         } else if (waiting && newer) {
             status = (
                 <>
@@ -169,9 +191,7 @@ export default function GoogleLine({
                         {current.people.length ? name : "New feedback"}
                         {current.people.length > 0 && " replied"}, look at that first
                     </strong>
-                    <small>
-                        You’re on v{head}, {name} {who.has} v{has}
-                    </small>
+                    <small>{apart}</small>
                 </>
             );
             next = button("Review", () => show("review"), true);
@@ -183,23 +203,19 @@ export default function GoogleLine({
             );
             next = button("Review", () => show("review"), true);
         } else if (newer) {
-            status = (
-                <>
-                    {name} {who.has} v{has}, you’re on v{head}
-                </>
-            );
-            if (!blocked.includes(value.check_error ?? "")) next = button(`Send v${head}`, () => show("send"), true);
+            status = apart;
+            if (!blocked.includes(value.check_error ?? "")) next = button("Send", () => show("send"), true);
         }
     }
     const old = current?.state === "active" && (value?.check_error || state.stale) && value?.checked_at;
     // Agreeing fixes the words both sides have, so nothing may still be open in Google.
     const blockedBy = value?.agree_blocked;
     const unsettled = blockedBy
-        ? agreeBlocked(blockedBy, head)
+        ? agreeBlocked(blockedBy)
         : blockedBy === null
           ? undefined
           : value?.counts.suggestions
-            ? agreeBlocked("suggestions_pending", head)
+            ? agreeBlocked("suggestions_pending")
             : value?.counts.edits
               ? "Use or leave the edits first."
               : undefined;
@@ -211,15 +227,15 @@ export default function GoogleLine({
             : expired
               ? "Reconnect Google first."
               : [value?.check_error, blockedBy].includes("feedback_too_large")
-                ? agreeBlocked("feedback_too_large", head)
+                ? agreeBlocked("feedback_too_large")
                 : value?.check_error
                   ? "The Google Doc couldn’t be checked."
                   : unread
                     ? "Look at the new feedback first."
                     : value?.changed_while_sending
-                      ? agreeBlocked("send_again_first", head)
+                      ? agreeBlocked("send_again_first")
                       : current?.copied_version !== head
-                        ? `Send v${head} first.`
+                        ? "Send your text first."
                         : unsettled;
     const active = current?.state === "active";
 
@@ -271,7 +287,7 @@ export default function GoogleLine({
                                     ...(active && blockedBy === "changed_since" && current.copied_version === head
                                         ? [
                                               {
-                                                  label: `Send v${head} again`,
+                                                  label: "Send again",
                                                   disabled: busy || parked,
                                                   onSelect: () => show("send"),
                                               },

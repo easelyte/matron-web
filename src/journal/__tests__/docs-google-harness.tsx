@@ -11,6 +11,7 @@ import { JournalApi, JournalApiError } from "../api";
 import { MatronJournalClient } from "../client";
 import type { ChatDocs } from "../new/docs/context";
 import * as ui from "../new/docs/entrances";
+import { textTime } from "../new/docs/google-words";
 import DocsPanel from "../new/docs/panel";
 import type { ClientState, ServerFrame, Session } from "../types";
 
@@ -56,6 +57,9 @@ export function googleHarness() {
         /** Loses the answer after the journal took the request. */
         loseAnswer: undefined as RegExp | undefined,
         readings: [] as boolean[],
+        /** When a version was written, as the screens say it. */
+        day: (version: number) =>
+            textTime(h.journal.state.history.find((entry) => entry.version === version)!.updated_at),
         patch: (state: Partial<ClientState>) => act(async () => internal.patch(state)),
         frame: (frame: ServerFrame) =>
             act(async () => {

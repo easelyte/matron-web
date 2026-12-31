@@ -46,9 +46,9 @@ describe("a confirmation left open while the document changes elsewhere", () => 
             await h.open({ version: 4, sent: 4 });
             await openMenu("Mark as agreed");
         },
-        "Send v4": async () => {
+        Send: async () => {
             await h.open({ version: 4, sent: 2 });
-            await h.click("Send v4");
+            await h.click("Send");
             await settle();
         },
     };
@@ -77,7 +77,7 @@ describe("a confirmation left open while the document changes elsewhere", () => 
     });
 
     it("closes it for a newer draft too", async () => {
-        await confirmations["Send v4"]();
+        await confirmations["Send"]();
         h.journal.state.version = 5;
         await changed();
         expect(document.querySelector("[role=dialog]")).toBeNull();
@@ -107,11 +107,11 @@ describe("a confirmation left open while the document changes elsewhere", () => 
         state.older = [{ ...state.file!, file_id: "g_a", copied_version: 2 }];
         await changed();
         await openMenu("Change who can open it");
-        await h.click("Stop sharing the Google Doc with v2");
+        await h.click(`Stop sharing the Google Doc from ${h.day(2)}`);
         state.older = [{ ...state.older[0], people: [{ email: "leo@bloom.example", role: "reader" }] }];
         await changed();
         expect(h.dialog()).toContain(movedText);
-        await h.click("Stop sharing the Google Doc with v2");
+        await h.click(`Stop sharing the Google Doc from ${h.day(2)}`);
         expect(h.dialog()).toContain("Leo will lose access to the earlier Google Doc.");
         expect(writes()).toHaveLength(0);
     });
@@ -197,21 +197,21 @@ describe("a tap whose answer was lost", () => {
 
     it("keeps a lost send in its window, and on the line once that is closed", async () => {
         await h.open({ version: 4, sent: 2 });
-        await h.click("Send v4");
+        await h.click("Send");
         await settle();
         await h.type('textarea[aria-label="Note to Maya"]', "Hello");
         await h.wait(430);
         const lose = () => (h.loseAnswer = /google\/send$/);
         lose();
-        await press("Send v4");
-        expect(inDialog("Send v4")).toBeUndefined();
+        await press("Send");
+        expect(inDialog("Send")).toBeUndefined();
         expect(document.querySelector<HTMLTextAreaElement>("[role=dialog] textarea")!.disabled).toBe(true);
         lose();
         await press("Retry");
         expect(inDialog("Retry")!.disabled).toBe(false);
         await press("Cancel");
         expect(h.button("Dismiss")).toBeUndefined();
-        expect((h.button("Send v4") as HTMLButtonElement).disabled).toBe(true);
+        expect((h.button("Send") as HTMLButtonElement).disabled).toBe(true);
         await h.click(more);
         expect((h.button("Stop sharing") as HTMLButtonElement).disabled).toBe(true);
         expect((h.button(/^Mark as agreed/) as HTMLButtonElement).disabled).toBe(true);
@@ -282,13 +282,13 @@ describe("Mark as agreed", () => {
 it("sends the receipt again with its own key when that is what was lost", async () => {
     await h.open({ version: 4, sent: 2 });
     h.loseAnswer = /seen$/;
-    await h.click("Send v4");
+    await h.click("Send");
     await settle();
-    expect(inDialog("Send v4")!.disabled).toBe(true);
+    expect(inDialog("Send")!.disabled).toBe(true);
     await press("Retry");
     await settle();
     const [first, second] = h.sent("POST", /seen$/);
     expect(second.body).toEqual(first.body);
     expect(h.sent("POST", /seen$/)).toHaveLength(2);
-    expect(inDialog("Send v4")!.disabled).toBe(false);
+    expect(inDialog("Send")!.disabled).toBe(false);
 });

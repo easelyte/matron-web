@@ -73,7 +73,7 @@ const lose = (page, end) =>
     }, end);
 const review = (page) =>
     line(page)
-        .getByRole("button", { name: /^(Review|Send v5)$/ })
+        .getByRole("button", { name: /^(Review|Send)$/ })
         .click();
 const says = (text) => (page) => expect(line(page)).toContainText(text);
 
@@ -147,11 +147,11 @@ const shots = {
         },
     ],
     card: ["card", (page) => expect(page.getByText("New feedback on Spring launch proposal")).toBeVisible()],
-    "v-same": ["v-same", says("Maya has v2")],
-    "v-ahead": ["v-ahead", says("Maya has v2, you’re on v4")],
+    "v-same": ["v-same", says("Maya has the latest version")],
+    "v-ahead": ["v-ahead", says(/Your text .+, .?Maya.?’s copy /u)],
     "v-feedback": ["v-feedback", says("Maya: 2 comments, 1 edit")],
     "v-both": ["v-both", says("Maya replied, look at that first")],
-    "v-agreed": ["v-agreed", says("Agreed at v4 · PDF saved")],
+    "v-agreed": ["v-agreed", says(/Agreed .+ · PDF saved/)],
     menu: [
         "v-ahead",
         async (page) => {
@@ -169,11 +169,11 @@ const shots = {
                 state.shown = state.revision;
                 changed();
             });
-            await says("Maya has v2")(page);
+            await says("Maya has the latest version")(page);
             await button(line(page), "More Google sharing options").click();
             await expect(page.getByRole("menuitem", { name: "See feedback" })).toBeVisible();
-            await expect(page.getByRole("menuitem", { name: "Send v2 again" })).toBeVisible();
-            await expect(page.getByText("The Google Doc isn’t the same as v2. Send it first.")).toBeVisible();
+            await expect(page.getByRole("menuitem", { name: "Send again" })).toBeVisible();
+            await expect(page.getByText("The Google Doc isn’t the same as your text. Send it first.")).toBeVisible();
         },
     ],
     review: [
@@ -197,14 +197,14 @@ const shots = {
         "draft",
         async (page) => {
             await review(page);
-            await expect(button(feedback(page), "Send v5 and 1 reply")).toBeVisible();
+            await expect(button(feedback(page), "Send with 1 reply")).toBeVisible();
         },
     ],
     send: [
         "v-ahead",
         async (page) => {
-            await button(line(page), "Send v4").click();
-            await expect(button(dialog(page), "Send v4")).toBeEnabled();
+            await button(line(page), "Send").click();
+            await expect(button(dialog(page), "Send")).toBeEnabled();
         },
     ],
     // No answer: the window keeps what was sent, and only that can go out again.
@@ -213,7 +213,7 @@ const shots = {
         async (page) => {
             await shots.send[1](page);
             await lose(page, "/send");
-            await button(dialog(page), "Send v4").click();
+            await button(dialog(page), "Send").click();
             await expect(button(dialog(page), "Retry")).toBeEnabled();
         },
     ],
@@ -221,17 +221,17 @@ const shots = {
         "draft",
         async (page) => {
             await review(page);
-            await button(feedback(page), "Send v5 and 1 reply").click();
+            await button(feedback(page), "Send with 1 reply").click();
             await expect(dialog(page)).toContainText("Yes, posters are included from the medium package.");
-            await expect(button(dialog(page), "Send v5 and 1 reply")).toBeEnabled();
+            await expect(button(dialog(page), "Send with 1 reply")).toBeEnabled();
         },
     ],
     "v-same-after": [
         "draft",
         async (page) => {
             await shots["send-draft"][1](page);
-            await button(dialog(page), "Send v5 and 1 reply").click();
-            await expect(line(page)).toContainText("Maya has v5", { timeout: 20_000 });
+            await button(dialog(page), "Send with 1 reply").click();
+            await expect(line(page)).toContainText("Maya has the latest version", { timeout: 20_000 });
             await expect(page.getByRole("dialog")).toHaveCount(0);
         },
     ],
@@ -260,7 +260,7 @@ const shots = {
                 changed();
             });
             await menu(page, "Change who can open it");
-            await expect(dialog(page)).toContainText("Maya can still open an earlier Google Doc with v1");
+            await expect(dialog(page)).toContainText("Maya can still open an earlier Google Doc from ");
         },
     ],
     // Maya typed during the send, and changed things that can't be compared or held hidden characters.
@@ -283,7 +283,7 @@ const shots = {
                 Object.assign(state, { moved: true, shown: null });
                 changed();
             });
-            await says("Maya typed while v4 was being sent")(page);
+            await says("Maya typed while the last version was being sent")(page);
             await button(line(page), "Review").click();
             await expect(feedback(page)).toContainText("mark it as seen");
         },
@@ -311,8 +311,8 @@ const shots = {
                     error: { code: "outcome_unknown", retry_after_ms: null, email: null },
                 };
             });
-            await button(line(page), "Send v4").click();
-            await button(dialog(page), "Send v4").click();
+            await button(line(page), "Send").click();
+            await button(dialog(page), "Send").click();
             await expect(page.getByText("Google may have saved the change.", { exact: false })).toBeVisible({
                 timeout: 20_000,
             });

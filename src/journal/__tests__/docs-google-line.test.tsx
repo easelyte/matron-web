@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 import { act } from "react";
+import { formatClockTime, formatShortDate } from "../date-format";
+import { textTime, textTimes } from "../new/docs/google-words";
 import { googleHarness, googleTestSetup, type GoogleHarness } from "./docs-google-harness";
 
 let h: GoogleHarness;
@@ -24,19 +26,24 @@ const menu = () =>
 const unknown = { state: "claimed" as const, error: { code: "outcome_unknown", retry_after_ms: null, email: null } };
 
 it.each([
-    ["the same version", { version: 2, sent: 2 }, "Maya has v2", "Copy link"],
-    ["a newer draft", { version: 4, sent: 2 }, "Maya has v2, you’re on v4", "Send v4"],
-    ["feedback", { version: 2, sent: 2, feedback: true }, "Maya: 2 comments, 1 edit", "Review"],
+    ["the same version", { version: 2, sent: 2 }, /^Maya has the latest version$/, "Copy link"],
+    ["a newer draft", { version: 4, sent: 2 }, /^Your text \d.*M, Maya’s copy \w+ \d+$/, "Send"],
+    ["feedback", { version: 2, sent: 2, feedback: true }, /^Maya: 2 comments, 1 edit$/, "Review"],
     [
         "feedback and a newer draft",
         { version: 4, sent: 2, feedback: true },
-        "Maya replied, look at that firstYou’re on v4, Maya has v2",
+        /^Maya replied, look at that firstYour text \d.*M, Maya’s copy \w+ \d+$/,
         "Review",
     ],
-    ["an agreed version", { version: 4, sent: 4, agreed: true }, "Agreed at v4 · PDF saved", "Start a new draft"],
+    [
+        "an agreed version",
+        { version: 4, sent: 4, agreed: true },
+        /^Agreed \d.*M · PDF saved$/,
+        "Start a new draft",
+    ],
 ])("says one thing and offers one step for %s", async (_, sample, line, action) => {
     await h.open(sample);
-    expect(h.line()).toBe(line);
+    expect(h.line()).toMatch(line);
     expect(document.querySelector(".mn_Google_row .mn_DocsAction")?.textContent).toBe(action);
 });
 
@@ -48,13 +55,13 @@ it("names several people, or the link when nobody was invited", async () => {
             { email: "leo@bloom.example", role: "reader" },
         ],
     });
-    expect(h.line()).toBe("2 people have v2");
+    expect(h.line()).toBe("2 people have the latest version");
     h.journal.state.file!.people = [];
     h.journal.state.file!.anyone = "reader";
     h.journal.state.revision++;
     await h.frame({ kind: "docs_google", op: "refresh" });
     await h.wait(5);
-    expect(h.line()).toBe("Google Doc has v2");
+    expect(h.line()).toBe("Google Doc has the latest version");
 });
 
 it("has the four steps in the menu, and only lets a settled version be agreed", async () => {
@@ -68,7 +75,7 @@ it("has the four steps in the menu, and only lets a settled version be agreed", 
     h.journal.state.version = 3;
     await h.render();
     await h.click(more);
-    expect(menu()).toContain("Mark as agreedSend v3 first. (off)");
+    expect(menu()).toContain("Mark as agreedSend your text first. (off)");
 });
 
 it.each([
@@ -155,7 +162,7 @@ it.each([
     h.journal.state.checkError = code;
     await h.frame({ kind: "docs_google", op: "refresh" });
     await h.wait(5);
-    expect(h.line()).toMatch(/^Maya has v2, you’re on v4Last checked /);
+    expect(h.line()).toMatch(/^Your text .+, Maya’s copy .+Last checked /);
     const note = document.querySelector(".mn_Google_note")!;
     expect(note.textContent).toContain(words);
     if (fix) expect([...note.querySelectorAll("button")].map(({ textContent }) => textContent)).toContain(fix);
@@ -188,7 +195,7 @@ it("starts a new round from an agreed version with a new link", async () => {
     expect(second.body).toEqual(first.body);
     expect(first.body).toMatchObject({ file_id: "g_1", base_version: 4 });
     await h.wait(20);
-    // On to the draft, as "Edit v5 first" does.
+    // On to the draft, as "Edit first" does.
     expect(h.readings).toEqual([false]);
     expect(h.line()).toBeUndefined();
     await h.click("Share");
@@ -233,7 +240,7 @@ it("lets the owner say how an unconfirmed change ended", async () => {
     expect(h.sent("POST", /resolve$/)[1].body).toMatchObject({ outcome: "did_not" });
     await h.wait(20);
     expect(h.text()).not.toContain("Google may have saved");
-    expect(h.line()).toBe("Maya has v2");
+    expect(h.line()).toBe("Maya has the latest version");
 });
 
 it("offers only a fresh start for an unconfirmed first share", async () => {
@@ -283,12 +290,12 @@ it("keeps the newer state when an older answer arrives late", async () => {
     await h.open({ version: 2, sent: 2 });
     const path = "/docs/doc/google";
     const old = JSON.parse(JSON.stringify(h.journal.answer("GET", path, {})));
-    expect(h.line()).toBe("Maya has v2");
+    expect(h.line()).toBe("Maya has the latest version");
     Object.assign(h.journal.state, { revision: 2, moved: true, shown: null });
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 2 });
     await h.wait(20);
     const newer = h.line();
-    expect(newer).toContain("Maya typed while v2 was being sent");
+    expect(newer).toContain("Maya typed while the last version was being sent");
     let late = 0;
     h.before = (method, address) => (method === "GET" && address === path ? (late++, old) : undefined);
     await h.frame({ kind: "docs_google", op: "refresh" });
@@ -318,7 +325,7 @@ it("keeps a way back to feedback that was looked at", async () => {
     h.journal.state.points = h.journal.state.points.map((point) => ({ ...point, state: "seen" }));
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
     await h.wait(20);
-    expect(h.line()).toBe("Maya has v2");
+    expect(h.line()).toBe("Maya has the latest version");
     expect(h.button("Review")).toBeUndefined();
     await h.click(more);
     await h.click("See feedback");
@@ -330,7 +337,7 @@ it("keeps a way back to feedback that was looked at", async () => {
 it.each([
     ["suggestion", false, "Accept or reject the suggestions in Google Docs first."],
     ["suggestion", true, "Accept or reject the suggestions in Google Docs first."],
-    ["edit", false, "The Google Doc isn’t the same as v2. Send it first."],
+    ["edit", false, "The Google Doc isn’t the same as your text. Send it first."],
     ["edit", true, "Use or leave the edits first."],
 ] as const)("says why a version with an open %s can't be agreed yet (older journal: %s)", async (kind, plain, why) => {
     await h.open({ version: 2, sent: 2 });
@@ -366,16 +373,16 @@ describe("feedback the owner was shown before", () => {
 
     it("isn't asked about again after a send", async () => {
         await looked();
-        expect(h.line()).toBe("Maya has v2, you’re on v4");
+        expect(h.line()).toMatch(/^Your text .+, Maya’s copy .+$/);
         await h.click(more);
         expect(menu()).toContain("See feedback");
         await act(async () => {
             document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         });
-        await h.click("Send v4");
+        await h.click("Send");
         await h.wait(40);
         expect(h.sent("POST", /seen$/).map(({ body }) => body)).toMatchObject([{ point_ids: [], mark_all: false }]);
-        expect(h.dialog()).toContain("Send v4 to Maya?");
+        expect(h.dialog()).toContain("Send your text to Maya?");
     });
 
     it("counts only what is new beside it", async () => {
@@ -397,7 +404,7 @@ describe("feedback the owner was shown before", () => {
                 : how === "incomplete"
                   ? { status: 200, body: { shown_revision: null, seen_revision: 1 } }
                   : { status: 409, body: { error: "changed_since" } };
-        await h.click("Send v4");
+        await h.click("Send");
         await h.wait(40);
         expect(h.dialog()).toContain("Maya’s feedback");
     });
@@ -406,7 +413,7 @@ describe("feedback the owner was shown before", () => {
 it.each([
     ["feedback_too_large", "There’s too much feedback to check here."],
     ["send_again_first", "Send the document once more first."],
-    ["changed_since", "The Google Doc isn’t the same as v2. Send it first."],
+    ["changed_since", "The Google Doc isn’t the same as your text. Send it first."],
     ["suggestions_pending", "Accept or reject the suggestions in Google Docs first."],
 ])("says why the journal won't take an agreement: %s", async (code, why) => {
     await h.open({ version: 2, sent: 2 });
@@ -420,10 +427,10 @@ it.each([
     await h.click(more);
     expect(menu()).toContain(`Mark as agreed${why} (off)`);
     // The one of these a tap here can settle, though nothing newer was drafted.
-    if (code !== "changed_since") return expect(menu()).not.toContain("Send v2 again");
-    await h.click("Send v2 again");
+    if (code !== "changed_since") return expect(menu()).not.toContain("Send again");
+    await h.click("Send again");
     await h.wait(30);
-    expect(h.dialog()).toContain("Send v2 to Maya?");
+    expect(h.dialog()).toContain("Send your text to Maya?");
 });
 
 it("keeps Google history separate and omits the author for an older publication", async () => {
@@ -457,4 +464,29 @@ it("keeps Google history separate and omits the author for an older publication"
     expect(rows[1]?.querySelector("small")?.textContent).not.toContain(" · ");
     expect(rows[1]?.textContent).toContain("Sent to Sam");
     expect(h.inDialog("Go back to this version")).toBeUndefined();
+});
+
+it("tells two texts apart as shortly as it can", () => {
+    jest.useFakeTimers({ now: new Date(2026, 5, 10, 15, 10) });
+    try {
+        const at = (day: number, hour: number, minute = 0) => new Date(2026, 5, day, hour, minute).getTime();
+        const today = at(10, 15, 10);
+        expect(textTimes(today, at(8, 9))).toEqual([formatClockTime(today), formatShortDate(at(8, 9))]);
+        expect(
+            textTimes(at(8, 11), at(8, 9))?.every((time, index) =>
+                time.includes(formatClockTime(at(8, 11 - 2 * index))),
+            ),
+        ).toBe(true);
+        expect(textTimes(today, at(10, 15, 10))).toBeUndefined();
+        expect(textTimes(today, undefined)).toBeUndefined();
+        expect(textTime(new Date(2025, 11, 28).getTime())).toContain("2025");
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+it("says which text is newer where the times can't be read", async () => {
+    h.before = (_, path) => (path.endsWith("/history") ? { status: 503, body: {} } : undefined);
+    await h.open({ version: 4, sent: 2 });
+    expect(h.line()).toBe("Your text is newer than Maya’s copy");
 });

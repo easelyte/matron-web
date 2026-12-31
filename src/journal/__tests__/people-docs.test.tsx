@@ -166,11 +166,11 @@ async function open(events: JournalEvent[], docs: object[], overrides: Partial<C
 const said = (element: HTMLElement | null): string | undefined => element?.textContent?.replaceAll("\u00a0", " ");
 
 test.each([
-    ["me", "v3 · You · 2:16 PM"],
-    ["my_agent", "v3 · Claude · 2:16 PM"],
-    ["peer", "v3 · Priya · 2:16 PM"],
-    ["peer_agent", "v3 · Priya's agent · 2:16 PM"],
-    ["other", "v3 · Edited earlier · 2:16 PM"],
+    ["me", "You · 2:16 PM"],
+    ["my_agent", "Claude · 2:16 PM"],
+    ["peer", "Priya · 2:16 PM"],
+    ["peer_agent", "Priya's agent · 2:16 PM"],
+    ["other", "Edited earlier · 2:16 PM"],
 ])("the card says who changed it last: %s", async (last_by, line) => {
     const view = await open([plan], [{ ...mine, last_by }]);
     expect(said(view.card())).toBe(`Launch plan${line}`);
@@ -178,7 +178,7 @@ test.each([
 });
 
 test.each([
-    ["mine_only", { ...mine, share_id: null, state: "mine_only" }, "Launch planv3 · Only you · 2:16 PM", "BUTTON"],
+    ["mine_only", { ...mine, share_id: null, state: "mine_only" }, "Launch planOnly you · 2:16 PM", "BUTTON"],
     ["ended", { id: "cd_1", share_id: "sh_1", yours: false, state: "ended" }, "DocumentNo longer shared", "DIV"],
     ["paused", { id: "cd_1", share_id: "sh_1", yours: false, state: "paused" }, "DocumentSharing is paused", "DIV"],
     [
@@ -202,11 +202,11 @@ test("a document that went with the chat says that the chat ended", async () => 
 
 test("a document that can only be commented on says who can", async () => {
     const view = await open([plan], [{ ...mine, role: "comment" }]);
-    expect(said(view.card())).toBe("Launch planv3 · Claude · 2:16 PM · Priya can comment");
+    expect(said(view.card())).toBe("Launch planClaude · 2:16 PM · Priya can comment");
     view.answer([{ ...mine, doc_id: undefined, yours: false, role: "comment", last_by: "peer" }]);
     await view.frame({ kind: "docs" });
     await view.settle(400);
-    expect(said(view.card())).toBe("Launch planv3 · Priya · 2:16 PM · You can comment");
+    expect(said(view.card())).toBe("Launch planPriya · 2:16 PM · You can comment");
 });
 
 test("a full list of 100 documents is listed whole", async () => {
@@ -228,7 +228,7 @@ test("a new version changes the card where it is, and the list is read once for 
     await view.frame({ kind: "docs_share", op: "refresh" });
     await view.settle(400);
     expect(view.reads()).toBe(2);
-    expect(said(view.card())).toContain("v4 · Priya");
+    expect(said(view.card())).toContain("Priya");
     expect(view.card()).toBe(place);
     const rows = [...view.node.querySelectorAll(".mj_PeopleMessage")];
     expect(rows.findIndex((item) => item.contains(place))).toBe(1);
@@ -303,7 +303,7 @@ test("a card newer than the list is loading, not unreachable", async () => {
     await view.settle(50);
     expect(last()).toBe("DocumentLoading…");
     await act(async () => answer());
-    expect(last()).toContain("Budgetv3");
+    expect(last()).toContain("Budget");
 });
 
 test("the header lists the documents that can be opened", async () => {
@@ -313,7 +313,7 @@ test("the header lists the documents that can be opened", async () => {
     expect(view.header()?.getAttribute("aria-label")).toBe("Docs, 2 in this chat");
     await view.click(view.header()!);
     const items = [...view.node.querySelectorAll<HTMLElement>(".mn_DocsMenu .mn_DocRow")].map(said);
-    expect(items).toEqual(["Launch planv3 · Claude · 2:16 PM", "Pricesv3 · Priya · 2:16 PM"]);
+    expect(items).toEqual(["Launch planClaude · 2:16 PM", "PricesPriya · 2:16 PM"]);
 });
 
 const sharing = {
@@ -460,7 +460,7 @@ test("the opened line shows a change as one small row", async () => {
     });
     const rows = [...fold.querySelectorAll("ol > li")];
     expect(rows).toHaveLength(2);
-    expect(rows[1].textContent).toBe("Launch plan · v2 · 2:16 PM");
+    expect(rows[1].textContent).toBe("Launch plan · 2:16 PM");
     expect(rows[1].querySelector(".mj_QuietLine")).not.toBeNull();
 });
 

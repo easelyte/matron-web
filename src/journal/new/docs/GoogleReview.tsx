@@ -229,14 +229,14 @@ export default function GoogleReview({
         <>
             {edit && (
                 <PillButton variant="outline" onClick={edit}>
-                    Edit v{version} first
+                    Edit first
                 </PillButton>
             )}
             <PillButton
                 disabled={busy || parked || !!value?.check_error || Object.keys(typed).length > 0}
                 onClick={send}
             >
-                {sendLabel(version, replies)}
+                {sendLabel(replies)}
             </PillButton>
         </>
     ) : (
@@ -266,7 +266,7 @@ export default function GoogleReview({
         const outcome = !wanted
             ? undefined
             : review.used_ids.includes(point.id)
-              ? `In v${version}`
+              ? "In the new version"
               : draft
                 ? ""
                 : "No change needed";
@@ -324,7 +324,7 @@ export default function GoogleReview({
                 {ready && (
                     <div className="mn_Google_ready">
                         <strong>
-                            v{version} is ready, with {review.used_ids.length} of {whose} {review.point_ids.length}{" "}
+                            A new version is ready, with {review.used_ids.length} of {whose} {review.point_ids.length}{" "}
                             {review.point_ids.length === 1 ? "point" : "points"}
                         </strong>
                         {!!review.changes?.length && (
@@ -345,8 +345,8 @@ export default function GoogleReview({
                 {moved && (
                     <div className="mn_Google_note" role="status">
                         <p>
-                            {one ? name : "Someone"} typed in the Google Doc while v{file.copied_version} was being
-                            sent. {look && "Look at it and mark it as seen. "}Then send once more.
+                            {one ? name : "Someone"} typed in the Google Doc while the last version was being sent.{" "}
+                            {look && "Look at it and mark it as seen. "}Then send once more.
                         </p>
                         <OutLink link={file.link}>Open in Google Docs</OutLink>
                     </div>

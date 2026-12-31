@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { YOUR_AGENT } from "../../agent-name";
 import { formatClockTime } from "../../date-format";
 import { ChevronRightIcon, FileIcon } from "../../icons";
 import type { DocSummary } from "./source";
@@ -19,11 +20,11 @@ export function DocRow({
     note,
     more,
 }: {
-    doc: Pick<DocSummary, "title" | "version" | "updated_at">;
+    doc: Pick<DocSummary, "title" | "updated_at">;
     agent?: string;
     /** Why there is no version to show. */
     note?: string;
-    /** Said after the version, who changed it and when. */
+    /** Said after who changed it and when. */
     more?: string;
     menu?: boolean;
     card?: boolean;
@@ -45,7 +46,7 @@ export function DocRow({
                 <strong>{doc.title}</strong>
                 <small>
                     {note ??
-                        `v${doc.version}\u00a0· ${agent ?? "Agent"}\u00a0· ${formatClockTime(doc.updated_at)}${more ? `\u00a0· ${more}` : ""}`}
+                        `${agent ?? YOUR_AGENT}\u00a0· ${formatClockTime(doc.updated_at)}${more ? `\u00a0· ${more}` : ""}`}
                 </small>
             </span>
             {onOpen && <ChevronRightIcon aria-hidden />}

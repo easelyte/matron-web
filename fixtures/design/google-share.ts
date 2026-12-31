@@ -127,6 +127,12 @@ export function googleJournal(sample: GoogleSample) {
             agreed: [],
         });
     const row = (version: number) => s.history.find((entry) => entry.version === version);
+    const pdf = () => ({
+        file_id: "g_1",
+        at: now,
+        to: googleEmail,
+        pdf_url: `/docs/${docId}/google/history/g_1/pdf`,
+    });
     if (sample.sent) {
         const people = sample.people ?? [{ email: googleEmail, role: "commenter" as const }];
         s.file = {
@@ -143,13 +149,7 @@ export function googleJournal(sample: GoogleSample) {
         };
         for (const version of new Set([2, sample.sent]))
             row(version)?.sent.push({ file_id: "g_1", at: row(version)!.updated_at, to: googleEmail });
-        if (sample.agreed)
-            row(sample.sent)?.agreed.push({
-                file_id: "g_1",
-                at: now,
-                to: googleEmail,
-                pdf_url: `/docs/${docId}/google/history/g_1/pdf`,
-            });
+        if (sample.agreed) row(sample.sent)?.agreed.push(pdf());
     }
     if (sample.feedback) {
         s.points = [
@@ -457,6 +457,7 @@ export function googleJournal(sample: GoogleSample) {
             return {
                 op: enqueue("agree", () => {
                     s.file = { ...s.file!, state: "agreed", agreed_version: s.file!.copied_version };
+                    row(s.file.copied_version)?.agreed.push(pdf());
                     return { view_only_complete: true };
                 }),
             };

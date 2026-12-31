@@ -70,7 +70,7 @@ async function passage(page, phone) {
     const field = page.locator(".mj_ComposerInput_input");
     const question = "What should we keep within reach instead?";
     await field.fill(question);
-    await page.getByRole("button", { name: "Packing plan v2 · Claude", exact: false }).click();
+    await page.getByRole("button", { name: "Packing plan Claude ·", exact: false }).click();
     const paragraph = pane.getByText(text, { exact: false });
     await expect(paragraph).toBeVisible();
     const download = pane.getByRole("button", { name: "Download document" });
@@ -188,7 +188,7 @@ try {
         await menu.screenshot({ path: path.join(shots, "header-menu-mac.png"), animations: "disabled" });
         await page.keyboard.press("Escape");
         await expect(trigger).toBeFocused();
-        await page.getByRole("button", { name: "Packing plan v2 · Claude", exact: false }).click();
+        await page.getByRole("button", { name: "Packing plan Claude ·", exact: false }).click();
         await expect(pane.getByRole("heading", { name: "Packing plan" })).toBeVisible();
         const chatBox = await chat.boundingBox();
         const paneBox = await pane.boundingBox();
@@ -213,13 +213,13 @@ try {
         await expect(pane.getByRole("heading", { name: "Budget" })).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(pane).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Packing plan v2 · Claude", exact: false })).toBeFocused();
+        await expect(page.getByRole("button", { name: "Packing plan Claude ·", exact: false })).toBeFocused();
 
         const tasks = page.getByRole("button", { name: /^Tasks and decisions/ });
         await tasks.click();
         await expect(page.locator(".mj_ChatTasks")).toBeVisible();
         await trigger.click();
-        await menu.getByRole("menuitem", { name: "Packing plan v2 · Claude", exact: false }).click();
+        await menu.getByRole("menuitem", { name: "Packing plan Claude ·", exact: false }).click();
         await expect(page.locator(".mj_ChatTasks")).toHaveCount(0);
         await expect(grip).toHaveAttribute("aria-valuenow", "390");
         await tasks.click();
@@ -240,7 +240,7 @@ try {
         const rows = sheet.getByRole("list", { name: "Documents" });
         await expect(rows.locator("strong")).toHaveText(titles);
         await screenshot(page, "tab-iphone");
-        await rows.getByRole("button", { name: "Packing plan v2 · Claude", exact: false }).click();
+        await rows.getByRole("button", { name: "Packing plan Claude ·", exact: false }).click();
         await expect(sheet).toHaveCount(0);
         const pane = page.getByRole("complementary", { name: "Document" });
         await expect(pane.getByRole("heading", { name: "Packing plan" })).toBeVisible();
@@ -287,7 +287,7 @@ try {
             width,
             true,
             async (page) => {
-                const row = { name: "Grandma’s trains v1 · Claude", exact: false };
+                const row = { name: "Grandma’s trains Claude ·", exact: false };
                 if (width < 600) {
                     await page.getByRole("button", { name: "Conversation actions" }).click();
                     await page.getByRole("menuitem", { name: "Media", exact: true }).click();
@@ -319,7 +319,7 @@ try {
     await fixture(320, true, async (page) => {
         await expect(page.getByRole("button", { name: "Docs, 3 in this chat" })).toHaveCount(0);
         await page.getByRole("button", { name: "Conversation actions" }).click();
-        await page.getByRole("menuitem", { name: "Packing plan v2 · Claude", exact: false }).click();
+        await page.getByRole("menuitem", { name: "Packing plan Claude ·", exact: false }).click();
         await expect(page.getByRole("complementary", { name: "Document" })).toBeVisible();
     });
 
