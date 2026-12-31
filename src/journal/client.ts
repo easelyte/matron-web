@@ -3418,21 +3418,6 @@ export class MatronJournalClient {
         };
     }
 
-    public async attachFiles(files: File[]): Promise<void> {
-        const gen = this.sessionGen;
-        const convoId = this.state.selectedConversationId;
-        if (!convoId) return;
-
-        for (const file of files) {
-            if (this.sessionGen !== gen) break;
-            try {
-                await this.sendAttachment(file, convoId);
-            } catch {
-                // Continue so one failed attachment does not block the rest of the batch.
-            }
-        }
-    }
-
     /**
      * Adds files to a conversation's attachment tray (the selected one by default). Picking, pasting
      * and dropping all land here; nothing uploads until the user sends.
@@ -8648,7 +8633,11 @@ export class MatronJournalClient {
         const peopleChatEnabled = flags.people_chat === 1;
         const features: Partial<ClientState> = {
             features: hello?.features,
-            ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
+            ...(hello && {
+                peopleChatEnabled,
+                peopleChatTo: flags.people_chat_to === 1,
+                peopleChatUnread: hello.people_chat_unread,
+            }),
             docsEnabled: flags.docs === true,
             projectShareEnabled: flags.project_share_v1 === true,
             docsShareEnabled: flags.docs_share_v1 === true,
@@ -8812,6 +8801,10 @@ export class MatronJournalClient {
                 agents: [...others, entry].sort((a, b) => a.device_id - b.device_id),
                 boxAvatars: this.mergeBoxAvatars([entry]),
             });
+            return;
+        }
+        if (frame.kind === "people_chat_unread") {
+            this.patch({ peopleChatUnread: frame.count });
             return;
         }
         if (frame.kind === "box_avatar") {

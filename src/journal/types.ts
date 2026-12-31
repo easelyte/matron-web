@@ -526,6 +526,7 @@ export interface JournalControlFrame {
         people_chat?: number;
         people_chat_to?: number;
         people_chat_session?: number;
+        people_chat_unread_v1?: boolean;
     };
     kind: "control";
     op: string;
@@ -546,6 +547,8 @@ export interface JournalControlFrame {
     coordinator_convo_id?: unknown;
     /** hello_ok: archive changes since the hello's `archive_since`; absent on an older journal. */
     archive?: unknown;
+    /** hello_ok with `people_chat_unread_v1`: how many people chats have something new. */
+    people_chat_unread?: number;
     /** hello_ok: marked-unread changes since the hello's `unread_marks_since`; absent on an older
      *  journal. */
     unread_marks?: unknown;
@@ -702,7 +705,13 @@ export interface JournalSharedFrame {
     owner?: SharedMission["owner"];
 }
 
+/** The new count of people chats with something new, whenever it changes. */
+export interface PeopleChatUnreadFrame {
+    kind: "people_chat_unread";
+    count: number;
+}
 export type ServerFrame =
+    | PeopleChatUnreadFrame
     | BoxIntegrationsFrame
     | IntegrationsSettingsFrame
     | DocsFrame
@@ -941,6 +950,9 @@ export interface ClientState {
     documentTarget?: { doc: string; chat: string; done: (found?: boolean) => boolean };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
+    /** The journal's count of people chats with something new (the Chats entry's number); 0 or
+     *  absent shows none. */
+    peopleChatUnread?: number;
     /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */
     peopleChatTo?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
