@@ -9284,7 +9284,9 @@ function Timeline({
                             );
                         }
                         if (row.kind === "event") {
-                            if (people) return people.row(row.event, row.key, row.continuation);
+                            // What the reader's own agent asks or shows in its session is drawn as in any chat.
+                            if (people && row.event.convo_id === state.selectedConversationId)
+                                return people.row(row.event, row.key, row.continuation);
                             return (
                                 <MemoEventRow
                                     key={row.key}
@@ -9294,7 +9296,7 @@ function Timeline({
                                     findMatches={findMatches}
 
                                     findMatch={findMatches?.get(row.event.seq)}
-                                    continuation={row.continuation}
+                                    continuation={row.continuation || !!people}
                                     lastInSection={row.lastInSection}
                                     voiceNoteWords={voiceNotes.words.get(row.event.seq)}
                                 />

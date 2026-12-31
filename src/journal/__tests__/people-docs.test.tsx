@@ -194,6 +194,12 @@ test.each([
     if (tag === "DIV") expect(view.header()).toBeNull();
 });
 
+test("a document that went with the chat says that the chat ended", async () => {
+    const ended = { conversations: [{ ...row, people_chat: { ...chat, state: "ended" as const } }] };
+    const view = await open([plan], [{ id: "cd_1", share_id: "sh_1", yours: false, state: "ended" }], ended);
+    expect(said(view.card())).toBe("DocumentThe chat ended, so this is no longer shared.");
+});
+
 test("a document that can only be commented on says who can", async () => {
     const view = await open([plan], [{ ...mine, role: "comment" }]);
     expect(said(view.card())).toBe("Launch planv3 · Claude · 2:16 PM · Priya can comment");

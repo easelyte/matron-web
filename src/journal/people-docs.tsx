@@ -271,6 +271,8 @@ export interface DocWords {
     /** What the reader's own agent is called. */
     agent: string;
     peer: string;
+    /** Whether the chat has ended, and with it what was shared in it. */
+    ended: boolean;
     open: (doc: PeopleDoc) => void;
 }
 
@@ -298,7 +300,9 @@ export function PeopleDocCard({
                 ready
                     ? undefined
                     : doc?.state === "ended"
-                      ? "No longer shared"
+                      ? words.ended
+                          ? "The chat ended, so this is no longer shared."
+                          : "No longer shared"
                       : doc?.state === "paused"
                         ? "Sharing is paused"
                         : !doc && (behind || status === "loading")

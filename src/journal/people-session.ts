@@ -18,6 +18,7 @@ import { JournalApi } from "./api";
 import type { ChatsSkin } from "./chats-look";
 import { hasOwnSession, type MatronJournalClient } from "./client";
 import type { TimelineRow } from "./components";
+import { capitalised } from "./people-chat-to";
 import { foldReleasedActions, readQueueCard } from "./queued-release";
 import { assembleTurns, bridgeTextKind, eventToStep, isOperatorEvent, markStopped, type Turn } from "./turn-assembly";
 import { enforceToolLogTtl } from "./types";
@@ -29,6 +30,8 @@ export interface OwnSession {
     /** Its conversation; absent until it has started once. */
     convo?: Conversation;
     running: boolean;
+    /** Which agent it is. */
+    kind?: string | null;
     /** What the timeline draws from: the chat with its session's events and what is live now. */
     state: ClientState;
 }
@@ -127,6 +130,7 @@ export function useOwnSession(
     return {
         convo,
         running: convo?.session_state === "running",
+        kind: rows.at(-1)?.agent_kind,
         state: {
             ...state,
             events: merged,
@@ -139,6 +143,13 @@ export function useOwnSession(
             }),
         },
     };
+}
+
+/** The journal takes the agents out of a chat that ended. Its session still says whose answers the reader's own are. */
+export function withOwnAgent(chat: PeopleChat, kind: OwnSession["kind"], events: readonly JournalEvent[]): PeopleChat {
+    if (chat.state !== "ended" || chat.agents.length || !kind) return chat;
+    const ref = String(events.filter(({ payload }) => payload.agent_ref).at(-1)?.payload.agent_ref);
+    return { ...chat, agents: [{ ref, name: capitalised(kind), mine: true, state: "active" }] };
 }
 
 /** What the session wrote or was told: in the chat itself already. */

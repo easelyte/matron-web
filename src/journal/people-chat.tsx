@@ -31,7 +31,7 @@ import {
 import { AskCard, askCards, askError, isTheirs, useAnswerAsks } from "./people-asks";
 import { boxBackToOwn, boxWritesTo, carriedFiles } from "./people-send";
 import { OwnAnswer, usedWords } from "./people-own-answer";
-import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
+import { placeTurns, sessionTurns, useOwnSession, withOwnAgent } from "./people-session";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
 import { useChatsSkin } from "./chats-look";
@@ -436,7 +436,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
         </div>
     );
     // Words the journal put in for a reader without cards, or that stand under the recording.
-    const parts = cards.length && (auto || spoken) ? cards : [text, ...cards];
+    const parts = cards.length && (auto || spoken || !body.trim()) ? cards : [text, ...cards];
     return parts.map((part, index) => (
         <Row
             key={part.key ?? index}
@@ -554,8 +554,13 @@ function Fold({
 /** What the reader's own agent told only them. */
 const isOwnAnswer = (event: JournalEvent): boolean => noticeKind(event) === "chat.private";
 
-function visible(event: JournalEvent): boolean {
-    return event.type === "text" && ["journal", "user", "agent", "person"].includes(event.sender.split(":", 1)[0]);
+function visible({ type, sender, payload }: JournalEvent): boolean {
+    return (
+        type === "text" &&
+        /^(journal|user|agent|person)(:|$)/.test(sender) &&
+        // Without words or anything with them it would be an empty bubble.
+        !!(String(payload.body ?? "").trim() || payload.docs || payload.files)
+    );
 }
 
 /** What the end of the chat does to the documents in it. */
@@ -607,7 +612,9 @@ export function PeopleScreen({
             : undefined;
     const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat; action?: Action }>();
     const header = useRef<HTMLElement>(null);
-    const current = response?.before === chat ? response.after : chat;
+    const latest = response?.before === chat ? response.after : chat;
+    const own = useOwnSession(client, state, latest);
+    const current = useMemo(() => withOwnAgent(latest, own?.kind, state.events), [latest, own?.kind, state.events]);
     const peer = peerOf(current);
     const online = state.connection === "online";
     const available = state.peopleChatEnabled === true;
@@ -618,7 +625,6 @@ export function PeopleScreen({
     const enabled = online && available && !failure?.readOnly;
     const session = state.session;
     const skin = useChatsSkin();
-    const own = useOwnSession(client, state, current);
     const hasSession = !!own;
     const { convo: ownConvo, running = false } = own ?? {};
     const shown = own?.state ?? state;
@@ -696,8 +702,8 @@ export function PeopleScreen({
     );
     const [openDoc, docWindow] = useDocWindow(client, session, peer.name, askAgent);
     const docWords = useMemo<DocWords>(
-        () => ({ agent: capitalised(ownAgentName(current)), peer: peer.name, open: openDoc }),
-        [current, peer.name, openDoc],
+        () => ({ agent: capitalised(ownAgentName(current)), peer: peer.name, ended, open: openDoc }),
+        [current, peer.name, ended, openDoc],
     );
 
     const act = async (action: Action): Promise<void> => {
@@ -836,13 +842,12 @@ export function PeopleScreen({
     const timeline = useMemo<PeopleTimeline>(() => {
         const row: PeopleTimeline["row"] = (event, key, continuation) => {
             if (changedDoc(event)) return <DocChange key={key} event={event} docs={docs.byId} />;
-            if (isOwnAnswer(event)) {
-                const agent = current.agents.find(({ ref, mine }) => mine && ref === event.payload.agent_ref);
+            if (isOwnAnswer(event))
                 return (
                     <OwnAnswer
                         key={key}
                         event={event}
-                        name={agent ? agentName(agent) : "Your agent"}
+                        name={capitalised(ownAgentName(current))}
                         text={String(event.payload.body ?? "")}
                         peer={peerOf(current).name}
                         used={usedWords(event.payload.used)}
@@ -863,7 +868,6 @@ export function PeopleScreen({
                             ))}
                     </OwnAnswer>
                 );
-            }
             const message = (
                 <PeopleMessage
                     key={key}

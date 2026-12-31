@@ -278,6 +278,49 @@ async function checkDocumentAndFiles(width, theme) {
     }
 }
 
+/** What the agent asks and shows is drawn as in any chat, and folded work says what went wrong in it. */
+async function checkSessionEvents(width, theme) {
+    const scene = async (variant, check) => {
+        const { context, page, errors } = await visit(width, theme, variant);
+        try {
+            await check(page.locator(".mj_ChatView_messageList"), page);
+            for (const row of await page.locator(".mj_ChatView_messageList .mj_EventTile").all())
+                assert.ok((await row.innerText()).trim(), `${variant}: an empty row`);
+            await page.screenshot({ path: `${shots}/${variant}-${width}-${theme}.png` });
+            assert.deepEqual(errors, []);
+        } finally {
+            await context.close();
+        }
+    };
+    for (const [variant, agent, peer] of [
+        ["session-woken", "Claude", "Priya"],
+        ["session-woken-priya", "Codex", "Sam"],
+    ])
+        await scene(variant, async (list) => {
+            const card = list.locator(".mj_PromptCard");
+            await card
+                .getByText(`${agent} used private files for this. Change “Launch plan”? ${peer} can see it.`)
+                .waitFor();
+            assert.deepEqual(await card.getByRole("button").allInnerTexts(), ["Allow", "Deny"]);
+            await list.locator(".mj_EventTile_systemNotice", { hasText: "Session was idle" }).waitFor();
+            assert.equal(await list.locator(".mj_PeopleMessage").count(), 1);
+        });
+    await scene("session-refused", async (list) => {
+        const headers = list.locator(".mj_TurnCard_metaVisible");
+        await headers.nth(1).waitFor();
+        assert.deepEqual(await headers.allTextContents(), [
+            "2 steps · 1 step refused · Wrote “Launch plan”",
+            "Last step failed · Read 1 file",
+        ]);
+    });
+    await scene("session-ended-priya", async (list) => {
+        const line = list.getByText("The chat ended, so this is no longer shared.");
+        await line.waitFor();
+        assert.ok(await line.evaluate((node) => node.scrollWidth <= node.clientWidth), "ended: the line is cut off");
+        await list.locator(".mj_SenderName_displayName", { hasText: "Codex" }).waitFor();
+    });
+}
+
 async function checkNewSurfaces(width) {
     const phone = width === 390;
     const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
@@ -767,6 +810,7 @@ try {
         await checkRecipient(width);
         await checkSession(width, width === 390 ? "dark" : "light");
         await checkDocumentAndFiles(width, width === 390 ? "light" : "dark");
+        await checkSessionEvents(width, "light");
         await checkNewSurfaces(width);
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {

@@ -223,6 +223,57 @@ test("a question is answered in the session", async () => {
     expect(reply).toHaveBeenCalledWith(3, "New", undefined, "work");
 });
 
+describe.each(["quiet", "standard"] as const)("in the display mode %s", (display_mode) => {
+    const userSettings = { notices: true, display_mode };
+    const woken = work(3, "text", {
+        body: "⏳ Session was idle — auto-resuming it now…",
+        notice: { kind: "resume", summary: "Session resumed" },
+    });
+    const sending = work(4, "text", { body: "📬 Sending 1 queued message" });
+
+    test.each(["claude", "codex"])("everything the session of %s shows is drawn as what it is", async (kind) => {
+        const [mine, peer] = chat.agents;
+        const agents = [{ ...mine, name: kind, session: { ...mine.session!, kind } }, peer];
+        const options = [
+            { label: "Allow once", value: "perm:1:allow" },
+            { label: "Deny", value: "perm:1:deny" },
+        ];
+        const events = [
+            told,
+            woken,
+            sending,
+            work(5, "prompt", { question: "Change “Launch plan”? Priya can see it.", options }),
+            work(6, "permission_request", { tool_name: "Bash", description: "Send the list", options }),
+            work(7, "file", { blob_ref: "list", name: "prices.zip", content_type: "application/zip", size: 9 }),
+            work(8, "text", { body: " " }),
+        ];
+        const check = async (view: Awaited<ReturnType<typeof open>>) => {
+            expect(view.timeline()).toContain("Change “Launch plan”? Priya can see it.");
+            expect(view.node.querySelectorAll(".mj_ChatView_messageList .mj_PromptCard")).toHaveLength(2);
+            expect(view.timeline()).toContain("prices.zip");
+            // Only the reader's own message is one, and nothing is an empty bubble.
+            expect(view.node.querySelectorAll(".mj_PeopleMessage")).toHaveLength(1);
+            for (const bubble of view.node.querySelectorAll(".mj_ChatView_messageList .mj_EventTile"))
+                expect(bubble.textContent?.trim()).toBeTruthy();
+            // As in any chat: small lines, and none in Quiet.
+            expect(view.timeline().includes("queued message")).toBe(display_mode === "standard");
+            const reply = jest.spyOn(view.client, "sendPromptReply").mockReturnValue(true);
+            await view.press("Deny", view.node.querySelector('[data-event-id="5"]')!);
+            expect(reply).toHaveBeenCalledWith(5, "perm:1:deny", undefined, "work");
+        };
+        const live = await open([ask], { events: [told], state: "running" }, { userSettings }, { agents });
+        await live.works(events, "waiting");
+        await check(live);
+        await close!();
+        await check(await open([ask], { events, state: "waiting" }, { userSettings }, { agents }));
+    });
+});
+
+test("a message without words or anything with it isn't drawn", async () => {
+    const view = await open([ask, event(2, "agent:chat", " ", { to: "own", agent_ref: "pa_mine" }), post]);
+    expect(view.rows()).toHaveLength(2);
+});
+
 test("a message the agent will read later shows once: its card says it waits, and goes once it was read", async () => {
     const queued = work(5, "prompt", {
         kind: "queued_release",
@@ -401,6 +452,17 @@ test("while the agent answers as it did before sessions the screens are the olde
     await view.patch({ conversations: [{ ...row, people_chat: { ...chat, ...older, state: "ended" } }] });
     await view.settle();
     expect(view.node.querySelector(".mn_StepsCard")).not.toBeNull();
+});
+
+test.each([
+    ["codex", "Codex"],
+    ["claude", "Claude"],
+])("in a chat that ended the agent keeps its name: %s", async (agent_kind, name) => {
+    // The journal lists no agents there any more.
+    const rows = [{ ...sessionRow(), agent_kind }];
+    const view = await open([ask, post, own(21)], { events: [told], rows }, {}, { state: "ended", agents: [] });
+    const names = [...view.node.querySelectorAll(".mj_ChatView_messageList .mj_SenderName_displayName")];
+    expect(names.map((item) => item.textContent)).toEqual([name, name]);
 });
 
 test("a session and its helpers are in no list, and a link to one opens its chat", async () => {

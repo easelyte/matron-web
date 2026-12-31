@@ -9,7 +9,8 @@ Please see LICENSE files in the repository root for full details.
  * A people chat where the reader's own agent is a session (`&peopleChat=session-…`): two people
  * change one document, each through their own agent (`doc`), or make a price list and ask the
  * other's agent for more (`price`). These are Sam's side; `doc-priya` and `price-priya` are the same
- * moment on Priya's. `price-more` has three requests in a row. `far` sends files to someone on
+ * moment on Priya's. In `woken` the agent asks before its first step, right after its session was
+ * started again; in `refused` one of its steps was refused; in `ended` the chat is over. `price-more` has three requests in a row. `far` sends files to someone on
  * another server. `parts` is the work of ./harmony, for the comparison with a normal chat.
  */
 
@@ -185,6 +186,47 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
         }
     }
 
+    if (scene === "woken") {
+        const line = { kind: "resume", summary: "Session resumed" };
+        const options = [
+            { label: "Allow", value: "perm:1:allow" },
+            { label: "Deny", value: "perm:1:deny" },
+        ];
+        say(2, `user:${me}`, "put last year's budget in the plan", { to: "own" });
+        work(3, "text", { body: "⏳ Session was idle — auto-resuming it now…", notice: line });
+        work(3, "prompt", {
+            question: `${chat.agents[0].name} used private files for this. Change “Launch plan”? ${peer} can see it.`,
+            options,
+        });
+    }
+
+    if (scene === "refused") {
+        documents.push(plan);
+        say(2, "user:Sam", "Write a launch plan for us", { to: "own" });
+        work(3, "tool_output", { command: "cat notes.md", exit_code: 1, denied: true, output: "" });
+        work(3, "text", { body: "📄", step: { tool: "mcp__ask-user__docs_create", description: "Launch plan" } });
+        say(4, "agent:chat", "Here's the plan. I couldn't read your notes.", { ...mine, docs: [{ id: "cd_plan" }] });
+        say(6, "user:Sam", "check the numbers", { to: "own" });
+        work(7, "tool_output", { command: "cat prices.md", exit_code: 0, output: "" });
+        work(7, "tool_output", { command: "cat costs.md", exit_code: 1, output: "" });
+        say(8, "agent:chat", "I could not find the costs.", mine);
+    }
+
+    if (scene === "ended") {
+        // The journal lists no agents and no titles any more.
+        chat.state = "ended";
+        chat.agents = [];
+        documents.push({ id: "cd_plan", share_id: "sh_plan", yours: false, state: "ended" });
+        say(4, "person:Sam", "Here's the plan. Change anything you like.", { ...theirs, docs: [{ id: "cd_plan" }] });
+        say(11, "user:Priya", "add our prices to it", { to: "own" });
+        work(12, "text", {
+            body: "📄",
+            step: { tool: "mcp__ask-user__docs_shared_edit", description: "Launch plan" },
+        });
+        say(12, "agent:chat", "Your prices are in, under Packages.", mine);
+        say(20, "journal", "Sam ended the chat.", { notice: "chat.ended" });
+    }
+
     if (scene === "parts") {
         const { ask, steps, answer, file, thanks, mine: own, more, stopped } = HARMONY_WORK;
         say(2, "user:Sam", ask, { to: "own" });
@@ -205,7 +247,8 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
         chat_kind: undefined,
         people_chat: undefined,
         people_chat_session: chat.id,
-        session_state: "done",
+        session_state: scene === "woken" ? "waiting" : "done",
+        agent_kind: session.kind,
         last_seq: seq,
     };
     client.peopleSessions = () => [hidden];
