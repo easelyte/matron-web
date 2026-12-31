@@ -10,6 +10,7 @@ import { PeopleCardView, parsePeopleCard, PromptPeopleGlyph, type PeopleCard } f
 import { HandoverSection } from "../../handover-card";
 import { JournalApiError } from "../../api";
 import { asString, type JournalEvent, type GrantAnswer } from "../../types";
+import { useLook } from "../../look";
 import "./sharing.pcss";
 import { displayAddress } from "./address";
 import { ProjectShareWarning } from "./ProjectShareWarning";
@@ -56,6 +57,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     // With sharing off a waiting project offer can still be declined, not accepted.
     const offerOff = wholeProject && !client.getSnapshot().projectShareEnabled;
     const projectTitle = valueOf(payload.subject, "title");
+    const projectsLook = useLook("projects");
     const preview = payload.preview as Partial<import("../../types").ProjectSharePreview> | undefined;
     useEffect(() => {
         if (handover) return;
@@ -254,6 +256,13 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                                 : outcome}
                     </div>
                 ))}
+            {wholeProject && !out && status === "active" && projectsLook === "new" && (
+                <footer className="mn_SharingActions">
+                    <button className="mn_SharingPrimary" onClick={() => client.openSharedProject(id)}>
+                        Open project
+                    </button>
+                </footer>
+            )}
             {error && (
                 <div className="mn_SharingError" role="alert">
                     {error}

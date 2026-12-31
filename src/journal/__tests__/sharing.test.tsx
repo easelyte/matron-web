@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
+import { setLook } from "../look";
 import { JournalApiError } from "../api";
 import { NewSharingCard } from "../new/sharing/SharingCard";
 import { parsePeopleCard } from "../people-card";
@@ -215,4 +216,21 @@ it("offers only Decline on a waiting project offer once sharing projects is off"
     expect(button("Accept")).toBeUndefined();
     expect(button("Decline")).toBeTruthy();
     expect(container.textContent).toContain("Sharing whole projects is off");
+});
+
+it("offers to open an accepted project from its card", async () => {
+    setLook("projects", "new");
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, subject_kind: "project" });
+    jest.spyOn(client, "answerGrant").mockResolvedValue({ ...grant, subject_kind: "project", state: "active" });
+    const open = jest.spyOn(client, "openSharedProject").mockImplementation(() => undefined);
+    await renderCard({
+        ...event,
+        payload: { ...event.payload, subject: { kind: "project", title: "Release checklist", num: 1 } },
+    });
+    expect(button("Open project")).toBeUndefined();
+    await click("Accept");
+    await click("Open project");
+    expect(open).toHaveBeenCalledWith(grant.id);
+    localStorage.clear();
 });

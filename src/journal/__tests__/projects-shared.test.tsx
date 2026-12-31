@@ -518,3 +518,32 @@ it("reads the shares again on return when one changed while the screen was away"
     await mount(client);
     expect(client.fetchSharedMissions).toHaveBeenCalledTimes(2);
 });
+
+it("opens on the tab with something in it for an account with nothing of its own", async () => {
+    const client = sharedClient([]);
+    Object.assign(client, { state: { ...client.getSnapshot(), projects: [] } });
+    jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
+    await act(async () => root.render(<ProjectsMount client={client} projects={[]} missions={[]} now={NOW} />));
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Viewer");
+    expect(texts(".mn_PxCard_title")).toContain("Release checklist");
+    // A tab the user picks stays picked.
+    await tab("Owner");
+    await act(async () => root.render(<ProjectsMount client={client} projects={[]} missions={[]} now={NOW + 1} />));
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Owner");
+});
+
+it("keeps the Owner tab for an account with projects of its own", async () => {
+    const client = sharedClient([]);
+    jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
+    await mount(client);
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Owner");
+});
+
+it("opens the shared project its card asked for", async () => {
+    const client = sharedClient([]);
+    jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
+    client.openSharedProject(emptyGrant.id);
+    await mount(client);
+    expect(container.querySelector(".mn_PageHead h1")?.textContent).toBe("Release checklist");
+    expect(client.sharedProjectWanted).toBeNull();
+});

@@ -3795,6 +3795,14 @@ export class MatronJournalClient {
     // `itemId`/`missionId`: a number selects that row; `null` explicitly CLEARS that selection
     // (mutual exclusion — see openTrackerItem/openTrackerMission); `undefined` preserves the prev
     // selection. `null ?? prev` would resolve to prev, so the clear needs the explicit === null arm.
+    /** The grant of a shared project Projects should open when it next shows. */
+    public sharedProjectWanted: string | null = null;
+
+    public openSharedProject(grantId: string): void {
+        this.sharedProjectWanted = grantId;
+        this.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
+    }
+
     public openTrackerView(
         opts: {
             view?: TrackerViewState["view"];
