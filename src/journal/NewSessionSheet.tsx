@@ -12,6 +12,7 @@ import { type RowWake, wakeUntilAnswer } from "./box-wake";
 import type { MatronJournalClient } from "./client";
 import { CloseIcon } from "./icons";
 import { BoxUsage } from "./new-session-ui";
+import { readLastChoices, remembersLastChoices } from "./new-session";
 import { formatSampleAge } from "./status";
 import type { DeviceDTO, NewSessionOffer, StartOption, StartSessionPicks } from "./types";
 import { useFocusTrap } from "./use-focus-trap";
@@ -203,7 +204,20 @@ export function NewSessionSheet({
                     ) {
                         return;
                     }
-                    setPicks((current) => prunePicks(offer, current));
+                    const session = client.getSnapshot().session;
+                    if (remembersLastChoices(session)) {
+                        const last = readLastChoices(session, agent.device_id);
+                        setWorkdir(offer.folders.find((folder) => folder.path === last?.folder)?.path ?? "");
+                        setPicks(
+                            prunePicks(offer, {
+                                agent: last?.agent ?? null,
+                                model: initialModel ?? last?.model ?? null,
+                                effort: last?.effort ?? null,
+                            }),
+                        );
+                    } else {
+                        setPicks((current) => prunePicks(offer, current));
+                    }
                     transition({ ...current, offer });
                 },
                 () => {
@@ -221,7 +235,7 @@ export function NewSessionSheet({
                 },
             );
         },
-        [client, transition],
+        [client, initialModel, transition],
     );
 
     const loadAgents = useCallback((): void => {
