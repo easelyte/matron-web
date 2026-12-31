@@ -52,13 +52,17 @@ async function rows(locator) {
             const tile = row.querySelector(".mn_IntegrationLogo")?.getBoundingClientRect();
             const mark = row.querySelector(".mn_IntegrationLogo img")?.getBoundingClientRect();
             const text = row.querySelector(".mj_SettingsSheet_switchText .mj_SettingsSheet_help");
+            const name = row.querySelector("strong");
+            const line = getComputedStyle(row, "::before");
             return {
                 height: rect.height,
                 font: css.fontSize,
                 help: text && getComputedStyle(text).fontSize,
                 padding: [css.paddingBlockStart, css.paddingInlineStart],
                 gap: css.columnGap,
-                divider: css.boxShadow,
+                weight: name && getComputedStyle(name).fontWeight,
+                divider: line.content === "none" ? null : parseFloat(line.left),
+                textStart: name && name.getBoundingClientRect().left - rect.left,
                 tile: tile?.width,
                 mark: mark?.width,
                 centered:
@@ -145,6 +149,22 @@ try {
                             metrics.every((m) => m.centered && m.tile === 36 && (!m.mark || m.mark === 18)),
                         );
                         check(
+                            "row height as drawn",
+                            metrics.every((m) => Math.abs(m.height - (phone ? 56 : 48)) <= 0.5),
+                        );
+                        check(
+                            "semibold names, dividers from the text",
+                            metrics.every(
+                                (m) =>
+                                    m.weight === "600" &&
+                                    (m.divider === null || Math.abs(m.divider - m.textStart) <= 0.5),
+                            ),
+                        );
+                        check(
+                            "8 px logo gap",
+                            metrics.every((m) => m.gap === "8px"),
+                        );
+                        check(
                             "44 px row targets",
                             metrics.every((m) => m.height >= 44),
                         );
@@ -159,11 +179,10 @@ try {
                                     (m) =>
                                         m.font === reference.font &&
                                         m.help === reference.help &&
-                                        m.padding.join() === reference.padding.join() &&
-                                        m.gap === reference.gap,
+                                        m.padding.join() === reference.padding.join(),
                                 ),
                         );
-                        const note = list.getByText("This page only shows what's set up. Changing it here comes next.");
+                        const note = list.getByText("You can't change anything here yet.");
                         check(
                             "list fits in the visible pane",
                             await note.evaluate(
@@ -198,6 +217,17 @@ try {
                             "both agents on each box",
                             (await list.getByText("Claude", { exact: true }).count()) === 2 &&
                                 (await list.getByText("Codex", { exact: true }).count()) === 2,
+                        );
+                        check("one check time per box", (await list.getByText(/^Checked /).count()) === 2);
+                        const service = await rows(list.locator(".mj_SettingsSheet_rows .mj_SettingsSheet_row"));
+                        check(
+                            "service rows: semibold, dividers from the text",
+                            service.every(
+                                (m) =>
+                                    m.weight === "600" &&
+                                    m.height >= (phone ? 56 : 44) &&
+                                    (m.divider === null || Math.abs(m.divider - m.textStart) <= 0.5),
+                            ),
                         );
                         const link = list.getByRole("link", { name: "Connect or disconnect it on claude.ai" });
                         check(

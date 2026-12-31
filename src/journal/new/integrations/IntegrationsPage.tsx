@@ -13,13 +13,16 @@ import type { BoxIntegrationsFrame } from "../../types";
 import { EmptyState } from "../primitives/EmptyState";
 import { SearchCapsule } from "../primitives/primitives";
 import { DetailBack } from "../shell/BackHistory";
-import brandMarks from "./logos.json";
+import browser from "./logos/browser.svg";
+import calendar from "./logos/calendar.svg";
+import drive from "./logos/drive.svg";
+import gmail from "./logos/gmail.svg";
 import { applyBoxFrame, checkedLabel, collectRows, readBoxes, serviceSentence, type Box } from "./model";
 import "../settings/settings.pcss";
 import "./integrations.pcss";
 
-// Iconify Logos (CC0). Each image has its own SVG document and gradient IDs.
-const logos = new Map(Object.entries(brandMarks));
+// Iconify Logos (CC0). Separate files, fetched only when this page draws them.
+const logos = new Map(Object.entries({ gmail, calendar, drive, browser }));
 
 const descriptions = new Map([
     ["gmail", "Find and read your email"],
@@ -37,19 +40,15 @@ const aliases = new Map([
 ]);
 
 function Logo({ id, name }: { id: string; name: string }) {
-    const svg = logos.get(aliases.get(id) ?? id);
+    const src = logos.get(aliases.get(id) ?? id);
     return (
         <span className="mn_IntegrationLogo" aria-hidden="true">
-            {svg ? (
-                <img alt="" src={`data:image/svg+xml,${encodeURIComponent(svg)}`} />
-            ) : (
-                Array.from(name)[0]?.toUpperCase()
-            )}
+            {src ? <img alt="" src={src} /> : Array.from(name)[0]?.toUpperCase()}
         </span>
     );
 }
 
-function Group({ title, children }: { title?: string; children: React.ReactNode }) {
+function Group({ title, note, children }: { title?: string; note?: string; children: React.ReactNode }) {
     const id = useId();
     return (
         <section className="mj_SettingsSheet_group" aria-labelledby={title ? id : undefined}>
@@ -59,6 +58,7 @@ function Group({ title, children }: { title?: string; children: React.ReactNode 
                 </h3>
             )}
             <div className="mj_SettingsSheet_rows">{children}</div>
+            {note && <p className="mj_SettingsSheet_help">{note}</p>}
         </section>
     );
 }
@@ -82,7 +82,7 @@ function Row({
         <>
             <Logo id={id} name={name} />
             <span className="mj_SettingsSheet_switchText">
-                <span>{name}</span>
+                <strong>{name}</strong>
                 {description && <span className="mj_SettingsSheet_help">{description}</span>}
             </span>
             <span className="mj_SettingsSheet_help mn_IntegrationState" data-needs-key={needsKey || undefined}>
@@ -104,26 +104,26 @@ function Row({
 function ServiceBoxes({ boxes, id }: { boxes: Box[]; id: string }) {
     return (
         <>
-            {boxes.map((box) => (
-                <Group key={box.device_id} title={boxes.length > 1 ? box.name : undefined}>
-                    {(["claude", "codex"] as const).map((agent) => {
-                        const service = box.services.find((row) => row.id === id && row.agent === agent);
-                        return (
+            {boxes.map((box) => {
+                const reports = box.services.filter((row) => row.id === id);
+                const newest = Math.max(0, ...reports.map((row) => row.checked_at ?? 0)) || box.reported_at;
+                return (
+                    <Group
+                        key={box.device_id}
+                        title={boxes.length > 1 ? box.name : undefined}
+                        note={checkedLabel(box.reported_at === null ? null : newest)}
+                    >
+                        {(["claude", "codex"] as const).map((agent) => (
                             <div key={agent} className="mj_SettingsSheet_row">
                                 <div className="mj_SettingsSheet_switchText">
                                     <strong>{agent === "claude" ? "Claude" : "Codex"}</strong>
-                                    <span>{serviceSentence(service)}</span>
-                                    <span className="mj_SettingsSheet_help">
-                                        {checkedLabel(
-                                            box.reported_at === null ? null : (service?.checked_at ?? box.reported_at),
-                                        )}
-                                    </span>
+                                    <span>{serviceSentence(reports.find((row) => row.agent === agent))}</span>
                                 </div>
                             </div>
-                        );
-                    })}
-                </Group>
-            ))}
+                        ))}
+                    </Group>
+                );
+            })}
             {boxes.some((box) => box.services.some((row) => row.id === id && row.agent === "claude")) && (
                 <p className="mj_SettingsSheet_help">
                     <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer">
@@ -312,9 +312,7 @@ export function IntegrationsPage({ client, onClose }: { client: MatronJournalCli
                     {total > 0 && visibleServices.length + visibleTools.length === 0 && (
                         <EmptyState icon="search">No integrations match.</EmptyState>
                     )}
-                    <p className="mj_SettingsSheet_help">
-                        This page only shows what's set up. Changing it here comes next.
-                    </p>
+                    <p className="mj_SettingsSheet_help">You can't change anything here yet.</p>
                 </>
             )}
         </div>

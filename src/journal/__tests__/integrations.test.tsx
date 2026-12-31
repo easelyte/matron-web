@@ -21,6 +21,11 @@ import {
 } from "../new/integrations/model";
 import type { BoxIntegrationsFrame, ServerFrame } from "../types";
 
+jest.mock("../new/integrations/logos/browser.svg", () => "browser.svg");
+jest.mock("../new/integrations/logos/calendar.svg", () => "calendar.svg");
+jest.mock("../new/integrations/logos/drive.svg", () => "drive.svg");
+jest.mock("../new/integrations/logos/gmail.svg", () => "gmail.svg");
+
 const service: Service = {
     id: "gmail",
     name: "Gmail",

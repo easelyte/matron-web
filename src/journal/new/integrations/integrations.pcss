@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Integrations {
     display: flex;
     flex-direction: column;
-    gap: var(--matron-space-7);
+    gap: var(--matron-height-pill);
     padding-block-end: max(var(--matron-space-7), env(safe-area-inset-bottom, 0px));
 }
 
@@ -20,28 +20,50 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
 
+[data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_group {
+    gap: var(--matron-space-4);
+}
+
 [data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_groupTitle {
     color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
     text-transform: none;
     letter-spacing: normal;
     overflow-wrap: anywhere;
 }
 
-[data-look="new"] .mn_Integrations .mn_IntegrationRow {
-    justify-content: flex-start;
+/* Dividers start where the text does: past the padding, and past the logo in the list. */
+[data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_row {
+    --mn-integration-line: var(--mn-set-row-pad-x);
+
+    position: relative;
+    gap: var(--matron-space-4);
+    box-shadow: none;
 }
 
-[data-look="new"] .mn_IntegrationRow .mj_SettingsSheet_switchText {
+[data-look="new"] .mn_Settings .mn_Integrations .mn_IntegrationRow {
+    --mn-integration-line: calc(var(--mn-set-row-pad-x) + var(--matron-height-send) + var(--matron-space-4));
+}
+
+[data-look="new"] .mn_Integrations .mj_SettingsSheet_row + .mj_SettingsSheet_row::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    inset-inline-start: var(--mn-integration-line);
+    block-size: var(--matron-border-hair);
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Integrations strong {
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_Integrations .mj_SettingsSheet_switchText {
     flex: 1;
     overflow-wrap: anywhere;
 }
 
-[data-look="new"] .mn_IntegrationRow .mn_SetResult_chevron {
-    flex: none;
-}
-
-[data-look="new"] .mn_IntegrationRow .mn_IntegrationState {
-    text-align: end;
+[data-look="new"] .mn_IntegrationRow > :not(.mj_SettingsSheet_switchText) {
     flex: none;
 }
 
@@ -62,10 +84,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_IntegrationLogo img {
-    display: block;
     inline-size: var(--matron-size-glyph);
     block-size: var(--matron-size-glyph);
-    object-fit: contain;
 }
 
 [data-look="new"] .mn_IntegrationHero {
@@ -118,6 +138,14 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container shell (max-width: 599px) {
+    [data-look="new"] .mn_Integrations {
+        gap: var(--matron-type-page);
+    }
+
+    [data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_row {
+        min-height: calc(var(--matron-height-glass) + var(--matron-space-6));
+    }
+
     [data-shell="new"][data-tabbar="on"] .mj_App:has(.mn_Integrations[data-detail]) {
         padding-bottom: 0;
     }
