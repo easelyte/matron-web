@@ -51,7 +51,7 @@ export interface ProjectScreenProps extends Omit<
     returnFocus?: ProjectSection;
     onTransfer?: () => void;
     onShare?: () => void;
-    missionChats?: { id: string; title: string }[];
+    missionChats?: { id: string; title: string; kept_out?: boolean }[];
     onRefreshProjects?: () => void;
     onCreateMission?: (title: string, chat: string, key: string, share?: FilingShare) => Promise<string | null>;
     transferStatus?: DeferredStatus;
@@ -146,7 +146,9 @@ function ActionSheet({
         const create = props.onCreateMission;
         if (!create) return null;
         const rows = conflict ?? project.shared_with;
-        const notice = chat ? filingNotice(rows, undefined, !!conflict) : undefined;
+        // Once the server has disagreed, its list stands over what this app knows of the chat's box.
+        const origin = conflict ? undefined : props.missionChats?.find((row) => row.id === chat);
+        const notice = chat ? filingNotice(rows, origin, !!conflict) : undefined;
         return (
             <Sheet
                 busy={busy}
@@ -163,7 +165,7 @@ function ActionSheet({
                                 if (request.current?.title !== title || request.current.chat !== chat)
                                     request.current = { title, chat, key: crypto.randomUUID() };
                                 const { key } = request.current;
-                                void run(() => create(title, chat, key, filingShare(rows, setConflict)));
+                                void run(() => create(title, chat, key, filingShare(rows, setConflict, origin)));
                             }}
                         >
                             Create mission

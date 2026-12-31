@@ -19,6 +19,7 @@ import { ErrorView } from "../../error-view";
 import { bindSharedAttachmentScope } from "../file-preview/shared-scope";
 import { OwnerLocalFilesContext } from "../../markdown";
 import { useTasksLook } from "../../tasks-look";
+import { sharedMissionChanged, watchSharingReads } from "../sharing/share-model";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { ItemDetail } from "../../tracker/ItemDetail";
 import { ItemSkin } from "../../tracker/ItemSkin";
@@ -148,6 +149,16 @@ export function SharedItemPage({
             document.removeEventListener("visibilitychange", visible);
         };
     }, [gone, load, visible, deny]);
+    useEffect(
+        () =>
+            watchSharingReads(
+                client,
+                (frame) => sharedMissionChanged(frame, mission.id),
+                // A read already under way may predate the write: read once more after it.
+                () => void (read.pending ?? Promise.resolve()).then(load),
+            ),
+        [client, mission.id, read, load],
+    );
     const updatedAt = record?.item.updated_at;
     const waiting = !gone && sentAt !== undefined && sentAt === updatedAt;
     useEffect(() => {

@@ -24,7 +24,7 @@ import { weekRange } from "../projects/model";
 import { FilesGrid } from "./FilesGrid";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { sortMissions } from "./model";
-import { ProjectSectionFrame } from "./ProjectSectionFrame";
+import { KeptOut, ProjectSectionFrame } from "./ProjectSectionFrame";
 
 function ProjectPicture({
     media,
@@ -230,7 +230,10 @@ function Missions({ detail, now, onOpenMission }: ProjectSectionsProps): React.R
     const done = detail.missions.filter((mission) => mission.state === "closed");
     const row = (mission: Mission, status: string): React.ReactElement => (
         <button type="button" key={mission.id} onClick={() => onOpenMission(mission.num)}>
-            <strong>{mission.name?.trim() || mission.title}</strong>
+            <strong>
+                {mission.name?.trim() || mission.title}
+                <KeptOut project={detail.project} mission={mission} />
+            </strong>
             <small>{status}</small>
         </button>
     );

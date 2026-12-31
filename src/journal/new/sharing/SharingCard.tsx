@@ -10,6 +10,7 @@ import { PeopleCardView, parsePeopleCard, PromptPeopleGlyph, type PeopleCard } f
 import { HandoverSection } from "../../handover-card";
 import { JournalApiError } from "../../api";
 import { asString, type JournalEvent, type GrantAnswer } from "../../types";
+import { useLook } from "../../look";
 import "./sharing.pcss";
 import { displayAddress } from "./address";
 import { ProjectShareWarning } from "./ProjectShareWarning";
@@ -52,9 +53,11 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const share = card.kind === "mission_share";
     const room = card.kind === "person_room";
     const handover = card.handover;
-    const wholeProject =
-        client.getSnapshot().projectShareEnabled && share && valueOf(payload.subject, "kind") === "project";
+    const wholeProject = share && valueOf(payload.subject, "kind") === "project";
+    // With sharing off a waiting project offer can still be declined, not accepted.
+    const offerOff = wholeProject && !client.getSnapshot().projectShareEnabled;
     const projectTitle = valueOf(payload.subject, "title");
+    const projectsLook = useLook("projects");
     const preview = payload.preview as Partial<import("../../types").ProjectSharePreview> | undefined;
     useEffect(() => {
         if (handover) return;
@@ -152,11 +155,13 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const peer = out ? payload.grantee : payload.owner;
     const person = valueOf(peer, "address") || valueOf(payload.person, "address") || card.person;
     const address = displayAddress(person, client.getSnapshot().session?.serverUrl);
-    const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Can help" : "View only";
+    const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Editor" : "Viewer";
+    const raise = !out && payload.raise === true && payload.from_level === "read" && payload.level === "contribute";
+    const raiseWords = raise ? " You’re a Viewer now. This makes you an Editor." : "";
     const fields = [
         ...(share || handover ? [[out ? "To" : "From", address]] : []),
         ...(!wholeProject && card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
-        ...(share || handover ? [["Access", access + (handover ? "" : " · " + card.access)]] : []),
+        ...(share || handover ? [["Access", access]] : []),
         ...(card.why ? [["Why", card.why]] : []),
     ];
     const open = status === "open";
@@ -189,8 +194,8 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                     {wholeProject
                         ? out
                             ? `Claude wants to share the whole project “${projectTitle}” with ${valueOf(peer, "name") || card.person}`
-                            : `${valueOf(peer, "name") || card.person} wants to share the whole project “${projectTitle}” with you. You will see its ${preview?.missions ?? 0} missions, and new ones as they are added.`
-                        : card.headline}
+                            : `${valueOf(peer, "name") || card.person} wants to share the whole project “${projectTitle}” with you.${raiseWords || ` You will see its ${preview?.missions ?? 0} missions, and new ones as they are added.`}`
+                        : `${card.headline}${raiseWords && `.${raiseWords}`}`}
                 </p>
                 {wholeProject && out && preview && (
                     <ProjectShareWarning
@@ -208,23 +213,12 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                         {fields.map(([label, value]) => (
                             <React.Fragment key={label}>
                                 <dt>{label}</dt>
-                                <dd>
-                                    {label === "Access" ? (
-                                        <span className="mn_SharingAccess" aria-label={access}>
-                                            {["Read", "Contribute", "Gives it to you"].map((level) => (
-                                                <span key={level} data-selected={level === access}>
-                                                    {level}
-                                                </span>
-                                            ))}
-                                        </span>
-                                    ) : (
-                                        value
-                                    )}
-                                </dd>
+                                <dd>{value}</dd>
                             </React.Fragment>
                         ))}
                     </dl>
                 )}
+                {offerOff && open && !readOnly && <p>Sharing projects is off. You can only decline.</p>}
                 {handover && (
                     <HandoverSection
                         card={card}
@@ -240,9 +234,15 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
             {!handover &&
                 (open && !readOnly ? (
                     <footer className="mn_SharingActions">
-                        <button className="mn_SharingPrimary" disabled={busy} onClick={() => void answer("approve")}>
-                            {share && !out ? "Accept" : "Approve"}
-                        </button>
+                        {!offerOff && (
+                            <button
+                                className="mn_SharingPrimary"
+                                disabled={busy}
+                                onClick={() => void answer("approve")}
+                            >
+                                {share && !out ? "Accept" : "Approve"}
+                            </button>
+                        )}
                         <button disabled={busy} onClick={() => void answer("decline")}>
                             Decline
                         </button>
@@ -258,6 +258,13 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                                 : outcome}
                     </div>
                 ))}
+            {wholeProject && !out && status === "active" && projectsLook === "new" && (
+                <footer className="mn_SharingActions">
+                    <button className="mn_SharingPrimary" onClick={() => client.openSharedProject(id)}>
+                        Open project
+                    </button>
+                </footer>
+            )}
             {error && (
                 <div className="mn_SharingError" role="alert">
                     {error}

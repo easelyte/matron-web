@@ -558,13 +558,17 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
+[data-look="new"] div.mn_DoneRow_open {
+    cursor: auto;
+}
+
 [data-look="new"] .mn_DoneRow_title {
     font-size: var(--matron-type-body);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-body-ratio);
 }
 
-[data-look="new"] .mn_DoneRow_open:hover .mn_DoneRow_title {
+[data-look="new"] button.mn_DoneRow_open:hover .mn_DoneRow_title {
     text-decoration: underline;
     text-underline-offset: var(--matron-space-1);
 }

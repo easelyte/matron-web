@@ -306,6 +306,8 @@ export interface Conversation {
 export interface AgentRosterEntry {
     device_id: number;
     name: string;
+    /** A private box: a mission started there is kept out of a shared project. */
+    private?: boolean;
     tag_char?: string | null;
     avatar?: string | null;
 }
@@ -1478,6 +1480,8 @@ export interface TrackerItem {
     state: TrackerItemState;
     resolution: TrackerResolution | null;
     awaiting: TrackerAwaiting | null;
+    /** Set by the shared pages only: who the item waits on, when that is not the reader. */
+    waiting_for?: string;
     rank: number;
     title: string;
     body: string;
@@ -1741,6 +1745,8 @@ export interface MissionItemRef {
     kind: TrackerItemKind;
     state: TrackerItemState;
     awaiting: TrackerAwaiting | null;
+    /** As TrackerItem.waiting_for. */
+    waiting_for?: string;
     title: string;
     origin_convo_id: string;
     updated_at: number;
@@ -2319,7 +2325,10 @@ export function eventSnippet(type: string, payload: EventPayload): string {
         if (asString(payload.kind) === "agent_chat") return "🤝 Agent chat request";
         // Person-to-person asks: the journal's own snapshot strings, byte-exact for the same reason.
         if (asString(payload.kind) === "contact_request") return "🤝 Contact request";
-        if (asString(payload.kind) === "mission_share") return "🤝 Mission share request";
+        if (asString(payload.kind) === "mission_share")
+            return (payload.subject as { kind?: unknown } | undefined)?.kind === "project"
+                ? "🤝 Project share request"
+                : "🤝 Mission share request";
         if (asString(payload.kind) === "mission_handover") return "🤝 Hand-over request";
         if (asString(payload.kind) === "person_room") return "🤝 Room with another person";
         if (asString(payload.kind) === "session_share") return "🤝 Session share request";

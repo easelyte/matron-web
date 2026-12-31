@@ -3795,6 +3795,14 @@ export class MatronJournalClient {
     // `itemId`/`missionId`: a number selects that row; `null` explicitly CLEARS that selection
     // (mutual exclusion — see openTrackerItem/openTrackerMission); `undefined` preserves the prev
     // selection. `null ?? prev` would resolve to prev, so the clear needs the explicit === null arm.
+    /** The grant of a shared project Projects should open when it next shows. */
+    public sharedProjectWanted: string | null = null;
+
+    public openSharedProject(grantId: string): void {
+        this.sharedProjectWanted = grantId;
+        this.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
+    }
+
     public openTrackerView(
         opts: {
             view?: TrackerViewState["view"];
@@ -8732,6 +8740,8 @@ export class MatronJournalClient {
             if (!Number.isSafeInteger(frame.device_id) || typeof frame.name !== "string") return;
             const avatar = parseBoxAvatar(frame.avatar);
             const entry = {
+                // The frame says nothing about privacy: keep what the roster said.
+                private: this.state.agents.find((agent) => agent.device_id === frame.device_id)?.private,
                 device_id: frame.device_id,
                 name: frame.name,
                 tag_char: frame.tag_char ?? null,

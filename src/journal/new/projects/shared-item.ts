@@ -89,7 +89,7 @@ export function asSharedItem(
             ...item,
             ...NO_ANSWERS,
             // What waits for the owner is not waiting for the viewer.
-            awaiting: item.awaiting === "user" ? "agent" : item.awaiting,
+            ...(item.awaiting === "user" && { awaiting: "agent", waiting_for: personName(mission) }),
             created_by: filedBy === null ? "user" : "agent",
             contributor: undefined,
             origin_convo_id: "",
