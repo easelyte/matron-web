@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * when `look.for-you` is `new` (see TrackerPane).
  */
 
-import { isPeopleChatConsent } from "../../tracker/format";
+import { isAffirmativeAnswer, isPeopleChatConsent } from "../../tracker/format";
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
@@ -227,7 +227,7 @@ export function ForYouMount({
     const withOwnerChat = useCallback(
         (item: TrackerItem, mapped: ForYouItem): ForYouItem => {
             if (item.consent === "doc_share") return { ...mapped, shareCardId: item.id, kind: "notice" };
-            if (state.projectShareEnabled && item.consent === "share") {
+            if (item.consent === "share") {
                 const [headline, detail] = item.body.trim().split(/\n\s*\n/, 2);
                 if (headline.includes(" wants to share the whole project “")) {
                     mapped = {
@@ -237,6 +237,10 @@ export function ForYouMount({
                         wholeTitle: true,
                         projectShare: true,
                     };
+                    if (!state.projectShareEnabled) {
+                        mapped.latestMessage = "Sharing whole projects is off. You can only decline.";
+                        mapped.consentAnswers = mapped.consentAnswers?.filter((label) => !isAffirmativeAnswer(label));
+                    }
                 }
             }
             const ownerChat = itemOwnerChat(item, conversations, agents);

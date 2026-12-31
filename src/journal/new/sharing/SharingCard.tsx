@@ -52,8 +52,9 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const share = card.kind === "mission_share";
     const room = card.kind === "person_room";
     const handover = card.handover;
-    const wholeProject =
-        client.getSnapshot().projectShareEnabled && share && valueOf(payload.subject, "kind") === "project";
+    const wholeProject = share && valueOf(payload.subject, "kind") === "project";
+    // With sharing off a waiting project offer can still be declined, not accepted.
+    const offerOff = wholeProject && !client.getSnapshot().projectShareEnabled;
     const projectTitle = valueOf(payload.subject, "title");
     const preview = payload.preview as Partial<import("../../types").ProjectSharePreview> | undefined;
     useEffect(() => {
@@ -213,6 +214,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                         ))}
                     </dl>
                 )}
+                {offerOff && open && !readOnly && <p>Sharing whole projects is off, so this can’t be accepted now.</p>}
                 {handover && (
                     <HandoverSection
                         card={card}
@@ -228,9 +230,15 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
             {!handover &&
                 (open && !readOnly ? (
                     <footer className="mn_SharingActions">
-                        <button className="mn_SharingPrimary" disabled={busy} onClick={() => void answer("approve")}>
-                            {share && !out ? "Accept" : "Approve"}
-                        </button>
+                        {!offerOff && (
+                            <button
+                                className="mn_SharingPrimary"
+                                disabled={busy}
+                                onClick={() => void answer("approve")}
+                            >
+                                {share && !out ? "Accept" : "Approve"}
+                            </button>
+                        )}
                         <button disabled={busy} onClick={() => void answer("decline")}>
                             Decline
                         </button>

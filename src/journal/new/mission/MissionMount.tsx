@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
  * Connects the mission page to the live client.
  */
 
-import React, { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import React, { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore, useEffect } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import type { Feedback } from "../../feedback";
@@ -20,6 +20,7 @@ import type { MissionDetail, Milestone, Project } from "../../types";
 import { FeedbackToast } from "../primitives/primitives";
 import { useWaitingCard } from "../page/waiting";
 import { boardColumns, missionLink } from "./model";
+import { ownerSharesChanged, watchSharingReads } from "../sharing/share-model";
 import { ShareSurface } from "../sharing/entry";
 import { MissionScreen } from "./MissionScreen";
 
@@ -45,7 +46,16 @@ export function MissionMount({
 }): React.ReactElement {
     const { mission } = detail;
     const { projectShareEnabled } = client.getSnapshot();
-    const recipients = projects?.find((row) => row.id === mission.project_id)?.shared_with ?? project?.shared_with;
+    const listed = projects?.find((row) => row.id === mission.project_id);
+    // A listed project with no one on it is not shared, whatever an older read of this page said.
+    const recipients = listed ? listed.shared_with : project?.shared_with;
+    // With sharing off, the switch stands only while someone still has the project: read that again.
+    const stillShared = !projectShareEnabled && !!recipients?.length;
+    useEffect(() => {
+        if (!stillShared) return;
+        void client.loadProjects();
+        return watchSharingReads(client, ownerSharesChanged, () => void client.loadProjects());
+    }, [client, stillShared]);
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],

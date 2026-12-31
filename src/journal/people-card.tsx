@@ -239,7 +239,11 @@ export function parsePeopleCard(payload: EventPayload): PeopleCard | null {
             break;
         case "mission_share":
             label = "Sharing a project";
-            topic = fieldOf(payload.mission, "title");
+            // A whole project's `mission.title` is a warning for older apps; its own title is beside it.
+            topic =
+                fieldOf(payload.subject, "kind") === "project"
+                    ? fieldOf(payload.subject, "title")
+                    : fieldOf(payload.mission, "title");
             headline = out
                 ? `Your assistant wants to share a project with ${person || "someone"}`
                 : payload.raise === true

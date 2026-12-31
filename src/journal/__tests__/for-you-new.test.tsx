@@ -816,3 +816,39 @@ it("names Accept and Decline with their project offer headlines", () => {
         }),
     );
 });
+
+it("shows a waiting project offer whole, with only Decline, once sharing projects is off", () => {
+    setLook("for-you", "new");
+    const client = new MatronJournalClient();
+    const headline = "alice wants to share the whole project “Community orchard” with you.";
+    const offer = {
+        id: "it_offer",
+        num: 6,
+        kind: "question",
+        state: "open",
+        awaiting: "user",
+        title: "alice wants to share the whole project “Community orchard” with you",
+        body: `${headline}\n\nYou will see its 3 missions, and new ones as they are added.`,
+        consent: "share",
+        labels: ["consent"],
+        actions: ["Accept", "Decline"],
+        links: [],
+        attachments: [],
+        comment_count: 0,
+        created_at: 1,
+        updated_at: 1,
+    } as unknown as TrackerItem;
+    const state = {
+        ...client.getSnapshot(),
+        projectShareEnabled: false,
+        inboxItems: [offer],
+        trackerView: { open: true, view: "inbox" as const },
+    };
+    act(() => root.render(<ForYouMount client={client} state={state} />));
+    expect(container.querySelector(".mn_FyRow_title")?.textContent).toBe(headline);
+    expect(container.querySelector(".mn_FyRow_whole")).not.toBeNull();
+    const labels = [...container.querySelectorAll(".mn_FyRow button")].map((button) => button.textContent);
+    expect(labels).toContain("Decline");
+    expect(labels).not.toContain("Accept");
+    expect(container.textContent).toContain("Sharing whole projects is off");
+});

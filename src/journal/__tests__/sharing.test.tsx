@@ -202,3 +202,17 @@ it.each([
     expect(access.nextElementSibling?.textContent).toBe(word);
     expect(container.textContent).not.toContain("Gives it to you");
 });
+
+it("offers only Decline on a waiting project offer once sharing projects is off", async () => {
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, subject_kind: "project" });
+    await renderCard({
+        ...event,
+        payload: { ...event.payload, subject: { kind: "project", title: "Community orchard", num: 1 } },
+    });
+    expect(container.querySelector(".mn_SharingHeadline")?.textContent).toContain(
+        "the whole project “Community orchard”",
+    );
+    expect(button("Accept")).toBeUndefined();
+    expect(button("Decline")).toBeTruthy();
+    expect(container.textContent).toContain("Sharing whole projects is off");
+});
