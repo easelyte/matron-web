@@ -20,7 +20,8 @@ import { dateTimeFormat } from "../../date-format";
 import type { ConversationRowActions } from "../../components";
 import { trackOpeningPointer } from "../../use-dismissable-popover";
 import { DeviceZone } from "../../use-minute-clock";
-import { BranchIcon, ChevronLeftIcon, ChevronRightIcon, Icon, KebabIcon, PinIcon } from "../../icons";
+import { BranchIcon, ChevronLeftIcon, ChevronRightIcon, KebabIcon, PinIcon } from "../../icons";
+import { ListTabs } from "./ListTabs";
 import { chatRowTitle, newRawChatTitle } from "./titles";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import { CHAT_TAB_LABELS, CHAT_TABS, type ChatTab, isRoomConversation, ROW_STATE_LABELS, rowState } from "./model";
@@ -276,41 +277,6 @@ export interface ChatListFiltersProps {
     onBox: (box: number | null) => void;
 }
 
-/** A list's tabs, as Chats draws them. A tab without a count shows its label alone. */
-export function ListTabs<Tab extends string>({
-    label,
-    tabs,
-    selected,
-    onSelect,
-}: {
-    label: string;
-    tabs: ReadonlyArray<{ id: Tab; label: string; count: number | null }>;
-    selected: Tab;
-    onSelect: (tab: Tab) => void;
-}): React.ReactElement {
-    return (
-        <div className="mn_ChatTabs" role="group" aria-label={label}>
-            {tabs.map(({ id, label, count }) => (
-                <button
-                    key={id}
-                    type="button"
-                    data-tab={id}
-                    className="mn_ChatTabs_tab"
-                    aria-pressed={selected === id}
-                    aria-label={count !== null ? `${label}, ${count}` : label}
-                    onClick={(event) => {
-                        onSelect(id);
-                        event.currentTarget.focus({ preventScroll: true });
-                    }}
-                >
-                    {label}
-                    {count !== null && <span className="mn_ChatTabs_count">{count}</span>}
-                </button>
-            ))}
-        </div>
-    );
-}
-
 /** The tabs (All, Needs you, Rooms, Archived) and the box filter row under the search field. */
 export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatListFiltersProps): React.ReactElement {
     const scroller = React.useRef<HTMLDivElement>(null);
@@ -395,18 +361,6 @@ export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatL
                     )}
                 </div>
             )}
-        </>
-    );
-}
-
-/** The new-look New chat button's glyph and word. */
-export function NewChatLabel(): React.ReactElement {
-    return (
-        <>
-            <Icon>
-                <path d="M12 5v14M5 12h14" />
-            </Icon>
-            <span className="mn_ChatList_newText">New</span>
         </>
     );
 }

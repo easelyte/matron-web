@@ -52,8 +52,8 @@ if (process.env.MATRON_FIXTURES !== "false") require("./legacy-tracker.pcss");
 // The client loads the feed helpers through the same deferred entry as the project page.
 export { appendFeedPage, kindsWithMore } from "./projectActivity";
 
-// The new Memories screen loads only when its look is on, so the current look never fetches it.
 const DocsMount = lazy(() => import("../new/docs/page/DocsMount"));
+// The new Memories screen loads only when its look is on, so the current look never fetches it.
 const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
 
 export function TrackerPane({
@@ -758,7 +758,7 @@ export function TrackerPane({
                 </div>
             ) : null}
 
-            {view === "docs" ? (
+            {view === "docs" || (memoriesLook === "new" && view === "memories") ? (
                 <div className="mj_TrackerPane_body" data-look="new">
                     <Suspense
                         fallback={
@@ -767,19 +767,11 @@ export function TrackerPane({
                             </div>
                         }
                     >
-                        <DocsMount client={client} state={state} />
-                    </Suspense>
-                </div>
-            ) : memoriesLook === "new" && view === "memories" ? (
-                <div className="mj_TrackerPane_body" data-look="new">
-                    <Suspense
-                        fallback={
-                            <div className="mj_TrackerEmpty" role="status">
-                                <p className="mj_TrackerEmpty_title">Loading…</p>
-                            </div>
-                        }
-                    >
-                        <MemoriesMount client={client} state={state} visible={visible} />
+                        {view === "docs" ? (
+                            <DocsMount client={client} state={state} />
+                        ) : (
+                            <MemoriesMount client={client} state={state} visible={visible} />
+                        )}
                     </Suspense>
                 </div>
             ) : forYouHostsDetail ? (

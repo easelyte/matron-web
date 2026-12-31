@@ -72,7 +72,8 @@ export {
     TasksGlyph,
     usageWord,
 } from "./ChatScreen";
-export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
+export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton } from "./ChatListParts";
+export { NewChatLabel } from "./ListTabs";
 export { ConnectionToast } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";

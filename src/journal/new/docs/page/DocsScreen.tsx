@@ -15,7 +15,7 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 
 import "../../chats/chat-list.pcss";
 import { SearchField } from "../../../search-field";
-import { ListTabs, NewChatLabel } from "../../chats/ChatListParts";
+import { ListTabs, NewChatLabel } from "../../chats/ListTabs";
 import { ScreenEmpty } from "../../primitives/ScreenEmpty";
 import { ListSplitDivider, useListSplit } from "../../shell/ListSplit";
 import { ShellHistoryArrows } from "../../shell/HistoryArrows";
