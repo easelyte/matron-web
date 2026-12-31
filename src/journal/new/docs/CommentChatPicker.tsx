@@ -11,7 +11,7 @@ import type { MatronJournalClient } from "../../client";
 import { ConversationChooserFilter, useConversationChooser } from "../../PinDialogs";
 import { isAgentRoomTitle } from "../../needs-you";
 import { displayTitle } from "../../SessionTag";
-import { Sheet } from "../primitives/primitives";
+import { SearchCapsule, Sheet } from "../primitives/primitives";
 
 export function commentChats(state: ClientState, forDocument = false) {
     return state.conversations.filter(
@@ -50,7 +50,24 @@ export default function CommentChatPicker({
     const chooser = useConversationChooser(commentChats(state, forDocument), state.agents);
     return (
         <Sheet className="mn_DocShare_picker" confirmation title={title} onClose={close}>
-            <ConversationChooserFilter inputId={inputId} placeholder="Search chats" chooser={chooser} />
+            <div className="mn_DocShare_chooser">
+                <ConversationChooserFilter
+                    inputId={inputId}
+                    placeholder="Search chats"
+                    chooser={chooser}
+                    field={
+                        <SearchCapsule
+                            id={inputId}
+                            value={chooser.query}
+                            onChange={chooser.setQuery}
+                            label="Conversation"
+                            placeholder="Search chats"
+                            autoFocus
+                            autoComplete="off"
+                        />
+                    }
+                />
+            </div>
             <div className="mn_DocShare_contacts" role="group" aria-label="Your chats">
                 {chooser.view.conversations.map((chat) => (
                     <button className="mn_DocShare_contact" key={chat.id} type="button" onClick={() => pick(chat.id)}>

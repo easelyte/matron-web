@@ -8,7 +8,7 @@ import { isRemoteContact, type Contact } from "../../contacts";
 import type { ProjectSharePreview } from "../../types";
 import { JournalApiError } from "../../api";
 import { CheckIcon, KebabIcon } from "../../icons";
-import { PillButton, PopoverMenu } from "../primitives/primitives";
+import { PillButton, PopoverMenu, SearchCapsule } from "../primitives/primitives";
 import {
     canWithdrawRaise,
     contactsChanged,
@@ -628,12 +628,11 @@ export function ShareSurface({
                     <label className="mn_ShareLabel" htmlFor={`share-search-${id}`}>
                         Contact · recent first
                     </label>
-                    <input
+                    <SearchCapsule
                         id={`share-search-${id}`}
                         placeholder="Search contacts"
-                        aria-label="Search contacts"
                         value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        onChange={setSearch}
                     />
                     <div className="mn_SharePeople">
                         {available.map((c) => (
