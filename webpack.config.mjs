@@ -169,6 +169,8 @@ export default (_environment, arguments_) => {
         },
         resolve: {
             extensions: [".js", ".json", ".ts", ".tsx"],
+            // Every supported browser has structuredClone; the Markdown packages bring a copy of it.
+            alias: { "@ungap/structured-clone": path.join(root, "src/journal/native-structured-clone.ts") },
         },
         optimization: {
             // Prefer shorter export names in production to trim the initial bundle.
@@ -215,6 +217,15 @@ export default (_environment, arguments_) => {
                         chunks: "async",
                         test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|docs-(?:panel|share)\.pcss)$/,
                         minChunks: 2,
+                        minSize: 0,
+                        priority: 25,
+                    },
+                    // The pin dialog, a chat's name and icon and a project's look pick from the same
+                    // emoji. One chunk, as its parts are too small to be worth one each.
+                    coordinatorSheets: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/](?:coordinator[\/][^/\\]+|chats[\/]NameIconSheet)\.(?:tsx?|pcss)$/,
+                        minChunks: 1,
                         minSize: 0,
                         priority: 25,
                     },
@@ -549,6 +560,11 @@ export default (_environment, arguments_) => {
                 // The off switch for the offline shell: sw.js clears its caches and unregisters,
                 // and pages stop registering it (shell-sw.ts, app-worker.ts).
                 "process.env.OFFLINE_SHELL_OFF": JSON.stringify(process.env.OFFLINE_SHELL_OFF === "1" ? "1" : ""),
+            }),
+            // Markdown never renders raw HTML, so no SVG element reaches its attribute table.
+            new webpack.NormalModuleReplacementPlugin(/^\.\/lib\/svg\.js$/, (resource) => {
+                if (/[\\/]property-information$/.test(resource.context))
+                    resource.request = path.join(root, "src/journal/no-svg-attributes.ts");
             }),
             new VersionAssetPlugin(version),
             new ShellListPlugin(),

@@ -76,7 +76,8 @@ export function itemOriginParts(
     agents: AgentRosterEntry[] | undefined,
 ): { box: string | undefined; title: string | undefined } {
     const convo = conversations.find((candidate) => candidate.id === item.origin_convo_id);
-    const title = (convo && topic(convo.title, convo.auto_title)) || topic(itemOriginTitle(item), null);
+    const title =
+        convo?.own_name || (convo && topic(convo.title, convo.auto_title)) || topic(itemOriginTitle(item), null);
     // The loaded conversation's own device first; the item's origin device covers a conversation
     // outside the list and a legacy one that carries no device.
     const box =
@@ -133,7 +134,7 @@ export function commentAuthor(
     const convoId = comment.convo_id || null;
     const convo = convoId ? conversations.find((candidate) => candidate.id === convoId) : undefined;
     const conversation = convoId
-        ? (convo && topic(convo.title, convo.auto_title)) || topic(comment.convo_title, null)
+        ? convo?.own_name || (convo && topic(convo.title, convo.auto_title)) || topic(comment.convo_title, null)
         : null;
     return { box, conversation, convoId };
 }

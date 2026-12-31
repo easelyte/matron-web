@@ -316,6 +316,16 @@ export interface Conversation {
     /** A room's participant conversation ids, owner side first; [] when unknown or nobody is
      *  joined. Present on exactly the rows that carry `participants`. */
     participant_convos?: string[];
+    /** Client-only: the user's own name for the chat and its emoji, "" for none (see labels.ts).
+     *  Absent on a journal without chat names; a pin's label and emoji stand in there. */
+    own_name?: string;
+    own_icon?: string;
+}
+
+/** The user's own name and emoji for a chat, "" for a part that is not set. */
+export interface ChatLabel {
+    label: string;
+    emoji: string;
 }
 
 /** One of the user's agent boxes as the snapshot and `device_meta` frames describe it. */
@@ -341,6 +351,8 @@ export interface SnapshotResponse {
     capabilities?: string[];
     /** Journal pins; absent on a journal that predates them (parsed by pins.ts pinsFromContainer). */
     pins?: unknown;
+    /** The user's own chat names, `{changes, at}`; absent when there are none (see labels.ts). */
+    labels?: unknown;
 }
 
 /** The newer session on the same box the app offers to move a pin to. */
@@ -521,6 +533,8 @@ export interface JournalControlFrame {
         /** The journal lists every document of the person in one answer (the Docs page). */
         docs_list_v1?: boolean;
         project_suggestions_v1?: boolean;
+        chat_labels_v1?: boolean;
+        project_emoji_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
         people_chat_session?: number;
@@ -545,6 +559,8 @@ export interface JournalControlFrame {
     coordinator_convo_id?: unknown;
     /** hello_ok: archive changes since the hello's `archive_since`; absent on an older journal. */
     archive?: unknown;
+    /** hello_ok: chat names and icons since the hello's `labels_since`; absent on an older journal. */
+    labels?: unknown;
     /** hello_ok with `people_chat_unread_v1`: how many people chats have something new. */
     people_chat_unread?: number;
     /** hello_ok: marked-unread changes since the hello's `unread_marks_since`; absent on an older
@@ -668,6 +684,13 @@ export interface JournalPinsFrame {
     pins: unknown;
 }
 
+// The user's own chat names and icons (client sockets only): what changed, clearings included.
+export interface JournalLabelsFrame {
+    kind: "labels";
+    changes: unknown;
+    at?: unknown;
+}
+
 // Journal-synced set fan-out (client sockets only): archive/unarchive changes, the sweep's
 // included, and marked-unread changes, a read marker's clears included.
 export interface JournalArchiveFrame {
@@ -726,6 +749,7 @@ export type ServerFrame =
     | JournalDefaultsFrame
     | JournalBoxDefaultsFrame
     | JournalPinsFrame
+    | JournalLabelsFrame
     | JournalArchiveFrame
     | JournalSharedFrame;
 
@@ -967,6 +991,8 @@ export interface ClientState {
     pinnedIds: Set<string>;
     /** Journal pins in position order; null = this journal does not support pins (or not yet heard). */
     journalPins: ConvoPin[] | null;
+    /** The user's own chat names and icons by chat id; null = this journal has none (or not yet heard). */
+    chatLabels: ReadonlyMap<string, ChatLabel> | null;
     /** The journal's pin cap (from the last /pins response). */
     pinLimit: number;
     favoriteIds: Set<string>;
@@ -1750,7 +1776,7 @@ export type MissionHealth = "on" | "risk" | "off";
  * id only. The journal never sends a grantee the project's status, its other missions or files; a
  * tile's line comes from the shared missions' own statuses.
  */
-export interface SharedOwnerProject {
+export interface SharedOwnerProject extends ProjectLook {
     id: string;
     num: number;
     title: string;
@@ -1829,7 +1855,18 @@ export interface FilingShare {
     changed: (rows: ProjectRecipient[]) => void;
 }
 
-export interface Project extends TrackerFacts {
+/** The colours a project can have. */
+export type ProjectColour = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+
+/** What stands for a project that has no picture. Both absent on an older journal and on a short
+ *  reference to a project that has neither. */
+export interface ProjectLook {
+    /** One emoji, or "" for none. */
+    emoji?: string;
+    colour?: ProjectColour | null;
+}
+
+export interface Project extends TrackerFacts, ProjectLook {
     shared_with?: ProjectRecipient[];
     id: string;
     num: number;
@@ -1906,7 +1943,7 @@ export interface ProjectDetail {
 }
 
 /** A project as the projects timeline names it. */
-export interface TimelineProjectRef {
+export interface TimelineProjectRef extends ProjectLook {
     id: string;
     num: number;
     title: string;
@@ -2307,8 +2344,10 @@ export function displaySender(sender: string): string {
     return separator === -1 ? sender : sender.slice(separator + 1);
 }
 
+/** The chat's name for the user: their own when they gave it one, else its title. Never for text
+ *  that leaves this account; that takes `conversation.title`. */
 export function conversationTitle(conversation: Conversation): string {
-    return conversation.title.trim() || conversation.id;
+    return conversation.own_name || conversation.title.trim() || conversation.id;
 }
 
 export type SpawnOutcomeKind = "started" | "declined" | "expired" | "failed" | "unknown";

@@ -43,8 +43,8 @@ export const ROOM_STATE_LABEL: Record<RoomRunState, string> = {
 };
 
 /** A stored room title as the rooms surfaces draw it; the id when nothing is left. */
-export function roomTitle(conversation: Pick<Conversation, "id" | "title">): string {
-    return splitTitle(conversation.title.trim()).title.trim() || conversation.id;
+export function roomTitle(conversation: Pick<Conversation, "id" | "title" | "own_name">): string {
+    return conversation.own_name || splitTitle(conversation.title.trim()).title.trim() || conversation.id;
 }
 
 /** Whether a conversation is an agent-chat room with someone joined (the journal's `isRoom`). */

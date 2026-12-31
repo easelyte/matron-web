@@ -92,6 +92,13 @@ export function SearchMount({
     const stale = status === "loading" && lastAnswer.current !== null;
     const shown = status === "done" ? search : stale ? lastAnswer.current : undefined;
 
+    const names = state.chatLabels;
+    const found = shown?.chats ?? EMPTY;
+    const chats = useMemo(
+        () => found.map((chat) => ({ ...chat, title: names?.get(chat.convo_id)?.label || chat.title })),
+        [found, names],
+    );
+
     const onQueryChange = useCallback((next: string) => client.setGlobalSearchQuery(next), [client]);
     const onEnter = useCallback(() => void goToNumber(client, query), [client, query]);
     const onOpen = useCallback((target: SearchTarget) => openSearchTarget(client, target), [client]);
@@ -105,9 +112,9 @@ export function SearchMount({
             onRetry={() => void client.searchEverything(query)}
             number={number}
             titles={titles}
-            coordinatorId={state.coordinatorConvoId}
+            coordinatorId={names?.get(coordinatorId ?? "")?.label ? undefined : coordinatorId}
             results={shown?.results ?? EMPTY}
-            chats={shown?.chats ?? EMPTY}
+            chats={chats}
             status={status}
             stale={stale}
             focusToken={state.globalSearchFocus}

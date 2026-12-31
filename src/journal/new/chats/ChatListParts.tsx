@@ -91,7 +91,9 @@ export function chatRowLines({ conversation, pin, coordinator, agents, preview, 
     const missionNum = conversation.mission_num;
     const snapshotTitle = newRawChatTitle(conversation.title);
     const missionName =
-        snapshotTitle !== rowTitle && (missionNum || (!room && !pin && !coordinator)) ? snapshotTitle : "";
+        snapshotTitle !== rowTitle && (missionNum || (!room && !pin && !coordinator && !conversation.own_name))
+            ? snapshotTitle
+            : "";
     const previewText =
         pin && !missionName && snapshotTitle && snapshotTitle !== rowTitle ? snapshotTitle : rowPreviewText(preview);
     const hasPreview = Boolean(previewText);
@@ -134,8 +136,8 @@ export function ChatRow({
     });
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
-    const pinEmoji = pin?.emoji.trim();
-    const glyph = pinEmoji || (conversation.parent_convo_id ? <BranchIcon /> : (pin || pinned) && <PinIcon />);
+    const icon = conversation.own_icon || pin?.emoji.trim();
+    const glyph = icon || (conversation.parent_convo_id ? <BranchIcon /> : (pin || pinned) && <PinIcon />);
     const stateDot = (
         <span
             className={`mn_ChatRow_state mn_ChatRow_state_${state}${background ? " mn_ChatRow_state_background" : ""}`}

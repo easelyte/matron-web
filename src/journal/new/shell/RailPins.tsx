@@ -401,6 +401,8 @@ export function ConversationRailPins({
                 ? [
                       {
                           ...pin,
+                          label: conversation.own_name || pin.label,
+                          emoji: conversation.own_icon ?? pin.emoji,
                           unread: conversation.unread_count ?? 0,
                           needsYou: needsYouCounts.get(pin.id) ?? 0,
                           running: conversation.session_state === "running",

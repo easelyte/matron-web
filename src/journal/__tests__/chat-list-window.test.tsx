@@ -8,6 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { applyLabels, withLabels } from "../labels";
+import { ChatRow } from "../new/chats/ChatListParts";
 import { ChatListWindow, DRAW_ALL_ROWS } from "../new/chats/ChatListWindow";
 import type { DayGroup } from "../sidebar-groups";
 import type { Conversation } from "../types";
@@ -16,6 +18,9 @@ const LABEL_PX = 30;
 const ROW_PX = 72;
 const NO_PREVIEW_PX = 54;
 const SCREEN_PX = 600;
+/** The app's own row: its title, and each line below it. */
+const TITLE_PX = 36;
+const LINE_PX = 18;
 
 const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
     id,
@@ -51,6 +56,8 @@ function boxOf(element: Element): { top: number; height: number } {
             return [...node.children].reduce((sum, child) => sum + heightOf(child), 0);
         if (node.matches(".mj_ConversationListGroup_label")) return LABEL_PX;
         if (node.matches("[role=presentation]")) return parseFloat((node as HTMLElement).style.height);
+        if (node.querySelector(".mn_ChatRow"))
+            return TITLE_PX + LINE_PX * node.querySelectorAll(".mn_ChatRow_meta, .mn_ChatRow_preview").length;
         if (node.matches("[data-short]")) return NO_PREVIEW_PX;
         return rowPx + ((node as HTMLElement).dataset.id === tall ? 8 : 0);
     };
@@ -296,6 +303,66 @@ describe("a long list", () => {
         await scrollTo(10_000);
         expect(row("c2")).toBeNull();
         expect(contentHeight()).toBe(LABEL_PX + 400 * ROW_PX + 8);
+    });
+
+    it("counts the lines the row itself draws, when a name of the user's adds or takes away one", async () => {
+        const actions = {} as React.ComponentProps<typeof ChatRow>["actions"];
+        // The same objects each time, so only a chat's own change is seen.
+        const state = { ...NOTHING_OPEN, agents: [] };
+        const show = (rows: Conversation[]): Promise<void> =>
+            act(async () =>
+                root.render(
+                    <ChatListWindow
+                        groups={[day(rows)]}
+                        renderRow={(conversation) => (
+                            <ChatRow
+                                key={conversation.id}
+                                conversation={conversation}
+                                pinned={false}
+                                selected={false}
+                                unread={false}
+                                overrideUnread={false}
+                                menuOpen={false}
+                                needsYou={0}
+                                isNew={false}
+                                timestamp="now"
+                                subagentCount={0}
+                                runningSubagents={0}
+                                unreadCount={0}
+                                quiet={false}
+                                preview={conversation.snippet}
+                                agents={state.agents}
+                                actions={actions}
+                            />
+                        )}
+                        developerView={false}
+                        subagents={undefined}
+                        state={state}
+                    />,
+                ),
+            );
+        const name = (rows: Conversation[], convo_id: string, label: string, emoji = ""): Conversation[] =>
+            withLabels(rows, applyLabels(new Map(), { changes: [{ convo_id, label, emoji }], at: 1 })!.labels);
+        const plain = LABEL_PX + 300 * (TITLE_PX + LINE_PX);
+        const rows = convos(300).map((entry) => ({ ...entry, agent_device_id: null }));
+        // Far below the screen: one on a mission of the same name, one whose topic is not its title.
+        rows[200] = { ...rows[200], mission_num: 4 };
+        rows[250] = { ...rows[250], auto_title: "The topic" };
+        const unnamed = withLabels(rows, new Map());
+        await show(unnamed);
+        expect(contentHeight()).toBe(plain + LINE_PX);
+        // The mission gets a line of its own once the chat has another name.
+        await show(name(unnamed, "c200", "Desk"));
+        expect(contentHeight()).toBe(plain + 2 * LINE_PX);
+        // The agent's title needs no line beside the user's name.
+        await show(name(unnamed, "c250", "Desk"));
+        expect(contentHeight()).toBe(plain);
+        await show(name(unnamed, "c250", "", "🛟"));
+        expect(contentHeight()).toBe(plain + LINE_PX);
+        await scrollTo(250 * (TITLE_PX + LINE_PX));
+        expect(scroller.querySelector(".mn_ChatRow_glyph")?.textContent).toBe("🛟");
+        expect(blankOnScreen()).toBe(false);
+        expect(contentHeight()).toBe(plain + LINE_PX);
     });
 
     it("measures again when a resize brings another text size", async () => {

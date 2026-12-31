@@ -10,17 +10,19 @@ import React, { useContext } from "react";
 import { ChatsLookContext } from "./chats-look";
 import { formatRelativeDay } from "./components";
 import { renderSnippet } from "./snippet";
-import type { MessageSearchState, SearchHit } from "./types";
+import type { ClientState, MessageSearchState, SearchHit } from "./types";
 
 export function MessageSearchResults({
     query,
     search,
     now,
+    names,
     onSelect,
 }: {
     query: string;
     search: MessageSearchState | undefined;
     now: number;
+    names?: ClientState["chatLabels"];
     onSelect: (hit: SearchHit) => void;
 }): React.ReactElement | null {
     // Only surface the section for a live query. `search` can lag the box by a debounce interval
@@ -54,7 +56,9 @@ export function MessageSearchResults({
                 <ul className="mj_SearchHitList" role="list" aria-label="Message search results">
                     {hits.map((hit) => {
                         const title =
-                            (chatsSkin ? chatsSkin.newRawChatTitle(hit.title ?? "") : hit.title) || "Untitled";
+                            names?.get(hit.convo_id)?.label ||
+                            (chatsSkin ? chatsSkin.newRawChatTitle(hit.title ?? "") : hit.title) ||
+                            "Untitled";
                         return (
                             <li key={`${hit.convo_id}:${hit.seq}`} role="listitem">
                                 <button

@@ -132,6 +132,7 @@ import {
     NewSessionSheetNew,
     NewSignInScreen,
     NewWelcomeScreen,
+    NameIconSheet,
     PinDialog,
     GoToNumberDialog,
     MarkdownPreviewPanel,
@@ -1513,7 +1514,8 @@ function ConversationListView({
     const matchesSearch = useCallback(
         (conversation: Conversation) => {
             if (!normalizedQuery) return true;
-            const raw = `${conversation.title} ${conversation.id} ${conversation.snippet}`.toLocaleLowerCase();
+            const raw =
+                `${conversation.title} ${conversationTitle(conversation)} ${conversation.id} ${conversation.snippet}`.toLocaleLowerCase();
             return (
                 raw.includes(normalizedQuery) ||
                 !!chatsSkin?.chatTitleMatches(
@@ -2253,6 +2255,7 @@ function ConversationListView({
                             query={query}
                             search={state.messageSearch}
                             now={renderNow}
+                            names={state.chatLabels}
                             onSelect={(hit) => client.openSearchHit(hit)}
                         />
                     )}
@@ -3475,6 +3478,7 @@ function HeaderOverflowMenu({
     );
 
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
+    const [naming, setNaming] = useState(false);
     const [browserConfirm, setBrowserConfirm] = useState(false);
     const {
         Sheet: statusSheet,
@@ -3612,6 +3616,7 @@ function HeaderOverflowMenu({
             !notifyOpen &&
             !roomsOpen &&
             !pinDialog &&
+            !naming &&
             !browserConfirm &&
             !statusRequested &&
             !filesOpen &&
@@ -3625,6 +3630,7 @@ function HeaderOverflowMenu({
         notifyOpen,
         roomsOpen,
         pinDialog,
+        naming,
         browserConfirm,
         statusRequested,
         filesOpen,
@@ -3752,6 +3758,17 @@ function HeaderOverflowMenu({
                     {mode === "pick" ? "Share" : "Shared with"}
                 </button>
             ));
+        const nameIcon = state.chatLabels && !conversation.people_chat && (
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                onClick={() => openDialog(() => setNaming(true))}
+            >
+                <FileEditIcon aria-hidden />
+                Name and icon…
+            </button>
+        );
         const pin =
             !coordinator &&
             (state.journalPins ? (
@@ -3928,7 +3945,7 @@ function HeaderOverflowMenu({
             [folded?.rooms, helpers],
             [sharing],
             [view, notificationRow, model, folded?.compact, browser],
-            [pin, mark],
+            [nameIcon, pin, mark],
             [archive],
         ];
         return chatsOn ? (
@@ -4194,6 +4211,14 @@ function HeaderOverflowMenu({
             {routinesOpen && <RoutinesSheet client={client} onClose={closeRoutines} />}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
+            )}
+            {naming && (
+                <NameIconSheet
+                    client={client}
+                    conversation={conversation}
+                    coordinator={coordinator}
+                    onClose={() => setNaming(false)}
+                />
             )}
         </div>
     );
@@ -4807,6 +4832,7 @@ function SessionChatHeader({
             peopleRoom={room && state.events.some((event) => isPersonSender(event.sender))}
             coordinator={coordinatorChat}
             running={runState === "running"}
+            icon={conversation?.own_icon}
         />
     );
     const usagePanel = skin && conversation && (
@@ -4889,6 +4915,7 @@ function SessionChatHeader({
             titleNode={
                 conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
             }
+            titleGlyph={phone && !coordinatorChat && conversation?.own_icon}
             // A phone's chat header goes without the avatar: Usage opens the status sheet, and the busy dot
             // sits before the box name. The Coordinator keeps its avatar and its tap.
             avatar={
