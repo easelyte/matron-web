@@ -1699,7 +1699,12 @@ function mountChats(): void {
     const state: ClientState = {
         ...client.getSnapshot(),
         userSettings: { notices: false, display_mode: fixtureMode },
-        ...(integrations && { features: { integrations_v1: true } }),
+        ...(integrations && {
+            features: {
+                integrations_v1: true,
+                integrations_settings_v1: ["switch", "saving", "waiting", "save-error"].includes(integrations),
+            },
+        }),
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }

@@ -4439,6 +4439,15 @@ export class MatronJournalClient {
         return this.api?.json("/box-integrations", { signal, cache: "no-store" });
     }
 
+    /** Save when Claude may use one service on one box. Answers with the box's whole saved record. */
+    public async writeIntegration(deviceId: number, id: string, when: "off" | "every_chat"): Promise<unknown> {
+        if (!this.api) throw new Error("Not signed in");
+        return this.api.json(`/box-integrations/${deviceId}/services/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            body: { agent: "claude", when },
+        });
+    }
+
     // ── User settings (GET/PATCH /settings, kept live by `hello_ok` and the `settings` frame) ──
 
     public async loadSettings(): Promise<void> {
