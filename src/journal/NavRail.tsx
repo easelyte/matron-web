@@ -46,10 +46,10 @@ const ENTRIES: ReadonlyArray<{
     Icon: (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
 }> = [
     { key: "projects", label: "Projects", Icon: ProjectsIcon },
-    { key: "docs", label: "Docs", Icon: FileIcon },
     // "For you" (was "Decisions"): questions, things to read and secret requests. The key stays.
     { key: "decisions", label: "For you", Icon: DecisionsIcon },
     { key: "conversations", label: "Conversations", Icon: ConversationsIcon },
+    { key: "docs", label: "Docs", Icon: FileIcon },
     { key: "memories", label: "Memories", Icon: MemoriesIcon },
     // Host health and usage.
     { key: "ops", label: "Ops", Icon: PulseIcon },

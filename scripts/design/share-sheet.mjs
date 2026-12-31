@@ -132,10 +132,10 @@ try {
                             gap: "6px",
                         });
                         await geometry(page, ".mn_ShareAvatar", { width: 32, height: 32, radius: "50%" });
-                        await geometry(page, ".mn_ShareContent input", {
+                        await geometry(page, ".mn_ShareContent .mn_SearchCapsule_box", {
                             width: phone ? 358 : 496,
                             height: phone ? 44 : 40,
-                            radius: "10px",
+                            radius: "11px",
                         });
                         await geometry(page, ".mn_SharePrimary", {
                             height: phone ? 44 : 26,
@@ -234,12 +234,14 @@ try {
                         });
                     }
                     if (phone && (await sheet.count())) {
-                        const sizes = await sheet.locator("button, input").evaluateAll((elements) =>
-                            elements.map((el) => {
-                                const r = el.getBoundingClientRect();
-                                return [r.width, r.height];
-                            }),
-                        );
+                        const sizes = await sheet
+                            .locator('button, input:not([type="search"]), .mn_SearchCapsule_box')
+                            .evaluateAll((elements) =>
+                                elements.map((el) => {
+                                    const r = el.getBoundingClientRect();
+                                    return [r.width, r.height];
+                                }),
+                            );
                         assert.ok(
                             sizes.every(([w, h]) => w >= 44 && h >= 44),
                             "phone hit target under 44px",
