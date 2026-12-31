@@ -224,7 +224,7 @@ describe("chats list, new look", () => {
         expect([...row("coord").querySelectorAll(".mn_ChatRow_meta > *")].map((part) => part.textContent)).toEqual([
             "",
             "Your agent",
-            "·",
+            " · ",
             "box-b",
         ]);
         expect(row("coord").getAttribute("aria-label")).toContain("Waiting for you, Your agent, on box-b");
@@ -258,7 +258,7 @@ describe("chats list, new look", () => {
             }),
         );
         await turnOn();
-        expect(panel().querySelector(".mn_ChatRow_meta")?.textContent).toBe(`${name}·durable box`);
+        expect(panel().querySelector(".mn_ChatRow_meta")?.textContent).toBe(`${name} · durable box`);
     });
 
     it("finds displayed topics and keeps an archived pin's header and row titles in sync", async () => {
@@ -399,9 +399,9 @@ describe("chats list, new look", () => {
         expect([...missions[0].parentElement!.children].map((part) => part.textContent)).toEqual([
             "",
             "Codex",
-            "·",
+            " · ",
             "box-a",
-            "·",
+            " · ",
             "Release notes",
         ]);
         expect(missions.every((mission) => mission.classList.contains("mn_ChatRow_mission_link"))).toBe(true);

@@ -71,7 +71,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     align-items: baseline;
     gap: var(--matron-space-4);
-    padding: var(--matron-space-panel-inset) var(--matron-space-panel-inset) var(--matron-space-4);
+    padding: var(--matron-space-panel-gutter) var(--matron-space-panel-inset) var(--matron-space-5);
 }
 
 [data-look="new"] .mn_MemHeader > :is(.mn_MemNew, .mn_MemBarCapsule, .mn_ShellHistory) {
@@ -91,6 +91,13 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
+}
+
+/* A phone's title takes the glass row's height (shell-phone.pcss). */
+@container mem (width > 700px) {
+    [data-look="new"] .mn_MemHeader_title {
+        line-height: var(--matron-line-body-ratio);
+    }
 }
 
 [data-look="new"] .mn_MemHeader_count {
@@ -133,8 +140,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemSearch {
+    /* The field, its place and the strip below it are Chats' and For you's. */
+    --mn-search-field-height: var(--matron-height-field);
+
     flex: none;
-    padding: 0 var(--matron-space-7) var(--matron-space-4);
+    padding: var(--matron-space-1) var(--matron-space-search-trailing) var(--matron-space-1)
+        var(--matron-space-panel-gutter);
 }
 
 [data-look="new"] .mn_MemSearch .mn_SearchCapsule_cancel {
@@ -146,8 +157,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemTabs {
     display: flex;
     flex: none;
-    gap: var(--matron-space-1);
-    padding: 0 var(--matron-space-4);
+    gap: var(--matron-space-3);
+    margin-top: calc(var(--matron-space-1) + var(--matron-border-hair));
+    padding: 0 var(--matron-space-panel-gutter);
     overflow-x: auto;
     box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
     scrollbar-width: none;
@@ -751,7 +763,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* One bar row: the inline-large title, its count, and a search + plus glass capsule. */
     [data-look="new"] .mn_MemHeader {
-        padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-4);
+        padding: var(--matron-space-panel-gutter) var(--matron-space-7) var(--matron-space-5);
     }
 
     [data-look="new"] .mn_MemHeader_title {
@@ -779,6 +791,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_MemTab {
+        height: var(--matron-height-list-tab-phone);
         font-size: var(--matron-type-row-title);
     }
 

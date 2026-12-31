@@ -383,7 +383,7 @@ describe.each([
         const client = await render(newLook);
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
         await menuReply(2);
-        const agent = newLook ? "Opus" : "claude";
+        const agent = newLook ? "Opus 4" : "claude";
         expect(chips()).toEqual([[`${agent} · ${time(T - 1000)}`, "Nearly done. Two checks left."]]);
         expect(document.activeElement).toBe(field());
         await menuReply(1);

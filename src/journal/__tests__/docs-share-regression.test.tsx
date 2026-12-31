@@ -771,6 +771,63 @@ it("keeps counted cards and shows one notice after an incomplete card list refre
     expect(container.textContent?.split(partialNotice)).toHaveLength(2);
 });
 
+it("tells of a document that was just shared, opens it, and can be marked seen while sharing is paused", async () => {
+    const app = client();
+    jest.spyOn(app, "loadInbox").mockResolvedValue(undefined);
+    jest.spyOn(app, "conversationEvents").mockResolvedValue([
+        {
+            seq: 1,
+            convo_id: "people",
+            ts: 1,
+            sender: "journal",
+            type: "item",
+            payload: { item_id: "arrived", consent: "doc_share", share_card: "shared" },
+        },
+    ]);
+    const card = {
+        id: "arrived",
+        share_id: shareId,
+        kind: "shared",
+        role: "comment",
+        title: "Bob shared “*Launch* plan” with you",
+        alert_revision: 1,
+        unread: true,
+    };
+    let paused = false;
+    const seen: unknown[] = [];
+    route = (_, { method, body }) => {
+        if (method === "PATCH") {
+            seen.push(body);
+            return undefined;
+        }
+        if (paused) throw new JournalApiError("", 423, "share_paused");
+        return card;
+    };
+    const onOpen = jest.fn();
+    const row = (key: string) => (
+        <ShareCardRow
+            key={key}
+            client={app}
+            account={account}
+            id="arrived"
+            time="12 min"
+            onOpen={onOpen}
+            conversationId="people"
+        />
+    );
+    await act(async () => root.render(row("open")));
+    // Somebody else chose the title: it stays the text it is.
+    expect(container.querySelector(".mn_FyRow_title")?.textContent).toBe(card.title);
+    expect(container.querySelector(".mn_FyRow_summary")?.textContent).toBe("Can comment");
+    await click("Open: " + card.title);
+    expect(onOpen).toHaveBeenCalledWith(card);
+    paused = true;
+    await act(async () => root.render(row("paused")));
+    expect(button("Open: " + card.title)).toBeUndefined();
+    await click("Mark as seen");
+    expect(seen).toEqual([{ alert_revision: 1 }]);
+});
+
 it("shows a paused card and marks its alert seen with the local revision", async () => {
     const app = client();
     jest.spyOn(app, "loadInbox").mockResolvedValue(undefined);

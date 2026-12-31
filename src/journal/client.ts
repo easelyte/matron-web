@@ -3857,6 +3857,8 @@ export class MatronJournalClient {
             memoryName?: string | null;
             projectId?: number | null;
             projectSection?: ProjectSection | null;
+            /** Docs view: the document to open. Any other move leaves it. */
+            doc?: TrackerViewState["selectedDoc"];
             /** true opens the latest briefing in full (Projects view); false closes it. */
             briefing?: boolean;
         } = {},
@@ -3887,6 +3889,7 @@ export class MatronJournalClient {
             selectedMemoryName: opts.memoryName === null ? undefined : (opts.memoryName ?? prev?.selectedMemoryName),
             selectedProjectId: opts.projectId === null ? undefined : (opts.projectId ?? prev?.selectedProjectId),
             ...(briefingOpen ? { briefingOpen } : {}),
+            ...(opts.doc ? { selectedDoc: opts.doc } : {}),
         };
         const section =
             opts.projectSection ??
@@ -7719,7 +7722,7 @@ export class MatronJournalClient {
             const view = this.state.trackerView;
             if (!view?.open) return;
             if (this.state.missions) void this.loadMissions();
-            if (view.view === "memories") return;
+            if (view.view === "memories" || view.view === "docs") return;
             // Projects roll up their missions (protocol: refresh on any mission marker).
             if (this.state.projects) void this.loadProjects();
             const selectedProject = view.selectedProjectId;
