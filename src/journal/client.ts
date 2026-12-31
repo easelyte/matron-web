@@ -154,12 +154,10 @@ import {
     MESSAGE_EVENT_TYPES,
     type MessageTo,
     normalizeServerUrl,
-    type NewSessionOffer,
     type PendingMessage,
     type PeopleMention,
     type Project,
     type ProjectDetail,
-    type RecentFolder,
     rendersAsTopLevelRow,
     type RpcReply,
     type SearchHit,
@@ -1716,10 +1714,6 @@ export class MatronJournalClient {
         this.patch({ boxStatuses: { ...this.state.boxStatuses, [deviceId]: next } });
     }
 
-    public async recentFolders(agentDeviceId: number): Promise<RecentFolder[]> {
-        return (await this.newSessionOffer(agentDeviceId)).folders;
-    }
-
     /**
      * What a box offers for a new session (v6 options sheet): recent folders plus the model and
      * agent options and defaults the bridge's `recent_folders` reply carries. Throws when the box
@@ -1732,14 +1726,6 @@ export class MatronJournalClient {
         // The decoder is only needed by New Chat; keep it out of the initial app download.
         const { parseSessionOptions } = await import("./new-session-options");
         return parseSessionOptions(reply.result);
-    }
-
-    // A box's `recent_folders` reply: its folders, plus the agent, model and effort choices a
-    // `start` there may name. A failed or malformed reply is an empty offer, never a throw.
-    public async newSessionOffer(agentDeviceId: number): Promise<NewSessionOffer> {
-        const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
-        const { parseNewSessionOffer } = await import("./new-session-options");
-        return parseNewSessionOffer(reply.ok ? reply.result : undefined);
     }
 
     // One ask of a box that may be asleep. The journal boots an idle-stopped box whenever a

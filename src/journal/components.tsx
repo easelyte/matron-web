@@ -126,7 +126,6 @@ import {
     ShellTabBar,
     RailPins,
     NewNavRail,
-    NewSessionSheet,
     NewSessionSheetNew,
     NewSignInScreen,
     NewWelcomeScreen,
@@ -2261,7 +2260,7 @@ function ConversationListView({
                 />
             )}
             {coordinatorSheet?.kind === "new-chat" && (
-                <NewSessionSheet
+                <NewSessionSheetNew
                     client={client}
                     title="New coordinator chat"
                     initialModel={COORDINATOR_NEW_CHAT_MODEL}

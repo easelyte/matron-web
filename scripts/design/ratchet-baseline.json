@@ -33,7 +33,7 @@
     },
     "src/journal/journal.pcss": {
         "colour": 4,
-        "spacing": 228
+        "spacing": 226
     },
     "src/journal/media-browser.pcss": {
         "colour": 0,
@@ -46,10 +46,6 @@
     "src/journal/mobile.pcss": {
         "colour": 0,
         "spacing": 4
-    },
-    "src/journal/new-session-sheet.pcss": {
-        "colour": 0,
-        "spacing": 7
     },
     "src/journal/number-lookup.tsx": {
         "colour": 1,

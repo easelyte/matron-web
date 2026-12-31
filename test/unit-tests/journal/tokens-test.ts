@@ -16,7 +16,6 @@ const SHEETS = [
         "src/journal/media-viewer-panel.pcss",
         "src/journal/media-browser.pcss",
         "src/journal/event-source-sheet.pcss",
-        "src/journal/new-session-sheet.pcss",
         "src/journal/find-in-chat.pcss",
     ],
     [
