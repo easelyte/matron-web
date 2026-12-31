@@ -104,6 +104,7 @@ import {
     ROW_STUDY_NEW,
     ROW_STUDY_SELECTED,
 } from "./chats-demo";
+import { mockIntegrations } from "./integrations";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
 import {
     COMMENT_REFS,
@@ -266,6 +267,13 @@ if (projectHash.get("screen") === "project") {
     for (const [key, value] of projectHash) params.set(key, value);
     for (const look of ["shell", "projects", "mission"] as const) {
         if (!params.has(`look.${look}`)) setLook(look, "new");
+    }
+}
+if (params.has("integrations")) {
+    if (!params.has("screen")) params.set("screen", "chats");
+    if (!params.has("chat")) params.set("list", "1");
+    for (const screen of ["shell", "settings"] as const) {
+        if (!params.has(`look.${screen}`)) setLook(screen, "new");
     }
 }
 const approvalSetupMode = params.get("approval-setup");
@@ -1629,9 +1637,12 @@ function mountChats(): void {
         const item = { ...chatsDemoTasks()[0], id: "it_upstream_bridge", num: 7, title: "Upstream bridge" };
         stub.readItem = async (num: number) => (num === item.num ? { item, comments: [] } : null);
     }
+    const integrations = params.get("integrations");
+    if (integrations) mockIntegrations(client, integrations);
     const state: ClientState = {
         ...client.getSnapshot(),
         userSettings: { notices: false, display_mode: fixtureMode },
+        ...(integrations && { features: { integrations_v1: true } }),
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }

@@ -193,6 +193,23 @@ export const NumberSearchResult = deferred<ComponentProps<typeof import("./numbe
     () => null,
 );
 
+export const IntegrationsPage = deferred<
+    ComponentProps<typeof import("./new/integrations/IntegrationsPage").IntegrationsPage>
+>(
+    () => import("./new/integrations/IntegrationsPage").then((module) => module.IntegrationsPage),
+    (props, failed, retry) => (
+        <div className="mj_TrackerEmpty" role="status">
+            {props.onClose && (
+                <button className="mj_RetryButton" onClick={props.onClose}>
+                    Back to More
+                </button>
+            )}
+            {failed ? <DeferredLoadFailure retry={retry}>Couldn't load this</DeferredLoadFailure> : "Loading…"}
+        </div>
+    ),
+    false,
+);
+
 export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
     (props, failed, retry) =>

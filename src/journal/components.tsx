@@ -124,6 +124,7 @@ import {
     ResetPasswordPage,
     ShortcutSheet,
     ShellTabBar,
+    IntegrationsPage,
     RailPins,
     NewNavRail,
     NewSessionSheet,
@@ -456,12 +457,14 @@ const NAV_VIEW = {
     decisions: "inbox",
     memories: "memories",
     settings: "settings",
+    integrations: "integrations",
 } as const;
-const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search" | "settings", NavKey | "settings"> = {
+const NAV_KEY_FOR_VIEW: Record<NonNullable<ClientState["trackerView"]>["view"] & string, NavKey | "settings"> = {
     missions: "projects",
     inbox: "decisions",
     memories: "memories",
     settings: "settings",
+    integrations: "settings",
     search: "search",
 };
 const LEFT_PANEL_SIZE_KEY = "matron_sidebar_width";
@@ -1882,7 +1885,7 @@ function ConversationListView({
         ) : null;
 
     // `fromTabBar`: the phone tab bar, as opposed to the rail.
-    const selectNav = (key: NavKey | "settings", fromTabBar = false): void => {
+    const selectNav = (key: NavKey | "settings" | "integrations", fromTabBar = false): void => {
         setAccountOpen(false);
         closeConversationMenu();
         if (key === "conversations") {
@@ -1992,6 +1995,9 @@ function ConversationListView({
                     onSelect={(key) => selectNav(key, true)}
                     onMore={() => setAccountOpen(false)}
                     onSettings={openSettings}
+                    onIntegrations={
+                        state.features?.integrations_v1 === true ? () => selectNav("integrations", true) : undefined
+                    }
                 />
             )}
             <nav
@@ -10772,6 +10778,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const shellLook = process.env.MATRON_FIXTURES === "false" ? "new" : shellVariant;
     const chatsLook = useLook("chats");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
+    const integrationsOpen = state.trackerView?.open && state.trackerView.view === "integrations";
+    const integrationsEnabled = state.features?.integrations_v1 === true;
+    useEffect(() => {
+        if (integrationsOpen && !integrationsEnabled) client.closeTrackerView();
+    }, [client, integrationsEnabled, integrationsOpen]);
     const installedWindow = useInstalledWindow();
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize(
@@ -10927,7 +10938,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => {
         if (!hasParent || !parentId) return undefined;
         const onKey = (event: KeyboardEvent): void => {
-            if (event.key !== "Escape" || event.defaultPrevented || state.trackerView?.view === "settings") return;
+            if (
+                event.key !== "Escape" ||
+                event.defaultPrevented ||
+                state.trackerView?.view === "settings" ||
+                state.trackerView?.view === "integrations"
+            )
+                return;
             // Any inner overlay still mounted → it owns this press; defer.
             if (document.querySelector(ESCAPE_OWNERS + ",.mj_MdPreview,[data-side-panel]")) return;
             event.preventDefault();
@@ -11393,6 +11410,20 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                             : undefined
                                     }
                                 />
+                            ) : integrationsOpen ? (
+                                integrationsEnabled &&
+                                !more && (
+                                    <IntegrationsPage
+                                        client={client}
+                                        onClose={() => {
+                                            if (shellHistory.canBack) shellHistory.back();
+                                            else {
+                                                client.closeTrackerView();
+                                                shellHistory.openMore();
+                                            }
+                                        }}
+                                    />
+                                )
                             ) : state.trackerView?.open && state.trackerView.view === "settings" ? (
                                 <div
                                     ref={setSettingsHost}

@@ -1,0 +1,128 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_Integrations {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-7);
+    padding-block-end: max(var(--matron-space-7), env(safe-area-inset-bottom, 0px));
+}
+
+[data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_rows {
+    margin-inline: 0;
+    overflow: hidden;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_groupTitle {
+    color: var(--matron-text-primary);
+    text-transform: none;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Integrations .mn_IntegrationRow {
+    justify-content: flex-start;
+}
+
+[data-look="new"] .mn_IntegrationRow .mj_SettingsSheet_switchText {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_IntegrationRow .mn_SetResult_chevron {
+    flex: none;
+}
+
+[data-look="new"] .mn_IntegrationRow .mn_IntegrationState {
+    text-align: end;
+    flex: none;
+}
+
+[data-look="new"] .mn_Settings .mn_IntegrationState[data-needs-key] {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_IntegrationLogo {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--matron-height-send);
+    block-size: var(--matron-height-send);
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_IntegrationLogo img {
+    display: block;
+    inline-size: var(--matron-size-glyph);
+    block-size: var(--matron-size-glyph);
+    object-fit: contain;
+}
+
+[data-look="new"] .mn_IntegrationHero {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-6);
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
+}
+
+[data-look="new"] .mn_IntegrationHero .mn_IntegrationLogo {
+    inline-size: var(--matron-height-tab);
+    block-size: var(--matron-height-tab);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-page);
+}
+
+[data-look="new"] .mn_IntegrationHero img {
+    inline-size: var(--matron-height-control);
+    block-size: var(--matron-height-control);
+}
+
+[data-look="new"] .mn_IntegrationHero h3,
+[data-look="new"] .mn_IntegrationTitle {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: var(--matron-weight-semibold);
+}
+
+[data-look="new"] .mn_Integrations .mn_IntegrationBack {
+    gap: var(--matron-space-3);
+    inline-size: fit-content;
+    min-block-size: var(--matron-height-glass);
+    padding-inline: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Integrations .mj_TrackerTextButton,
+[data-look="new"] .mn_Integrations a {
+    min-height: var(--matron-height-glass);
+}
+
+[data-look="new"] .mn_Integrations a {
+    display: inline-flex;
+    align-items: center;
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_Integrations[data-detail] {
+    max-inline-size: var(--matron-width-shortcut-sheet);
+}
+
+@container shell (max-width: 599px) {
+    [data-shell="new"][data-tabbar="on"] .mj_App:has(.mn_Integrations[data-detail]) {
+        padding-bottom: 0;
+    }
+
+    [data-shell="new"] .mj_App:has(.mn_Integrations[data-detail]) .mn_ShellTabBarHost {
+        display: none;
+    }
+}

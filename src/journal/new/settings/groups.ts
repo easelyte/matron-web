@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 export type SettingsGroupKey =
+    | "integrations"
     | "newChats"
     | "boxes"
     | "coordinator"
@@ -36,6 +37,12 @@ export interface SettingsGroup {
     /** Row labels and other words a search should find this group by. */
     keywords: string;
 }
+
+export const INTEGRATIONS_GROUP: SettingsGroup = {
+    key: "integrations",
+    label: "Integrations",
+    keywords: "connected services tools",
+};
 
 export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
     {

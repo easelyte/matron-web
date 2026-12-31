@@ -511,6 +511,7 @@ export type DocsGoogleFrame =
     | { kind: "docs_google"; op: "changed"; doc_id: string; review_revision: number | null };
 export interface JournalControlFrame {
     features?: {
+        integrations_v1?: boolean;
         docs?: boolean;
         docs_share_v1?: boolean;
         google_docs_share_v1?: boolean;
@@ -667,7 +668,16 @@ export interface JournalArchiveFrame {
     at?: unknown;
 }
 
+export interface BoxIntegrationsFrame {
+    kind: "box_integrations";
+    device_id: number;
+    reported_at: number | null;
+    services: unknown;
+    tools: unknown;
+}
+
 export type ServerFrame =
+    | BoxIntegrationsFrame
     | DocsFrame
     | DocsShareFrame
     | DocsGoogleFrame
@@ -1274,7 +1284,7 @@ export type ProjectSection = "history" | "missions" | "files";
 
 export interface TrackerViewState {
     open: boolean;
-    view?: "missions" | "inbox" | "memories" | "search" | "settings";
+    view?: "missions" | "inbox" | "memories" | "search" | "settings" | "integrations";
     selectedItemId?: number;
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */

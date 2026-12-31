@@ -57,6 +57,7 @@ import {
 } from "./notifications";
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
+import { IntegrationsPage } from "./deferred-ui";
 import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
 import { ChevronDownIcon, PersonCheckIcon } from "./icons";
 import { isValidZone } from "./date-format";
@@ -1214,6 +1215,7 @@ export function ConnectedSettingsSheet({
                 setAccountOpen(false);
                 void client.signOut();
             }}
+            integrationsEnabled={state.features?.integrations_v1 === true}
             session={state.session}
             connection={state.connection}
             notices={state.userSettingsUnsupported ? undefined : state.userSettings?.notices}
@@ -1284,6 +1286,7 @@ export function SettingsSheet({
     onClose,
     onChatOpened,
     phoneSectionTabs = false,
+    integrationsEnabled = false,
     fullscreen = false,
 }: {
     client: MatronJournalClient;
@@ -1309,6 +1312,7 @@ export function SettingsSheet({
     onClose: () => void;
     onChatOpened?: () => void;
     phoneSectionTabs?: boolean;
+    integrationsEnabled?: boolean;
     fullscreen?: boolean;
 }): React.ReactElement {
     const preference = useSyncExternalStore(subscribe, getSnapshot);
@@ -1421,7 +1425,7 @@ export function SettingsSheet({
 
     const developerGroup = (suffix = ""): React.ReactElement => <DisplayModeGroup client={client} suffix={suffix} />;
 
-    const groups: Record<SettingsGroupKey, React.ReactNode> = {
+    const groups: Record<Exclude<SettingsGroupKey, "integrations">, React.ReactNode> = {
         // The new look follows the design: email, password and two-factor lead Account, then who
         // and where this is; Security keeps nothing a browser can set (app lock is the apps' own).
         account: fresh ? (
@@ -1638,6 +1642,11 @@ export function SettingsSheet({
             ) : null,
     };
 
+    const layoutGroups = {
+        ...groups,
+        integrations: integrationsEnabled ? <IntegrationsPage client={client} /> : undefined,
+    };
+
     if (fullscreen)
         return (
             <div
@@ -1650,7 +1659,7 @@ export function SettingsSheet({
             >
                 <Suspense fallback={null}>
                     <SettingsLayout
-                        groups={groups}
+                        groups={layoutGroups}
                         phoneDeveloper={developerGroup("-phone")}
                         onClose={onClose}
                         onSignOut={onSignOut}
@@ -1685,7 +1694,7 @@ export function SettingsSheet({
                 {settingsLook === "new" ? (
                     <Suspense fallback={null}>
                         <SettingsLayout
-                            groups={groups}
+                            groups={layoutGroups}
                             phoneDeveloper={developerGroup("-phone")}
                             onClose={onClose}
                             onSignOut={onSignOut}

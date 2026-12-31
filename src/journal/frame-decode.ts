@@ -217,6 +217,7 @@ export function decodeServerFrame(raw: unknown): FrameDecodeResult {
         case "briefing":
         case "defaults":
         case "box_defaults":
+        case "box_integrations":
         case "pins":
         case "archive":
         case "unread_marks":
