@@ -460,6 +460,7 @@ import { readSplit, usePersistedSplit } from "./use-persisted-split";
 const NAV_VIEW = {
     search: "search",
     projects: "missions",
+    docs: "docs",
     decisions: "inbox",
     memories: "memories",
     settings: "settings",
@@ -467,6 +468,7 @@ const NAV_VIEW = {
 } as const;
 const NAV_KEY_FOR_VIEW: Record<NonNullable<ClientState["trackerView"]>["view"] & string, NavKey | "settings"> = {
     missions: "projects",
+    docs: "docs",
     inbox: "decisions",
     memories: "memories",
     settings: "settings",
@@ -1946,6 +1948,7 @@ function ConversationListView({
         >
             <Rail
                 active={navActive}
+                docs={state.features?.docs_list_v1 === true}
                 counts={navCounts}
                 pins={
                     shellLook === "new" ? (
@@ -1997,6 +2000,7 @@ function ConversationListView({
                     counts={navCounts}
                     coordinatorUnread={coordinatorUnread}
                     coordinator
+                    docs={state.features?.docs_list_v1 === true}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
                     onMore={() => setAccountOpen(false)}

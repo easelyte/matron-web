@@ -55,6 +55,7 @@
         "design:file-preview": "node scripts/design/file-preview.mjs",
         "design:preview-narrow": "node scripts/design/preview-narrow.mjs",
         "design:docs": "node scripts/design/docs.mjs",
+        "design:docs-page": "node scripts/design/docs-page.mjs",
         "design:docs-typing": "node scripts/design/docs-typing.mjs",
         "design:docs-lists": "node scripts/design/docs-lists.mjs",
         "design:toasts": "node scripts/design/toasts.mjs",

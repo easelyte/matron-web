@@ -431,6 +431,7 @@ export class JournalConnection {
                                 "google_docs_share_v1",
                                 "docs_edit_v1",
                                 "docs_join_saves",
+                                "docs_list_v1",
                                 "project_suggestions_v1",
                             ],
                             token: this.token,

@@ -305,6 +305,7 @@ export function DocumentEditor({
                         <textarea
                             key="source"
                             aria-label="Markdown source"
+                            autoFocus={!markdown}
                             value={markdown}
                             readOnly={busy || waiting || !head}
                             onChange={(event) => {

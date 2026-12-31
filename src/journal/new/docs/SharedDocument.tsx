@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
@@ -27,6 +27,7 @@ import { ShareComments } from "./ShareComments";
 import { clearShareDrafts } from "./share-drafts";
 import { cardsRoot, docPath, receivedPath, type OwnerSharing, type Received, type ShareCard } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
+import type { DocVersion } from "./source";
 import "./docs-panel.pcss";
 
 export interface SharedTarget {
@@ -45,6 +46,8 @@ export default function SharedDocument({
     ask,
     close,
     onChat,
+    place,
+    typing = false,
 }: {
     client: MatronJournalClient;
     account: Session;
@@ -53,11 +56,17 @@ export default function SharedDocument({
     ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
+    /** Drawn in the room it is given, beside a list, not over the whole screen. */
+    place?: "beside";
+    /** Opens with its text ready to be written: a document that was just started. */
+    typing?: boolean;
 }) {
     const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
+    const sharing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
     const { shareId: given, docId, threadId, card } = target;
     const asked = given ?? "";
-    const path = docId ? docPath(docId) + "/sharing" : receivedPath(asked);
+    // A journal that shares nothing still has the reader's own documents, without comments.
+    const path = docId ? docPath(docId) + (sharing ? "/sharing" : "") : receivedPath(asked);
     const [editOpen, setEditOpen] = useState(false);
     const [noPage, setNoPage] = useState(false);
     const [titleShown, setTitleShown] = useState(false);
@@ -67,10 +76,22 @@ export default function SharedDocument({
     const view = useShareView<Received | OwnerSharing>(
         client,
         account,
-        path + (archive ? "?archive=" + encodeURIComponent(asked) : ""),
+        docId || sharing ? path + (archive ? "?archive=" + encodeURIComponent(asked) : "") : undefined,
         docId
             ? {
                   docId,
+                  enabled: (state) => state.docsShareEnabled === true || state.features?.docs_list_v1 === true,
+                  extra: (frame) => frame.kind === "docs" && (frame.op === "refresh" || frame.doc_id === docId),
+                  load: sharing
+                      ? undefined
+                      : async (api, signal) => ({
+                            ...(await api<DocVersion>(path, { signal })),
+                            share: null,
+                            thread_share_id: null,
+                            revision: null,
+                            threads: [],
+                            archives: [],
+                        }),
                   onEnd: () => clearShareDrafts(account, asked),
                   accept(value) {
                       if (!("share" in value) || !value.share) return true;
@@ -147,7 +168,7 @@ export default function SharedDocument({
     const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
     function headOf({ base, editable, role, markdown, last_by }: Received) {
         if (role !== "edit" || !editable || base === undefined) return;
-        return { base, markdown, by: last_by && lastBy(last_by) };
+        return { base, markdown, by: last_by ? lastBy(last_by) : undefined };
     }
     const lastBy = (who: NonNullable<Received["last_by"]>) =>
         ({
@@ -188,29 +209,25 @@ export default function SharedDocument({
             your_agent: "Your agent",
             other: "Edited earlier",
         }[received.last_by];
+    const Frame = place ? DocPane : Sheet;
+    const whose = received ? (
+        <>
+            From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
+        </>
+    ) : (
+        owner?.share && !editing && <>Shared with {owner.share.recipient_label} · can comment</>
+    );
     return (
-        <Sheet
+        <Frame
             className={"mn_DocShare_page" + (titleShown ? " mn_DocShare_titleInPage" : "")}
             title={title}
             onClose={close}
             back
-            subtitle={
-                authorized &&
-                (received ? (
-                    <p className="mn_DocShare_from">
-                        From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
-                    </p>
-                ) : (
-                    owner?.share &&
-                    !editing && (
-                        <p className="mn_DocShare_from">Shared with {owner.share.recipient_label} · can comment</p>
-                    )
-                ))
-            }
+            subtitle={authorized && whose && <p className="mn_DocShare_from">{whose}</p>}
         >
-            {view.state.ended ? (
+            {view.state.ended || !(docId || sharing) ? (
                 <p className="mn_DocsLoading" role="status">
-                    This document is no longer shared with you.
+                    {docId ? "This document is no longer available." : "This document is no longer shared with you."}
                 </p>
             ) : view.state.paused ? (
                 <p className="mn_DocsLoading" role="status">
@@ -276,6 +293,7 @@ export default function SharedDocument({
                                         </time>
                                     </SaveLine>
                                 )}
+                                {place && whose && <span>{whose}</span>}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"
@@ -362,6 +380,15 @@ export default function SharedDocument({
                 </>
             )}
             {editing && docId && own.window}
-        </Sheet>
+        </Frame>
+    );
+}
+
+/** The document's frame beside a list: its own bar and paper, without a sheet's header. */
+function DocPane({ className, title, children }: ComponentProps<typeof Sheet>) {
+    return (
+        <section className={`${className} mn_DocPane`} data-look="new" aria-label={title}>
+            {children}
+        </section>
     );
 }

@@ -498,7 +498,8 @@ export interface ChatSearchState {
     focusTick: number;
 }
 
-export type DocHome = { kind: "chat" | "mission"; id: string };
+/** `none`: a document the person started on the Docs page, in no chat or mission. */
+export type DocHome = { kind: "chat" | "mission" | "none"; id: string };
 export type DocsFrame =
     | { kind: "docs"; op: "refresh" }
     | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
@@ -518,6 +519,8 @@ export interface JournalControlFrame {
         docs_edit_v1?: boolean;
         /** One person's saves in a row are one version, so the page can save while its reader types. */
         docs_join_saves?: boolean;
+        /** The journal lists every document of the person in one answer (the Docs page). */
+        docs_list_v1?: boolean;
         project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
@@ -1305,7 +1308,7 @@ export type ProjectSection = "history" | "missions" | "files";
 
 export interface TrackerViewState {
     open: boolean;
-    view?: "missions" | "inbox" | "memories" | "search" | "settings" | "integrations";
+    view?: "missions" | "inbox" | "docs" | "memories" | "search" | "settings" | "integrations";
     selectedItemId?: number;
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */
@@ -1313,6 +1316,8 @@ export interface TrackerViewState {
     projectSection?: ProjectSection;
     /** Memories view: the open memory's name, or "" for the new-memory form. Undefined = the list. */
     selectedMemoryName?: string;
+    /** Docs view: the open document, by its own id or, `shared` with the reader, by the share's. */
+    selectedDoc?: { id: string; shared?: true };
     /** Missions (Projects) view: the latest briefing is open in full. */
     briefingOpen?: boolean;
 }
