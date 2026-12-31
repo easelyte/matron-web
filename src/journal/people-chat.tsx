@@ -39,13 +39,14 @@ import {
     type DocWords,
     type PeopleDocs,
 } from "./people-docs";
+import { boxWritesTo } from "./people-send";
 import { OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
 import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
-import { HeaderShell, MessageTime, type TimelineRow } from "./components";
+import { EventContent, HeaderShell, MessageTime, type TimelineRow } from "./components";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import { MarkdownBody, RichTextContext } from "./markdown";
 import { DeviceSheet } from "./DevicesSettings";
@@ -74,6 +75,7 @@ import {
     unansweredAsk,
 } from "./people-chat-to";
 import { isOperatorEvent, type Turn } from "./turn-assembly";
+import { carriedFiles } from "./types";
 import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
@@ -105,9 +107,13 @@ export interface PeopleComposer {
     sendBlocked: boolean;
     /** The reader's own agent works on something now. */
     running: boolean;
-    /** Opens the list of the reader's documents. Absent where a message can't carry one. */
+    /** Opens the list of the reader's documents. Absent where a message carries no documents, files or voice. */
     attachDocument?: () => void;
+    /** Under the box while files wait in it. */
+    trayNote?: string;
 }
+
+export { sendPeopleVoice } from "./people-send";
 
 export function PeopleSection({
     rows,
@@ -283,6 +289,8 @@ let selecting = false;
 let tapped = false;
 const textSelected = (): boolean => getSelection()?.isCollapsed === false;
 
+const NO_REPLIES: ReadonlyMap<string, { choice?: string }> = new Map();
+
 const PeopleMessage = React.memo(function PeopleMessage({
     chat,
     event,
@@ -336,7 +344,18 @@ const PeopleMessage = React.memo(function PeopleMessage({
     // Each in a row of its own under the words, as the next message of the same writer.
     const cards =
         docs && words
-            ? messageDocs(event).map((id) => <PeopleDocCard key={id} id={id} docs={docs} words={words} />)
+            ? [
+                  ...messageDocs(event).map((id) => <PeopleDocCard key={id} id={id} docs={docs} words={words} />),
+                  ...carriedFiles(event).map((file) => (
+                      // By its own id: a later version takes the place of this one.
+                      <EventContent
+                          key={String(file.payload.id ?? file.payload.blob_ref)}
+                          client={client}
+                          event={file}
+                          answeredPromptReplies={NO_REPLIES}
+                      />
+                  )),
+              ]
             : [];
     const after = (
         <>
@@ -375,7 +394,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     const parts = cards.length && event.payload.auto_body === true ? cards : [text, ...cards];
     return parts.map((part, index) => (
         <Row
-            key={index}
+            key={part.key ?? index}
             kind={`${continuation || index ? "mj_EventTile_continuation " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
             self={self}
             seq={index ? undefined : event.seq}
@@ -433,7 +452,14 @@ function PeoplePendingRow({ client, message }: { client: MatronJournalClient; me
                 {attachment ? (
                     name
                 ) : (
-                    <MessageText id={message.localId} body={message.body} mentions={message.mentions} />
+                    <>
+                        {message.body && (
+                            <MessageText id={message.localId} body={message.body} mentions={message.mentions} />
+                        )}
+                        {message.files?.map((file) => (
+                            <p key={file.blob_ref}>{file.name}</p>
+                        ))}
+                    </>
                 )}
             </div>
         </Row>
@@ -702,6 +728,7 @@ export function PeopleScreen({
                   : undefined;
     const addressed = state.peopleChatTo ?? (session !== undefined && rememberedTo(session));
     const [to, setTo] = useState<MessageTo>(addressed && ownAgentReady(current) ? "own" : "peer");
+    useEffect(() => boxWritesTo(chat.convo_id, to), [chat.convo_id, to]);
     const replyRef = useRef<(undo?: boolean) => void>(null);
     const reply = useCallback((undo?: boolean) => replyRef.current?.(undo), []);
     const canReply = addressed && !disabledReason;
@@ -816,7 +843,7 @@ export function PeopleScreen({
                     waiting={event.seq === waitingSeq}
                     starting={hasSession}
                     reply={canReply ? reply : undefined}
-                    docs={hasSession && event.payload.docs ? docs : undefined}
+                    docs={hasSession && (event.payload.docs || event.payload.files) ? docs : undefined}
                     words={docWords}
                 />
             );
@@ -1020,6 +1047,8 @@ export function PeopleScreen({
                     (message) =>
                         message.convoId === current.convo_id &&
                         message.peopleDeviceId !== undefined &&
+                        // The box can't take files back: their row keeps the reason.
+                        !message.files &&
                         message.errorMessage,
                 ),
                 recipient: disabledReason ? undefined : { addressed, to, change: setTo, reply: replyRef },
@@ -1029,6 +1058,7 @@ export function PeopleScreen({
             sendBlocked: !!disabledReason || !online || !available || (!addressed && to === "own"),
             running,
             attachDocument: canAttach ? () => setAttaching(true) : undefined,
+            trayNote: to === "own" ? `${peer.name} can open this too.` : undefined,
         },
         shown,
     );

@@ -857,6 +857,13 @@ export interface PendingMessage {
     tab?: string;
     /** Set on an attachment sent together with others from one composer message. */
     batch?: AttachmentBatchTag;
+    /** Uploaded files a message to a people chat carries. */
+    files?: PeopleFile[];
+}
+
+export interface PeopleFile {
+    blob_ref: string;
+    name: string;
 }
 
 export type ConnectionState = "offline" | "connecting" | "online";
@@ -2223,6 +2230,28 @@ export function asString(value: unknown, fallback = ""): string {
  */
 export function mediaFileName(payload: EventPayload): string {
     return asString(payload.name) || asString(payload.filename);
+}
+
+/** The files a people chat message carries, each as the event a chat's own file is. */
+export function carriedFiles(event: JournalEvent): JournalEvent[] {
+    const { files } = event.payload;
+    if (!Array.isArray(files)) return [];
+    return files.flatMap((file: Record<string, unknown> | null) => {
+        if (typeof file?.blob_ref !== "string") return [];
+        const { blob_ref, id, mime, size, width, height } = file;
+        return {
+            ...event,
+            type: asString(mime).startsWith("image/") ? "image" : "file",
+            payload: {
+                id,
+                blob_ref,
+                name: asString(file.name).replace(/[\p{Cc}\p{Cf}]/gu, "") || "file",
+                content_type: mime,
+                size,
+                dims: { width, height },
+            },
+        };
+    });
 }
 
 export function asNumber(value: unknown, fallback = 0): number {

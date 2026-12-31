@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
+import type { PeopleChat, PeopleFile } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -751,6 +752,12 @@ async function numberReadWithin<T>(read: (signal: AbortSignal) => Promise<T>, si
 }
 
 /** A recorded voice note as a file: `voice-note.<ext>`, the extension following the recorder's mime. */
+/** Whether the reader's own agent in this chat is a session, as far as the journal says. */
+export function hasOwnSession(state: ClientState, chat: PeopleChat): boolean {
+    const mine = chat.agents.find((agent) => agent.mine);
+    return state.features?.people_chat_session === 1 && !!(mine?.session || mine?.state === "active");
+}
+
 export function voiceNoteFile(blob: Blob): File {
     const type = blob.type || "audio/webm";
     const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
@@ -2717,10 +2724,11 @@ export class MatronJournalClient {
         mentions?: PeopleMention[],
         to?: MessageTo,
         receipt?: (localId: string, dispatched: boolean) => void,
+        files?: PeopleFile[],
     ): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
-        if (!body || !conversationId || !this.database) return false;
+        if ((!body && !files) || !conversationId || !this.database) return false;
         if (this.isChildConvo(conversationId)) return false;
         const db = this.database;
         const gen = this.sessionGen;
@@ -2743,7 +2751,7 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: this.nextCreatedAt(),
-            ...(peopleDeviceId !== undefined && { peopleDeviceId, to, ...(mentions?.length && { mentions }) }),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId, to, ...(mentions?.length && { mentions }), files }),
         };
         if (!peopleChat && isCommand(body)) {
             // A command is for now. With no connection it is refused at once and the text stays
@@ -3053,6 +3061,10 @@ export class MatronJournalClient {
         const cid = convoId ?? this.state.selectedConversationId;
         if (!cid || this.isChildConvo(cid) || this.state.archivedIds.has(cid)) return "skipped";
         if (blob.size === 0) return "skipped";
+        if (this.isPeopleConversation(cid)) {
+            const { sendPeopleVoice } = await import(/* webpackChunkName: "people-chat" */ "./people-chat");
+            return sendPeopleVoice(this, blob, cid, caption?.trim());
+        }
 
         return await this.sendAttachment(voiceNoteFile(blob), cid, caption?.trim() || undefined, sessionGen, true);
     }
@@ -3444,7 +3456,8 @@ export class MatronJournalClient {
      */
     public stageFiles(files: File[], convoId = this.state.selectedConversationId): void {
         if (files.length === 0 || !convoId || this.isChildConvo(convoId)) return;
-        if (this.state.conversations.find((row) => row.id === convoId)?.people_chat) return;
+        const chat = this.state.conversations.find((row) => row.id === convoId)?.people_chat;
+        if (chat && !hasOwnSession(this.state, chat)) return;
         const added = files.map((file): ComposerAttachment => {
             const unsendable =
                 file.size === 0
@@ -3541,7 +3554,7 @@ export class MatronJournalClient {
         return this.state.composerAttachments[convoId] ?? [];
     }
 
-    private setTray(convoId: string, items: ComposerAttachment[]): void {
+    public setTray(convoId: string, items: ComposerAttachment[]): void {
         const next = { ...this.state.composerAttachments };
         if (items.length > 0) next[convoId] = items;
         else delete next[convoId];
@@ -9391,6 +9404,7 @@ export class MatronJournalClient {
                     local_id: message.localId,
                     to: message.to,
                     ...(message.mentions && { mentions: message.mentions }),
+                    files: message.files,
                 },
                 local_id: message.localId,
                 request_id: message.localId,

@@ -43,6 +43,7 @@ import {
     type MediaDims,
     mediaFileName,
     parseMediaDims,
+    carriedFiles,
 } from "./types";
 
 // ---------------------------------------------------------------------------------------
@@ -121,7 +122,7 @@ export function isRenderableInViewer(contentType?: string, filename?: string): b
 // The gallery corpus = every image/file event with a blob_ref, in timeline order.
 export function buildMediaCorpus(events: readonly JournalEvent[], newLook = false): MediaItem[] {
     const items: MediaItem[] = [];
-    for (const event of events) {
+    for (const event of events.flatMap((event) => (event.payload.files ? carriedFiles(event) : event))) {
         if (event.type !== "image" && event.type !== "file") continue;
         const mediaId = asString(event.payload.blob_ref);
         if (!mediaId) continue;

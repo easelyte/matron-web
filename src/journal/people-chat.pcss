@@ -644,6 +644,13 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-selected);
 }
 
+/* Whom the files in the box are for besides the agent. */
+[data-look="new"] .mj_PeopleTrayNote {
+    padding: 0 var(--matron-space-5) var(--matron-space-3);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
 /* An own document sits bare in the row, as an own file does. */
 [data-look="new"] .mj_PeopleMessage[data-self="true"]:has(.mn_DocCard) .mj_EventTile_line {
     inline-size: var(--mn-pending-bubble-max);

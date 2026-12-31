@@ -80,6 +80,7 @@ import {
     needsYouByConversation,
     projectsNeedsYou,
     effectiveUnread,
+    hasOwnSession,
 } from "./client";
 import { type DraftStore, type DraftDurability, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
@@ -9838,6 +9839,7 @@ function Composer({
     const tray = convoId ? (state.composerAttachments[convoId] ?? []) : [];
     // The quotes waiting to go in front of the text (Reply with a quote): chips above the field.
     const quoteDraft = quoteDraftKey(state.session, convoId);
+    const takesFiles = !people || !!people.attachDocument;
     // The message text a send carries: the quotes, a blank line, then what was typed (quotedSend).
     const withQuotes = (cid: string, typed: string) =>
         quotedSend(quoteDraftKey(client.getSnapshot().session, cid), typed);
@@ -9883,7 +9885,7 @@ function Composer({
             await sendStaged(cid, submitted);
             return;
         }
-        if (!submitted.trim()) return;
+        if (people ? trayHeld || !(submitted.trim() || tray.length) : !submitted.trim()) return;
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
         const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
@@ -9892,7 +9894,7 @@ function Composer({
             if (await (picker ? picker.send(submitted) : client.sendMessage(quoted.text, cid))) {
                 quoted.drop();
                 // Recall gives back what was typed, not the quotes in front of it.
-                sentHistory.record(submitted.trim(), cid);
+                if (submitted.trim()) sentHistory.record(submitted.trim(), cid);
                 const folder = people ? undefined : recentFolderArgument(submitted);
                 if (folder) store.record(folder);
                 clearSentDraft(cid, submittedRevision);
@@ -9947,7 +9949,7 @@ function Composer({
                         change={setBodyDraft}
                     />
                 )}
-                {!people && <VoiceErrorBanner recorder={voice} />}
+                {takesFiles && <VoiceErrorBanner recorder={voice} />}
                 {durability !== "ok" && (
                     <div className="mj_DraftNonDurable" role="status">
                         {durability === "quota"
@@ -9966,7 +9968,7 @@ function Composer({
                     />
                 )}
                 {!people && quoteDraft && <QuoteTray draft={quoteDraft} field={textarea} />}
-                {!people && convoId && tray.length > 0 && (
+                {convoId && tray.length > 0 && (
                     <AttachmentTray
                         attachments={tray}
                         onRemove={(id) => {
@@ -9977,16 +9979,16 @@ function Composer({
                         onRetry={() => void send()}
                     />
                 )}
-                {!people && chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
+                {takesFiles && chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
                     <chatsSkin.NewVoiceRecordingBar recorder={voice} />
-                ) : !people && (voiceState === "recording" || voiceState === "review") ? (
+                ) : takesFiles && (voiceState === "recording" || voiceState === "review") ? (
                     <VoiceRecordingBar recorder={voice} />
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
-                        {(!people || people.attachDocument) && (
+                        {takesFiles && (
                             <ComposerAttach
-                                onFiles={people ? undefined : (files) => client.stageFiles(files)}
+                                onFiles={(files) => client.stageFiles(files)}
                                 onDocument={people?.attachDocument}
                                 glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
                                 phoneMenu={Boolean(chatsSkin)}
@@ -10104,7 +10106,7 @@ function Composer({
                                         }
                                     }}
                                     onPaste={(event) => {
-                                        if (people) return;
+                                        if (!takesFiles) return;
                                         const files = namedPastedFiles(event.clipboardData);
                                         if (files.length > 0) {
                                             event.preventDefault();
@@ -10122,7 +10124,7 @@ function Composer({
                                 />
                             </div>
                         </div>
-                        {!people && (
+                        {takesFiles && (
                             <VoiceMicButton
                                 recorder={voice}
                                 className="mj_ComposerControl mj_ComposerMic"
@@ -10132,15 +10134,16 @@ function Composer({
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
                         {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}
-                        {(body.trim() || (!people && tray.length > 0) || chatsSkin || people) && (
+                        {(body.trim() || tray.length > 0 || chatsSkin || people) && (
                             <button
                                 className="mj_ComposerSend"
                                 data-people-send-blocked={people?.sendBlocked ? "" : undefined}
                                 type="button"
                                 disabled={
-                                    people
-                                        ? people.sendBlocked || !body.trim()
-                                        : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
+                                    people?.sendBlocked ||
+                                    trayHeld ||
+                                    voiceState === "requesting" ||
+                                    (!body.trim() && tray.length === 0)
                                 }
                                 onClick={() => void send()}
                                 aria-label="Send message"
@@ -10150,6 +10153,7 @@ function Composer({
                         )}
                     </div>
                 )}
+                {people?.trayNote && tray.length > 0 && <div className="mj_PeopleTrayNote">{people.trayNote}</div>}
                 {/* The old hint row's instructions, kept for assistive tech only (the Mac shows none). */}
                 <span id="mj-composer-hint" className="mj_ScreenReaderOnly">
                     {people ? "Shift+Enter for newline" : "/ commands · shift+enter for newline"}
@@ -11208,7 +11212,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const composerVisible = connectionInChat && !childMode && !(narrowDocs && docs?.reading);
     const operationError = dismissedErrorSeq !== state.connectionErrorSeq ? state.connectionError : undefined;
     const dismissError = operationError ? () => setDismissedErrorSeq(state.connectionErrorSeq) : undefined;
-    const dropAllowed = !peopleChat && (!chatsSkin || (!shellSteps.phone && !childMode));
+    const dropAllowed =
+        (!peopleChat || hasOwnSession(state, peopleChat)) && (!chatsSkin || (!shellSteps.phone && !childMode));
     const drop = useFileDrop(
         dropAllowed,
         (files) => {

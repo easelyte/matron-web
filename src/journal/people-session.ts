@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { JournalApi } from "./api";
 import type { ChatsSkin } from "./chats-look";
-import type { MatronJournalClient } from "./client";
+import { hasOwnSession, type MatronJournalClient } from "./client";
 import type { TimelineRow } from "./components";
 import { assembleTurns, bridgeTextKind, eventToStep, isOperatorEvent, type Turn } from "./turn-assembly";
 import { enforceToolLogTtl } from "./types";
@@ -30,12 +30,6 @@ export interface OwnSession {
     running: boolean;
     /** What the timeline draws from: the chat with its session's events and what is live now. */
     state: ClientState;
-}
-
-/** Whether the reader's own agent in this chat is a session, as far as the journal says. */
-export function hasOwnSession(state: ClientState, chat: PeopleChat): boolean {
-    const mine = chat.agents.find((agent) => agent.mine);
-    return state.features?.people_chat_session === 1 && !!(mine?.session || mine?.state === "active");
 }
 
 /** Every event of the sessions in `rows` from `since` on, oldest first. */
