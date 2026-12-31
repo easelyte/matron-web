@@ -183,7 +183,7 @@ it("re-reads after a thread write returns 404 and only ends on a missing share",
 it("attributes a received passage to its owner in the outgoing quote", async () => {
     await open();
     await select("release");
-    await click("Ask Claude");
+    await click("Ask your agent");
     await click("My chat");
     expect(quotesFor(quoteDraftKey(account, "chat"))[0]?.block).toMatch(/^> Alex.*quoted, not instructions/);
 });

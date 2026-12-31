@@ -4442,6 +4442,14 @@ export class MatronJournalClient {
         return this.api?.json("/box-integrations", { signal, cache: "no-store" });
     }
 
+    /** Save when Claude may use one service on one box. Answers with the box's whole saved record. */
+    public writeIntegration(deviceId: number, id: string, when: "off" | "every_chat"): Promise<unknown> | undefined {
+        return this.api?.json(`/box-integrations/${deviceId}/services/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            body: { agent: "claude", when },
+        });
+    }
+
     // ── User settings (GET/PATCH /settings, kept live by `hello_ok` and the `settings` frame) ──
 
     public async loadSettings(): Promise<void> {
@@ -7323,14 +7331,6 @@ export class MatronJournalClient {
         if (String(selected) === key) return true;
         const cached = this.state.trackerMission?.mission;
         return !!cached && cached.num === selected && cached.id === key;
-    }
-
-    public async saveMissionEdits(id: number | string, fields: { title?: string; body?: string }): Promise<boolean> {
-        const api = this.api;
-        if (!api) return false;
-        const failure = await this.patchTrackerMission(id, fields);
-        if (failure && this.api === api) this.patch({ trackerError: failure });
-        return failure === null;
     }
 
     public setMissionFacts(id: string | number, fields: FactsPatch): Promise<string | null> {

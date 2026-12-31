@@ -18,6 +18,7 @@ import { composer } from "./composer";
 import type { ChatDocs } from "./context";
 import { documentQuote } from "./document";
 import type { DocVersion } from "./source";
+import { midSentence, YOUR_AGENT } from "../../agent-name";
 
 export function AskSparkle() {
     return (
@@ -158,7 +159,7 @@ export function Ask({
         };
     }, [position, body]);
     if (!position) return null;
-    const action = `Ask ${agent ?? docs?.agent ?? "Claude"}`;
+    const action = `Ask ${midSentence(agent ?? docs?.agent ?? YOUR_AGENT)}`;
     function ask() {
         const live = passageIn(body.current);
         if (!live) return;

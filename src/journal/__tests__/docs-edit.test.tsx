@@ -357,6 +357,16 @@ it("keeps editing and its requests off without docs_edit_v1", async () => {
     ]);
 });
 
+it.each([
+    ["codex", "Ask Codex to change this…"],
+    [undefined, "Ask your agent to change this…"],
+])("names the question box for agent kind %s", async (agent_kind, label) => {
+    const app = client();
+    internals(app).patch({ conversations: [{ ...chat("review", "Review"), agent_kind }] });
+    await open(app);
+    expect(document.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
+});
+
 it("gives a Can comment recipient the question box without Edit", async () => {
     head = { ...head, role: "comment" };
     await open(client());

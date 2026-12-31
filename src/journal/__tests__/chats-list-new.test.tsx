@@ -223,11 +223,11 @@ describe("chats list, new look", () => {
         expect(chip("coord")?.textContent).toBe("box-b");
         expect([...row("coord").querySelectorAll(".mn_ChatRow_meta > *")].map((part) => part.textContent)).toEqual([
             "",
-            "Claude",
+            "Your agent",
             " · ",
             "box-b",
         ]);
-        expect(row("coord").getAttribute("aria-label")).toContain("Waiting for you, Claude, on box-b");
+        expect(row("coord").getAttribute("aria-label")).toContain("Waiting for you, Your agent, on box-b");
         const coordDot = row("coord").querySelector(".mn_ChatRow_meta")?.firstElementChild;
         expect(coordDot?.getAttribute("role")).toBe("img");
         expect(coordDot?.getAttribute("aria-label")).toBe("Waiting for you");
@@ -246,15 +246,19 @@ describe("chats list, new look", () => {
         expect(names()).toEqual(["Chat deleted"]);
     });
 
-    it("uses the Coordinator's durable box name with neither roster", async () => {
+    it.each([
+        ["claude", "Claude"],
+        ["codex", "Codex"],
+        [undefined, "Your agent"],
+    ])("uses the Coordinator's durable box name with neither roster (agent %s)", async (agent_kind, name) => {
         await render(
-            signedInClient([convo("coord", { agent_device_name: " durable box " })], {
+            signedInClient([convo("coord", { agent_device_name: " durable box ", agent_kind })], {
                 agents: [],
                 coordinatorConvoId: "coord",
             }),
         );
         await turnOn();
-        expect(panel().querySelector(".mn_ChatRow_meta")?.textContent).toBe("Claude · durable box");
+        expect(panel().querySelector(".mn_ChatRow_meta")?.textContent).toBe(`${name} · durable box`);
     });
 
     it("finds displayed topics and keeps an archived pin's header and row titles in sync", async () => {

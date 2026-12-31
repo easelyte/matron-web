@@ -45,6 +45,7 @@ import type { PageEdit } from "./editor/EditorPage";
 import { SaveError } from "./editor/SaveLine";
 import { DocPage, DocumentPaper } from "./version-body";
 import "./docs-share.pcss";
+import { midSentence, YOUR_AGENT } from "../../agent-name";
 
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
 const EMPTY: Thread[] = [];
@@ -484,7 +485,7 @@ export function ShareComments({
                                     className="mn_DocsAction mn_DocShare_ask"
                                     onClick={() => quote({ thread }, composer(host) ? ask?.conversationId : undefined)}
                                 >
-                                    <AskSparkle /> Ask {agent?.name ?? "Claude"}
+                                    <AskSparkle /> Ask {midSentence(agent?.name ?? ask?.agent ?? YOUR_AGENT)}
                                 </button>
                             )}
                             <button

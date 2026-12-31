@@ -1767,7 +1767,12 @@ function mountChats(): void {
                 auto_approve_coordinator_spawns: false,
             }),
         },
-        ...(integrations && { features: { integrations_v1: true } }),
+        ...(integrations && {
+            features: {
+                integrations_v1: true,
+                integrations_settings_v1: ["switch", "saving", "waiting", "save-error"].includes(integrations),
+            },
+        }),
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }

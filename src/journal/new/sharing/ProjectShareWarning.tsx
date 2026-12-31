@@ -43,7 +43,7 @@ export function ProjectShareWarning({
             )}
             <p>
                 <strong>
-                    Anything you or Claude add to this project later is shared too, without asking you again.
+                    Anything you or your agent adds to this project later is shared too, without asking you again.
                 </strong>
             </p>
             <p>
