@@ -252,7 +252,10 @@ export interface PeopleChat {
     }[];
     readers?: string[];
     /** Messages of the other person for the reader's own agent, which wait for the reader's yes. */
-    asks?: { seq: number }[];
+    asks?: { seq: number; too_long?: boolean }[];
+    /** How much the reader's own agent may do here. At "strict" it takes no messages of the other person. Absent from
+     *  older journals. */
+    level?: string;
     updated_at: number;
 }
 

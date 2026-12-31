@@ -390,13 +390,15 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
-/* The message itself is above: enough of it to tell one from another. */
+/* All of it: a yes is for every word. */
 [data-look="new"] .mj_PeopleAsk blockquote {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+[data-look="new"] .mj_PeopleAskLong {
+    align-self: center;
+    color: var(--matron-text-secondary);
 }
 
 [data-look="new"].mn_Menu.mj_PeopleNewMenu {
