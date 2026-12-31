@@ -6,13 +6,14 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
-import { agentKindName, midSentence } from "../../agent-name";
+import { midSentence } from "../../agent-name";
 import type { MatronJournalClient } from "../../client";
 import { SendGlyph } from "../composer-glyphs";
 import { displayTitle } from "../../SessionTag";
 import { clipPassage, escapeQuoteLine } from "../../quote-lists";
 import type { Received } from "./share-api";
-import ChatPicker, { commentChats } from "./CommentChatPicker";
+import ChatPicker from "./CommentChatPicker";
+import { askedAgent, commentChats } from "./comment-chats";
 import "./document-edit.pcss";
 
 import { useDocumentViewport } from "./document-viewport";
@@ -45,10 +46,7 @@ export function DocumentMessage({
     const viewport = useDocumentViewport();
     const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
     const chats = commentChats(state, true);
-    const current = chats.find((chat) => chat.id === state.selectedConversationId);
-    const kinds = new Set(chats.map((chat) => chat.agent_kind));
-    const kind = current?.agent_kind ?? (kinds.size === 1 ? chats[0]?.agent_kind : undefined);
-    const label = `Ask ${midSentence(ask?.name ?? agentKindName(kind))} ${doc.role === "edit" ? "to change" : "about"} this…`;
+    const label = `Ask ${midSentence(ask?.name ?? askedAgent(state))} ${doc.role === "edit" ? "to change" : "about"} this…`;
     const [choosing, choose] = useState(false);
     const [sending, setSending] = useState(false);
     const [error, fail] = useState(false);

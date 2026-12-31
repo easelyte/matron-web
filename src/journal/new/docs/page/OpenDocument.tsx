@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { agentKindName } from "../../../agent-name";
 import type { MatronJournalClient } from "../../../client";
 import type { ClientState, Session, TrackerViewState } from "../../../types";
-import { commentChats } from "../CommentChatPicker";
+import { commentChats } from "../comment-chats";
 import SharedDocument from "../SharedDocument";
 
 /** The document open on the Docs page. The page knows no other document component than this one. */

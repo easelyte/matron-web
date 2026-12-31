@@ -17,6 +17,7 @@ import {
     useReducer,
     useRef,
     useState,
+    useSyncExternalStore,
     type ReactNode,
     type RefObject,
 } from "react";
@@ -45,7 +46,8 @@ import type { PageEdit } from "./editor/EditorPage";
 import { SaveError } from "./editor/SaveLine";
 import { DocPage, DocumentPaper } from "./version-body";
 import "./docs-share.pcss";
-import { midSentence, YOUR_AGENT } from "../../agent-name";
+import { midSentence } from "../../agent-name";
+import { askedAgent } from "./comment-chats";
 
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
 const EMPTY: Thread[] = [];
@@ -352,6 +354,9 @@ export function ShareComments({
         drafts.reselect(passage);
         select(passage);
     }
+    // The same name in the bar over chosen words, on a comment and in the field under the page.
+    const known = agent?.name ?? ask?.agent;
+    const asked = useSyncExternalStore(client.subscribe, () => known ?? askedAgent(client.getSnapshot()));
     const askText = fullPage && writable && agent !== null ? quote : undefined;
     const text = send?.text ?? "";
     const canSend = text.trim() && !missing && !send?.stale;
@@ -485,7 +490,7 @@ export function ShareComments({
                                     className="mn_DocsAction mn_DocShare_ask"
                                     onClick={() => quote({ thread }, composer(host) ? ask?.conversationId : undefined)}
                                 >
-                                    <AskSparkle /> Ask {midSentence(agent?.name ?? ask?.agent ?? YOUR_AGENT)}
+                                    <AskSparkle /> Ask {midSentence(asked)}
                                 </button>
                             )}
                             <button
@@ -552,7 +557,7 @@ export function ShareComments({
                                 body={body}
                                 edit={edit}
                                 started={started}
-                                agent={agent?.name ?? ask?.agent ?? YOUR_AGENT}
+                                agent={asked}
                                 onComment={writable ? comment : undefined}
                                 askable={() => !!askText || canAskChat(ask, host)}
                                 onAsk={(text, section) =>
@@ -595,7 +600,7 @@ export function ShareComments({
                         {!editing && (ask || writable) && (
                             <Ask
                                 docs={ask}
-                                agent={agent?.name}
+                                agent={asked}
                                 version={doc}
                                 body={body}
                                 host={host}

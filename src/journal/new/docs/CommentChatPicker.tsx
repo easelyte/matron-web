@@ -6,31 +6,11 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { useId, useSyncExternalStore } from "react";
-import type { ClientState } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { ConversationChooserFilter, useConversationChooser } from "../../PinDialogs";
-import { isAgentRoomTitle } from "../../needs-you";
 import { displayTitle } from "../../SessionTag";
 import { Sheet } from "../primitives/primitives";
-
-export function commentChats(state: ClientState, forDocument = false) {
-    return state.conversations.filter(
-        (chat) =>
-            !chat.people_chat &&
-            !chat.people_chat_agent &&
-            !chat.chat_kind &&
-            !chat.system &&
-            !chat.kind &&
-            !chat.parent_convo_id &&
-            !chat.participants?.length &&
-            !chat.participant_convos?.length &&
-            !state.archivedIds.has(chat.id) &&
-            (!forDocument ||
-                (!isAgentRoomTitle(chat.title) &&
-                    !/^(?:bridge-|room_|people_|inbound_)/.test(chat.id) &&
-                    !/:(?:sub|codex):/.test(chat.id))),
-    );
-}
+import { commentChats } from "./comment-chats";
 
 export default function CommentChatPicker({
     client,

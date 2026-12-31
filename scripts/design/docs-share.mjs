@@ -260,7 +260,7 @@ try {
             await event(page, "reconnect");
             await expect(reader.getByText("Not up to date")).toHaveCount(0);
             await select(page, passage);
-            await expect(named(page, "Ask your agent")).toBeVisible();
+            await expect(named(page, "Ask Claude")).toBeVisible();
             await named(page, "Comment").click();
             await page.getByRole("textbox", { name: "Comment" }).fill("Private recipient draft");
             await event(page, "hold");
@@ -284,7 +284,7 @@ try {
 
     await fixture(false, "received-card", async (page) => {
         await named(page, "Alex commented on Packing plan").click();
-        await named(page, "Ask your agent").click();
+        await named(page, "Ask Claude").click();
         const picker = page.getByRole("dialog", { name: "Ask your agent in a chat" });
         await expect(picker).toBeVisible();
         await picker.getByRole("group", { name: "Your chats" }).getByRole("button").first().click();
