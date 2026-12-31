@@ -1336,8 +1336,17 @@ test.each([
             { command: "a", exit_code: 1 },
             { command: "b", exit_code: 0 },
         ],
-        "Ran 2 steps · 1 s",
+        "Ran 2 steps · 1 step failed · 1 s",
     ],
+    [
+        "refused, then failed",
+        [
+            { command: "a", exit_code: 1, denied: true },
+            { command: "b", exit_code: 1 },
+        ],
+        "Last step failed · Ran 2 steps · 1 earlier step refused · 1 s",
+    ],
+    ["said the word permission", [{ command: "a", exit_code: 0, denied: true }], "Ran 1 step · 0 s"],
 ])("a line of steps alone says how they ended: %s", (_how, runs, summary) => {
     const steps = runs.map((run, index) => ({ ...event(index + 1, "tool_output", run), ts: index * 1000 }));
     const rows = [{ key: "turn", kind: "turn", turn: assembleTurns(steps)[0] }];

@@ -257,10 +257,20 @@ test("work the reader stopped says so while it is folded, and so does work that 
     const view = await open([ask], { events: [told, ran(3, "ls"), stop, broke] });
     expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toMatch(/^Stopped · /);
     expect(view.timeline()).not.toContain("!esc");
-    await view.works([told, ran(3, "ls"), { ...broke, seq: 4 }]);
-    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toMatch(/^Failed · /);
-    await view.works([told, broke, ran(6, "make photos")]);
-    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toBe("2 steps · Ran 2 commands");
+    const header = () => view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent;
+    await view.works([told, broke]);
+    expect(header()).toBe("Failed");
+    await view.works([told, ran(3, "cat notes.md"), { ...broke, seq: 6 }]);
+    expect(header()).toBe("Last step failed · Read 1 file");
+    await view.works([told, broke, ran(7, "make photos")]);
+    expect(header()).toBe("2 steps · 1 step failed · Ran a command");
+    const refused = (seq: number) => work(seq, "tool_output", { command: "cat notes.md", exit_code: 1, denied: true });
+    await view.works([told, refused(3), ran(8, "make photos")]);
+    expect(header()).toBe("2 steps · 1 step refused · Ran a command");
+    await view.works([told, broke, ran(6, "make photos"), refused(7), refused(9)]);
+    expect(header()).toBe("Last step refused · 1 earlier step refused, 1 earlier step failed · Ran a command");
+    await view.works([told, broke], "running");
+    expect(header()).toBe("1 step · 1 step failed");
 });
 
 test("making and changing a document are steps", async () => {

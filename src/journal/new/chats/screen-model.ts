@@ -82,10 +82,30 @@ function plural(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`;
 }
 
-/** How work ended that did not end well, for where it is folded: by its last step, so one the agent got past is no end. */
-export function workEnded(steps: readonly Step[]): string | undefined {
-    const last = steps.at(-1)?.status;
-    return last === "stopped" ? "Stopped" : last === "failed" ? "Failed" : undefined;
+function wentWrong({ status, exit, source }: Step): string | undefined {
+    const payload = (source as JournalEvent | undefined)?.payload;
+    // A command that ran well and printed the word "permission" comes marked as denied too.
+    if (status !== "failed" || (payload?.denied && exit === 0)) return;
+    return payload?.denied || payload?.status === "declined" ? "refused" : "failed";
+}
+
+/**
+ * What did not go well in work, for where it is folded: how it ended, by its last step once it is
+ * `done`, and how many of the other steps were refused or failed, which the agent got past.
+ */
+export function workTrouble(steps: readonly Step[], done = true): [ended?: string, others?: string] {
+    const last = done ? steps.at(-1) : undefined;
+    const end = last && wentWrong(last);
+    const ways = steps.map((step) => step !== last && wentWrong(step));
+    const others = ["refused", "failed"].flatMap((way) => {
+        const count = ways.filter((other) => other === way).length;
+        return count ? `${count} ${end ? "earlier " : ""}step${count > 1 ? "s" : ""} ${way}` : [];
+    });
+    const alone = end === "failed" ? "Failed" : "Refused";
+    return [
+        last?.status === "stopped" ? "Stopped" : end && (steps.length > 1 ? `Last step ${end}` : alone),
+        others.join(", "),
+    ];
 }
 
 /** Whether a step made or changed a Matron document. */
@@ -98,10 +118,11 @@ export function docSentence({ tool, input }: Step): string {
 
 /**
  * The words after "N steps" on a folded run of tool calls: what the run did, in the
- * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps.
+ * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps; one that
+ * was refused or failed did nothing.
  */
 export function stepsSummary(items: readonly TurnItem[]): string {
-    const steps = stepsOf(items);
+    const steps = stepsOf(items).filter((step) => !wentWrong(step));
     let commands = 0;
     let reads = 0;
     let searches = 0;
@@ -115,7 +136,7 @@ export function stepsSummary(items: readonly TurnItem[]): string {
         else if (key === "helper") helpers += 1;
         else if (key !== "change" && isShellStep(step)) commands += 1;
     }
-    const changed = changedFiles(items).length;
+    const changed = changedFiles(steps).length;
     const docs = steps.filter(isDocStep);
     const titles = new Set(docs.map((step) => step.input.description)).size;
     const parts = [

@@ -13,13 +13,12 @@ import {
     stepCount,
     stepSentence,
     stepsOf,
-    turnIssues,
     type Step,
 } from "../../turn-grouping";
 import { describeStep, PHRASE_ICON } from "../../step-categories";
 import { V6Icon } from "../../v6-icons";
 import { SLOW_AFTER_S, STEP_CAP, type TurnCardProps } from "../../turn-card";
-import { docSentence, isDocStep, stepsSummary, workEnded } from "./screen-model";
+import { docSentence, isDocStep, stepsSummary, workTrouble } from "./screen-model";
 import { useActivityNow } from "./ChatScreen";
 
 interface StepGroup {
@@ -65,21 +64,16 @@ export function StepsCard({
             : null;
     const rows = liveGroup ? [...groups, liveGroup] : groups;
     const count = stepCount(rows.length);
-    const summary = stepsSummary(liveGroup ? [...steps, ...liveGroup.steps] : steps);
+    const [end, others] = workTrouble(steps, mode === "done");
+    const summary = [others, stepsSummary(liveGroup ? [...steps, ...liveGroup.steps] : steps)]
+        .filter(Boolean)
+        .join(" · ");
     const elapsedS = runningSince === undefined ? 0 : Math.max(0, Math.floor((now - runningSince) / 1000));
     const slow = active && elapsedS >= SLOW_AFTER_S;
     const state = slow ? "slow" : mode;
     // What the folded card says in place of the number of steps.
-    const ended = active || mode === "waiting" ? undefined : mode === "stopped" ? "Stopped" : workEnded(steps);
-    const status = active
-        ? "Working"
-        : mode === "waiting"
-          ? "Waiting for you"
-          : ended
-            ? ended
-            : turnIssues(items)
-              ? "Done with a problem along the way"
-              : "Done";
+    const ended = mode === "stopped" ? "Stopped" : end;
+    const status = active ? "Working" : mode === "waiting" ? "Waiting for you" : (ended ?? "Done");
     return (
         <section
             className={`mj_TurnCard mn_StepsCard mj_TurnCard_${state}${open ? " is-open" : ""}`}
