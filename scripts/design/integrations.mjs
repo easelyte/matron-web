@@ -136,8 +136,12 @@ try {
                             const listBox = await list.boundingBox();
                             check("list clears the tab bar", barBox && listBox.y + listBox.height <= barBox.y);
                         }
-                        check("five rows", (await row.count()) === 5);
-                        check("search hidden for five rows", (await list.getByRole("searchbox").count()) === 0);
+                        check("seven rows", (await row.count()) === 7);
+                        check(
+                            "a logo for each known service",
+                            (await list.locator(".mn_IntegrationLogo img").count()) === 6,
+                        );
+                        check("search hidden for seven rows", (await list.getByRole("searchbox").count()) === 0);
                         const metrics = await rows(row);
                         const first = metrics[0];
                         check(
@@ -271,7 +275,7 @@ try {
                 const list = page.locator(".mn_Integrations");
                 await list.waitFor();
                 if (mode === "empty") {
-                    await list.getByText("Nothing is connected yet.").waitFor();
+                    await list.getByText("No box has reported yet.").waitFor();
                     check("no empty groups", (await list.locator(".mj_SettingsSheet_group").count()) === 0);
                 } else if (mode === "error") {
                     await list.getByRole("alert").getByText("Couldn't load this").waitFor();
