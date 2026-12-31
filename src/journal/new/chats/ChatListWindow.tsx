@@ -24,8 +24,9 @@ import { isMacPlatform, modalDialogOpen } from "../../jump-to-message";
 import { snippetText } from "../../plain-text";
 import { dispatchShortcutCommand, isFindInChatShortcut } from "../../shortcuts";
 import type { DayGroup } from "../../sidebar-groups";
-import type { ClientState, Conversation, ConvoPin } from "../../types";
+import type { ClientState, Conversation } from "../../types";
 import { chatRowLines } from "./ChatListParts";
+import { chatAgentRoster } from "./model";
 import { rowRuns, type RowRun, type RowSpan, rowsInBand } from "./list-window";
 
 /** Up to this many rows the list draws them all. */
@@ -54,11 +55,18 @@ export interface ChatListWindowProps {
     renderRow: (conversation: Conversation) => React.ReactElement;
     // The rest decides which lines a row has.
     developerView: boolean;
-    pins: ReadonlyMap<string, ConvoPin>;
-    agents: ClientState["agents"];
     subagents: ReadonlyMap<string, { count: number }> | undefined;
-    /** Names the Coordinator's chat, and tells whether anything is open beside the list. */
-    state: Pick<ClientState, "coordinatorConvoId" | "selectedConversationId" | "trackerView" | "opsView">;
+    /** The pins, the boxes, the Coordinator's chat, and whether anything is open beside the list. */
+    state: Pick<
+        ClientState,
+        | "journalPins"
+        | "agents"
+        | "agentDevices"
+        | "coordinatorConvoId"
+        | "selectedConversationId"
+        | "trackerView"
+        | "opsView"
+    >;
 }
 
 interface Drawn {
@@ -74,12 +82,12 @@ export function ChatListWindow({
     groups,
     renderRow,
     developerView,
-    pins,
-    agents,
     subagents,
     state,
 }: ChatListWindowProps): React.ReactElement {
-    const coordinatorId = state.coordinatorConvoId;
+    const { coordinatorConvoId: coordinatorId, journalPins, agentDevices } = state;
+    const pins = useMemo(() => new Map(journalPins?.map((pin) => [pin.convo_id, pin])), [journalPins]);
+    const agents = useMemo(() => chatAgentRoster(agentDevices, state.agents), [agentDevices, state.agents]);
     const firstSection = useRef<HTMLElement>(null);
     const [spans, setSpans] = useState(NO_SPANS);
     // Measured heights: by kind of row, and by kind and row for the odd row that differs.

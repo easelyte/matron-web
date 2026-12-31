@@ -81,16 +81,17 @@ function List({ groups }: { groups: DayGroup[] }): React.ReactElement {
                 );
             }}
             developerView={false}
-            pins={NO_PINS}
-            agents={AGENTS}
             subagents={undefined}
             state={NOTHING_OPEN}
         />
     );
 }
-const NO_PINS = new Map();
-const NOTHING_OPEN = { coordinatorConvoId: undefined, selectedConversationId: undefined };
-const AGENTS = [{ device_id: 1, name: "box-a", tag_char: null }];
+const NOTHING_OPEN = {
+    journalPins: null,
+    agents: [{ device_id: 1, name: "box-a", tag_char: null }],
+    coordinatorConvoId: undefined,
+    selectedConversationId: undefined,
+};
 
 const draw = (...groups: DayGroup[]): Promise<void> => act(async () => root.render(<List groups={groups} />));
 const day = (rows: Conversation[], label = "Today"): DayGroup => ({ label, rows });
