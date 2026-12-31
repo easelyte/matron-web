@@ -295,6 +295,15 @@ describe("journal session status presentation", () => {
         });
     });
 
+    it("keeps an option's value when its label is not text, and a model only when it is text", () => {
+        const held = mergeSessionStatus(undefined, {
+            model: "example-model",
+            model_options: [{ value: "example-model", label: 5 }, null, { value: "other", label: "Other" }],
+        } as unknown as SessionStatus);
+        expect(held.model_options).toEqual([{ value: "example-model" }, { value: "other", label: "Other" }]);
+        expect(mergeSessionStatus(held, { model: 5 } as unknown as SessionStatus).model).toBe("example-model");
+    });
+
     it("carries extras through partial updates and lets an empty list turn them off", () => {
         const on = mergeSessionStatus(undefined, { model: "claude-fable-5", extras: ["browser"] });
         expect(mergeSessionStatus(on, { model: "another-model" }).extras).toEqual(["browser"]);

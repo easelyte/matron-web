@@ -53,7 +53,7 @@
     },
     "src/journal/shell.pcss": {
         "colour": 3,
-        "spacing": 112
+        "spacing": 111
     },
     "src/journal/subagents.pcss": {
         "colour": 0,
