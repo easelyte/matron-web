@@ -1315,7 +1315,7 @@ export function SettingsSheet({
     // The page is there only when the journal has the options and has said what they are.
     const peopleChats = useSyncExternalStore(client.subscribe, () => {
         const { features, userSettings } = client.getSnapshot();
-        return !!features?.people_chat_settings && userSettings?.people_chat !== undefined;
+        return !!features?.people_chat_settings && userSettings?.people_chats?.people_chat !== undefined;
     });
     const shellLook = useLook("shell");
     const settingsLook = useLook("settings");

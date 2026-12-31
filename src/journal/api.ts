@@ -68,6 +68,7 @@ import {
     type TimelineWeek,
     type TimelineWeekSummary,
     type UserDefaults,
+    type PeopleChatMix,
     type UserSettings,
     type JournalUser,
 } from "./types";
@@ -1668,7 +1669,7 @@ export class JournalApi {
 
     /** PATCH /settings — change any subset; the whole settings object comes back. */
     public patchSettings(
-        body: Partial<UserSettings>,
+        body: Partial<UserSettings> & { people_chat?: PeopleChatMix },
         signal?: AbortSignal,
     ): Promise<Partial<Record<keyof UserSettings, unknown>>> {
         return this.json("/settings", {

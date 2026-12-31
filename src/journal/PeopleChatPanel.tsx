@@ -18,8 +18,11 @@ import type { JournalEvent, PeopleChat, Session } from "./types";
 function ownWork(chat: PeopleChat, name: string): string {
     const own =
         chat.limits?.own ?? (chat.level === "strict" ? "files" : chat.level === "careful" ? "asks" : "anything");
-    if (own === "files") return `${name} works with documents and files only.`;
-    const can = own === "asks" ? "asks you before a command or the web" : "can work as in your other chats";
+    if (own === "files") return `${name} reads this chat's files and works on its documents, nothing else.`;
+    const can =
+        own === "asks"
+            ? "asks you before a command, the web, a file outside this chat's folder or passing work on"
+            : "can work as in your other chats";
     return `${name} ${can}. If it uses your mail, memories or other chats, you see the answer first.`;
 }
 

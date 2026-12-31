@@ -30,10 +30,10 @@ import {
 } from "./people-docs";
 import { AskCard, askCards, askError, drawnShorter, isTheirs, useAnswerAsks } from "./people-asks";
 import { boxBackToOwn, boxWritesTo, carriedFiles } from "./people-send";
-import { OwnAnswer, usedWords } from "./people-own-answer";
+import { DOC_CHANGED, OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession, withOwnAgent } from "./people-session";
 import { messageMentions } from "./people-mentions";
-import { JournalApi } from "./api";
+import { JournalApi, JournalApiError } from "./api";
 import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
 import { useRowContextMenu } from "./context-menu";
@@ -701,6 +701,19 @@ export function PeopleScreen({
         ],
         [state.events],
     );
+    // A post whose document changed is in the chat again (`again_of`): only the newest has the button.
+    const newestPost = useMemo(
+        () => new Map(state.events.filter(isOwnAnswer).map((e) => [e.payload.again_of ?? e.seq, e.seq])),
+        [state.events],
+    );
+    // The newer one a tap was answered with: brought into view once it is here.
+    const [again, setAgain] = useState<number>();
+    useEffect(() => {
+        const row = again && document.querySelector(`[data-event-id="${again}"]`);
+        if (!row) return;
+        row.scrollIntoView({ block: "nearest" });
+        setAgain(undefined);
+    }, [again, state.events]);
 
     // One whose words are not all drawn is read on a card first.
     const [picked, setPicked] = useState<number>();
@@ -791,7 +804,9 @@ export function PeopleScreen({
                       ? `${deliveryPrefix}Some messages haven’t reached ${peer.name} yet.`
                       : unreachable
                         ? `${capitalised(ownAgentName(current))} can't be reached from this chat right now.`
-                        : undefined;
+                        : current.limits_need_update
+                          ? "Strict until your computer is updated."
+                          : undefined;
     const cooldown =
         failure?.cooldown || (ended && state.events.some((event) => noticeKind(event) === "chat.cooldown"));
     const disabledReason = off
@@ -877,14 +892,23 @@ export function PeopleScreen({
                         peer={peerOf(current).name}
                         used={usedWords(event.payload.used)}
                         shown={sentOn.has(event.seq)}
+                        again={event.payload.again_of !== undefined}
+                        replaced={newestPost.get(event.payload.again_of ?? event.seq) !== event.seq}
                         show={
                             enabled && current.state === "open"
-                                ? () => send("POST", "/show", { seq: event.seq })
+                                ? () =>
+                                      send("POST", "/show", { seq: event.seq }).catch((error: unknown) => {
+                                          if (error instanceof JournalApiError && error.code === "doc_changed")
+                                              setAgain(Number(error.body?.seq));
+                                          throw error;
+                                      })
                                 : undefined
                         }
                         say={(error) =>
-                            docError(error, peerOf(current).name) ??
-                            peopleChatError(error, peerOf(current).name).message
+                            error instanceof JournalApiError && error.code === "doc_changed"
+                                ? DOC_CHANGED
+                                : (docError(error, peerOf(current).name) ??
+                                  peopleChatError(error, peerOf(current).name).message)
                         }
                     >
                         {hasSession &&
@@ -1022,6 +1046,7 @@ export function PeopleScreen({
         picked,
         answerAsks,
         rowHandlers,
+        newestPost,
     ]);
 
     const chatContent = render(
@@ -1172,7 +1197,7 @@ export function PeopleScreen({
                     menu={menu}
                     newLook
                     first={
-                        !takesTheirRequests(current, state.userSettings?.people_chat)
+                        !takesTheirRequests(current, state.userSettings?.people_chats?.people_chat ?? undefined)
                             ? undefined
                             : {
                                   label: `Let ${ownAgentName(current)} do this`,

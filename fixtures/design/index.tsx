@@ -1368,7 +1368,8 @@ function mountChats(): void {
         };
     }
     // `settings-full=1`: every Settings group has something to show (scripts/design/settings-sizes.mjs).
-    // People chats shows Open for Priya; `&safety=custom` a mix of its own, `&safety=nobody` no one covered.
+    // People chats shows Open for Priya; `&safety=custom` a mix of its own, `&safety=nobody` no one covered,
+    // `&safety=waits` a choice that waits for the computer to be updated.
     if (params.has("settings-full")) {
         // The People chats page reads the settings again when it opens; keep the seeded ones.
         stub.loadSettings = async () => undefined;
@@ -1770,12 +1771,15 @@ function mountChats(): void {
                 time_zone: "America/Argentina/Buenos_Aires",
                 coordinator_avatar: null,
                 auto_approve_coordinator_spawns: false,
-                people_chat: {
-                    own: "anything",
-                    theirs: params.get("safety") === "custom" ? "never" : "files",
-                    posts: "itself",
+                people_chats: {
+                    people_chat: {
+                        own: params.get("safety") === "waits" ? "asks" : "anything",
+                        theirs: params.get("safety") === "custom" ? "never" : "files",
+                        posts: "itself",
+                    },
+                    people_chat_with: params.get("safety") === "nobody" ? [] : ["Priya"],
+                    people_chat_needs_update: params.get("safety") === "waits",
                 },
-                people_chat_with: params.get("safety") === "nobody" ? [] : ["Priya"],
             }),
         },
         ...((integrations || params.has("settings-full")) && {

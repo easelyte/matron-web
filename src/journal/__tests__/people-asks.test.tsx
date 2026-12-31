@@ -104,7 +104,12 @@ async function open(
         selectedConversationId: row.id,
         session: { serverUrl: "https://work.test", token: "test", username: "Sam", userId: 1, deviceId: 1 },
         events,
-        ...(theirs && { userSettings: { notices: true, people_chat: { own: "anything", theirs, posts: "itself" } } }),
+        ...(theirs && {
+            userSettings: {
+                notices: true,
+                people_chats: { people_chat: { own: "anything", theirs, posts: "itself" } },
+            },
+        }),
     };
     const fail = { code: "" };
     const answered: unknown[] = [];

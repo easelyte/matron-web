@@ -258,6 +258,8 @@ export interface PeopleChat {
     level?: string;
     /** The three options in force in this chat, when the journal sends them. */
     limits?: PeopleChatMix;
+    /** `limits` is Strict only because the reader's computer is to be updated. */
+    limits_need_update?: boolean;
     updated_at: number;
 }
 
@@ -951,8 +953,6 @@ export interface ClientState {
     documentTarget?: { doc: string; chat: string; done: (found?: boolean) => boolean };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
-    /** The last failed save of those options (the choice has already gone back). */
-    peopleChatError?: string;
     /** The journal's count of people chats with something new (the Chats entry's number); 0 or
      *  absent shows none. */
     peopleChatUnread?: number;
@@ -1264,10 +1264,18 @@ export interface UserSettings {
     auto_approve_coordinator_spawns?: boolean;
     /** Media blob id, null for the default picture, absent on older journals. */
     coordinator_avatar?: string | null;
-    /** How much the person's agent may do in people chats; absent on a journal without the setting. */
-    people_chat?: PeopleChatMix;
-    /** Read only: the names of the contacts the setting covers. Every other chat is strict. */
+    /** The settings as the journal last sent them, for the People chats page to read its part. */
+    people_chats?: PeopleChatView;
+}
+
+/** The People chats part of /settings; a journal without those options sends none of it. */
+export interface PeopleChatView {
+    /** How much the person's agent may do in people chats. */
+    people_chat?: PeopleChatMix | null;
+    /** The names of the contacts the setting covers. Every other chat is strict. */
     people_chat_with?: string[];
+    /** What was chosen waits for an update of the reader's computer; absent once nothing does. */
+    people_chat_needs_update?: boolean;
 }
 
 /** The three safety options, saved and read together. */

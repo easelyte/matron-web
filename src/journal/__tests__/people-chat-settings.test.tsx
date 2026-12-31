@@ -101,7 +101,8 @@ describe("Settings → People chats", () => {
         };
         journal = answer();
         patchSettings = jest.fn(async (change) => (journal = { ...journal, ...change }));
-        internal().api = { settings: jest.fn(async () => journal), patchSettings };
+        internal().api = { settings: jest.fn(async () => journal) };
+        jest.spyOn(JournalApi.prototype, "patchSettings").mockImplementation(patchSettings);
         Object.assign(client, {
             listDevices: jest.fn().mockResolvedValue([]),
             isAdmin: jest.fn().mockResolvedValue(false),
@@ -174,7 +175,16 @@ describe("Settings → People chats", () => {
         await openPage();
         await act(async () => adjust().click());
         expect(select("theirs").closest(".mj_SettingsSheet_row")!.textContent).toContain(
-            "Reads this chat's folder and changes documents you share here. Only that.",
+            "Reads this chat's files, writes none. Changes documents you both have here, or creates one.",
+        );
+    });
+
+    it("says what Ask first asks before", async () => {
+        await openPage();
+        await act(async () => radio("careful").click());
+        await act(async () => adjust().click());
+        expect(select("own").closest(".mj_SettingsSheet_row")!.textContent).toContain(
+            "Asks before a command, the web, a file outside this chat's folder, or passing work to another session.",
         );
     });
 
@@ -196,6 +206,40 @@ describe("Settings → People chats", () => {
         expect(group().querySelector('[role="alert"]')?.textContent).toBe("The journal is not answering.");
         await act(async () => radio("careful").click());
         expect(group().querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("says the choice waits for an update of the computer, only as long as the journal does", async () => {
+        journal = { ...answer(CAREFUL), people_chat_needs_update: true };
+        await openPage();
+        const line = "Strict until your computer is updated.";
+        expect(group().textContent).toContain(line);
+        // What was chosen stays chosen.
+        expect(checked()).toBe("careful");
+        const settings = answer(CAREFUL);
+        await act(async () => internal().handleFrame({ kind: "control", op: "settings", settings }));
+        expect(group().textContent).not.toContain(line);
+        const waiting = { ...settings, people_chat_needs_update: true };
+        await act(async () => internal().handleFrame({ kind: "control", op: "settings", settings: waiting }));
+        expect(group().textContent).toContain(line);
+    });
+
+    it("shows each pick at once and sends them in the order made", async () => {
+        const answers: (() => void)[] = [];
+        patchSettings.mockImplementation(() => new Promise((resolve) => answers.push(() => resolve({ ...journal }))));
+        await openPage();
+        await act(async () => radio("careful").click());
+        await act(async () => radio("strict").click());
+        expect(checked()).toBe("strict");
+        expect(patchSettings).toHaveBeenCalledTimes(1);
+        await act(async () => answers[0]());
+        expect(patchSettings).toHaveBeenCalledTimes(2);
+        expect(checked()).toBe("strict");
+        await act(async () => answers[1]());
+        // Saved, and the journal's own word not here yet: the pick stays.
+        expect(checked()).toBe("strict");
+        const settings = answer(CAREFUL);
+        await act(async () => internal().handleFrame({ kind: "control", op: "settings", settings }));
+        expect(checked()).toBe("careful");
     });
 
     it("follows a change made on another device", async () => {

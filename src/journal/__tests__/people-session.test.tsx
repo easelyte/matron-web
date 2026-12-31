@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { JournalApi } from "../api";
+import { JournalApi, JournalApiError } from "../api";
 import { MatronApp } from "../components";
 import { MatronJournalClient } from "../client";
 import { JournalDatabase } from "../database";
@@ -543,16 +543,55 @@ test("a line about the work ends the wait for the message it is about, for no ot
     );
 });
 
+test("a chat held at Strict until the computer is updated says so, only until then", async () => {
+    const view = await open([ask], {}, {}, { level: "strict", limits_need_update: true });
+    const line = "Strict until your computer is updated.";
+    expect(view.node.textContent).toContain(line);
+    await view.patch({ conversations: [{ ...row, people_chat: { ...chat, level: "open" } }] });
+    expect(view.node.textContent).not.toContain(line);
+});
+
+const refusedShow = (seq: number): JournalApiError =>
+    new JournalApiError("changed", 409, "doc_changed", undefined, { error: "doc_changed", seq });
+
+test("a post whose document changed is not sent: the newer one says so and has the only button", async () => {
+    const view = await open([ask, own(20)], { events: [told] });
+    view.request.mockRejectedValue(refusedShow(21));
+    await view.press("Show Priya");
+    expect(view.timeline()).toContain("The document changed. Look at it again.");
+    await view.patch({ events: [ask, own(20), own(21, { again_of: 20 })] });
+    const tile = (seq: number) => view.node.querySelector<HTMLElement>(`[data-event-id="${seq}"]`)!;
+    expect(view.button("Show Priya", tile(20))).toBeUndefined();
+    expect(tile(20).textContent).not.toContain("The document changed");
+    expect(tile(21).textContent).toContain("The document changed. Look at it again.");
+    expect(view.button("Show Priya", tile(21))).toBeDefined();
+    // Changed once more: only the last of the three can be shown.
+    await view.patch({ events: [ask, own(20), own(21, { again_of: 20 }), own(22, { again_of: 20 })] });
+    expect(view.button("Show Priya", tile(21))).toBeUndefined();
+    expect(view.button("Show Priya", tile(22))).toBeDefined();
+    // Sent from the newest: nothing is left to look at again.
+    await view.patch({
+        events: [ask, own(20), own(22, { again_of: 20 }), event(23, "user:Sam", "Rent is 900.", { work_shown: 22 })],
+    });
+    expect(view.timeline()).toContain("Shown to Priya");
+    expect(view.timeline()).not.toContain("The document changed");
+    expect(view.button("Show Priya")).toBeUndefined();
+});
+
 test.each([
     ["anything", {}, "can work as in your other chats. If it uses your mail"],
     ["anything", { level: "open" }, "can work as in your other chats. If it uses your mail"],
-    ["asks first", { level: "careful" }, "asks you before a command or the web. If it uses your mail"],
-    ["documents and files", { level: "strict" }, "works with documents and files only."],
+    [
+        "asks first",
+        { level: "careful" },
+        "asks you before a command, the web, a file outside this chat's folder or passing work on. If it uses your mail",
+    ],
+    ["documents and files", { level: "strict" }, "reads this chat's files and works on its documents, nothing else."],
     // What is in force for this chat says it better than the level, which reads strict for a mix.
     [
         "the options over the level",
         { level: "strict", limits: { own: "asks", theirs: "never", posts: "itself" } },
-        "asks you before a command or the web.",
+        "asks you before a command, the web, a file outside",
     ],
 ] as const)("the details say what the agent may do in this chat: %s", async (_, inForce, sentence) => {
     for (const name of ["Claude", "Codex"]) {
@@ -560,7 +599,7 @@ test.each([
         const view = await open([ask], {}, {}, { ...inForce, agents: [mine, chat.agents[1]] });
         const details = view.node.querySelector(".mj_PeoplePanel")!.textContent;
         expect(details).toContain(`${name} ${sentence}`);
-        if (sentence.startsWith("works")) expect(details).not.toContain("your mail");
+        if (sentence.startsWith("reads")) expect(details).not.toContain("your mail");
         await close?.();
         close = undefined;
     }

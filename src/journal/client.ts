@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
-import type { PeopleChat, PeopleChatMix, PeopleFile } from "./types";
+import type { PeopleChat, PeopleFile } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -4512,7 +4512,7 @@ export class MatronJournalClient {
         ++this.settingsGen;
         const keys = Object.keys(change) as (keyof UserSettings)[];
         const picked = keys.map((key) => ++this.settingsKeyGen[key]);
-        const errorKey = SETTING_ERRORS[keys[0]];
+        const errorKey = SETTING_ERRORS[keys[0] as keyof typeof SETTING_ERRORS];
         this.patch({ userSettings: { ...previous, ...change }, [errorKey]: undefined });
         let heard = { ...this.settingsHeardGen };
         const spawnApproval = "auto_approve_coordinator_spawns" in change;
@@ -9775,9 +9775,7 @@ const SETTING_ERRORS = {
     auto_archive_days: "autoArchiveError",
     auto_approve_coordinator_spawns: "spawnApprovalError",
     coordinator_avatar: "coordinatorAvatarError",
-    people_chat: "peopleChatError",
-    people_chat_with: "peopleChatError",
-} as const satisfies Record<keyof UserSettings, keyof ClientState>;
+} as const satisfies Record<Exclude<keyof UserSettings, "people_chats">, keyof ClientState>;
 
 const zeroSettingGens = (): Record<keyof UserSettings, number> =>
     Object.fromEntries(Object.keys(SETTING_ERRORS).map((key) => [key, 0])) as Record<keyof UserSettings, number>;
@@ -9824,8 +9822,6 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         coordinator_avatar: avatar,
         display_mode: mode,
         time_zone: zone,
-        people_chat: mix,
-        people_chat_with: covered,
     } = raw as Partial<Record<keyof UserSettings, unknown>>;
     if (typeof notices !== "boolean") return null;
     return {
@@ -9836,8 +9832,7 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),
-        // Read where they are shown (PeopleChatSafety), which is not part of the first load.
-        ...("people_chat" in raw ? { people_chat: mix as PeopleChatMix } : {}),
-        ...("people_chat_with" in raw ? { people_chat_with: covered as string[] } : {}),
+        // Read, and saved, by the People chats page, which is not part of the first load.
+        ...("people_chat" in raw && { people_chats: raw as UserSettings["people_chats"] }),
     };
 }
