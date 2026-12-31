@@ -101,6 +101,17 @@ for (const phone of [false, true])
             cut: ["mn_ChatRow_mission"],
             overflow: false,
         });
+        if (!phone)
+            check(
+                `${where}: the empty pane's words stand in its middle`,
+                await page.evaluate(() => {
+                    const [pane, words] = [".mn_DocsDetail", ".mn_DocsDetail .mn_ScreenEmpty"].map((selector) =>
+                        document.querySelector(selector).getBoundingClientRect(),
+                    );
+                    return words.y === pane.y && words.height === pane.height;
+                }),
+                true,
+            );
         if (shots) await page.screenshot({ path: path.join(shots, `docs-${where.replace(" ", "-")}.png`) });
         await page.locator(".mn_DocsList .mn_ChatRow").nth(1).click();
         await page.locator(".mn_DocsPanel_paper h1").waitFor();
