@@ -146,11 +146,16 @@ const NEW_SELECTORS = {
     "accent.on": '[data-component="row-button"] [data-state="filled"] .mn_PillButton',
     "badge.needs-you": '[data-component="count-badge"] [data-state="header"] .mn_CountBadge',
     "surface.page": '[data-component="item-row"] .mn_ForYou',
-    "surface.sunken": '[data-component="search-field"] [data-state="empty"] .mn_SearchCapsule_box',
+    "surface.sunken": '[data-component="confirm-head"] [data-state="default"] .mn_Sheet_header',
+    // The search field's fill (design:search-field checks the rest of the field).
+    "surface.card": '[data-component="search-field"] [data-state="empty"] .mn_SearchCapsule_box',
     "height.pill": '[data-component="row-button"] [data-state="filled"] .mn_PillButton',
     // No kind.* probes: in the new look the kind glyph takes the tertiary text colour (FY-5).
 };
-PROBES.push({ token: "type.page", kind: "length", prop: "font-size", select: {} });
+PROBES.push(
+    { token: "type.page", kind: "length", prop: "font-size", select: {} },
+    { token: "surface.card", kind: "colour", prop: "background-color", select: {} },
+);
 for (const p of PROBES) if (NEW_SELECTORS[p.token]) p.select.new = NEW_SELECTORS[p.token];
 
 const BASELINE = path.join(ROOT, "design", "fingerprint-current.json");
