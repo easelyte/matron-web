@@ -168,6 +168,13 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 
+/* The chevron's stroke stops short of its box: move the box so the stroke ends on the edge
+   the switches and buttons end on. */
+[data-look="new"] .mn_SetNav_chevron,
+[data-look="new"] .mn_SetResult_chevron {
+    margin-right: calc(-1 * var(--matron-space-2));
+}
+
 [data-look="new"] .mn_SetPane {
     display: flex;
     flex-direction: column;
@@ -521,6 +528,35 @@ Please see LICENSE files in the repository root for full details.
     :root[data-field-zoom="safe"] [data-look="new"] .mn_Settings .mn_SetSearch input {
         font-size: var(--matron-type-body);
     }
+}
+
+/* Unchecked ones are an outline on the card in both themes: the browser's own are bright discs
+   on a dark card. */
+[data-look="new"] .mn_Settings input:is([type="radio"], [type="checkbox"]):not(:checked) {
+    appearance: none;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    border: var(--matron-border-hair) solid var(--matron-text-tertiary);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_Settings input[type="radio"]:not(:checked) {
+    border-radius: 50%;
+}
+
+[data-look="new"] .mn_Settings input[type="checkbox"]:not(:checked) {
+    border-radius: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_Settings input:is([type="radio"], [type="checkbox"]):disabled {
+    opacity: var(--matron-opacity-disabled-ratio);
+}
+
+/* A button centres its text the way a dropdown does. */
+[data-look="new"] .mn_Settings :is(.mj_SettingsSheet_rowButton, .mn_SetSignOut, .mn_SetConfirm_actions > .mn_SetButton) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 /* The native radios and checkboxes in the accent, without the browser's margin, so they end on

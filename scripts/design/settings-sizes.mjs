@@ -12,7 +12,10 @@ Please see LICENSE files in the repository root for full details.
  *   - buttons and dropdowns share height, size, weight and radius;
  *   - explaining text has one size, and no other text is off the body / title sizes;
  *   - controls end on one right edge, rows start on one left edge, pad alike and are as high
- *     as each other where they hold two lines.
+ *     as each other where they hold two lines; a row's chevron ends on that edge with its
+ *     drawn stroke, not its box;
+ *   - buttons and dropdowns centre their text the same way (flex), to within half a pixel;
+ *   - on a phone a page with one caption does not show it when the header already says it.
  *
  *   node scripts/design/settings-sizes.mjs [--table=out.json] [--shots=dir]
  *
@@ -73,6 +76,18 @@ const collect = (exceptions) => {
             return "segment";
         return "button";
     };
+    // How far the middle of a control's text sits below the middle of the control.
+    const drop = (e, r) => {
+        const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!node.textContent.trim() || node.parentElement.closest("select, .mj_SrOnly")) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const t = range.getBoundingClientRect();
+            return round(t.top + t.height / 2 - (r.top + r.height / 2));
+        }
+        return null;
+    };
     const controls = [];
     const elements = root.querySelectorAll(
         "button, select, textarea, input:not([type=file], [type=hidden]), .mj_SettingsSheet_dropdown, " +
@@ -97,6 +112,9 @@ const collect = (exceptions) => {
             weight: ["button", "dropdown"].includes(kind) ? s.fontWeight : "",
             radius: ["button", "dropdown"].includes(kind) ? s.borderRadius : "",
             w: round(r.width),
+            drop: ["button", "dropdown"].includes(kind) ? drop(e, r) : null,
+            uncentred:
+                ["button", "dropdown"].includes(kind) && !(s.display.endsWith("flex") && s.alignItems === "center"),
             right: round(r.right),
             free: ["height", "font", "weight", "radius"].filter((what) => excused(e, what)),
         });
@@ -138,7 +156,15 @@ const collect = (exceptions) => {
 
     const nav = [...root.querySelectorAll(".mn_SetNav_item")].filter(seen).map((item) => {
         const r = item.getBoundingClientRect();
-        const chevron = item.querySelector("svg").getBoundingClientRect();
+        // Where the chevron's stroke ends: an icon's box has empty room beside what it draws.
+        const svg = item.querySelector("svg");
+        const chevron = Math.max(
+            ...[...svg.querySelectorAll("path, polyline, line")].map((shape) => {
+                const box = shape.getBBox();
+                const m = shape.getScreenCTM();
+                return m.a * (box.x + box.width + parseFloat(getComputedStyle(shape).strokeWidth) / 2) + m.e;
+            }),
+        );
         const label = item.querySelector(".mn_SetNav_label").getBoundingClientRect();
         return {
             text: item.textContent.trim(),
@@ -146,8 +172,8 @@ const collect = (exceptions) => {
             pad: null,
             min: null,
             twoLines: false,
-            end: round(r.right - chevron.right),
-            right: round(chevron.right),
+            end: round(r.right - chevron),
+            right: round(chevron),
             start: round(label.left - r.left),
             freeRow: [],
         };
@@ -186,7 +212,17 @@ const collect = (exceptions) => {
             freeRow: ["edge", "padding", "height"].filter((what) => excused(row, what)),
         });
     }
-    return { body, meta, controls, helpers, stray, rows, nav: width < 600 ? nav : [], used: [...used] };
+    // A phone's group page is named in the header; one caption saying it again is for readers only.
+    const captions = [...root.querySelectorAll(".mn_SetGroup :is(.mj_SettingsSheet_groupTitle, .mn_People_heading)")];
+    const title = root.querySelector(".mn_SetHead_title");
+    const twice =
+        width < 600 &&
+        captions.length === 1 &&
+        seen(captions[0]) &&
+        captions[0].textContent.trim() === title.textContent.trim()
+            ? [title.textContent.trim()]
+            : [];
+    return { body, meta, controls, helpers, stray, rows, twice, nav: width < 600 ? nav : [], used: [...used] };
 };
 
 const { base, server } = await serve();
@@ -266,6 +302,16 @@ for (const [width, height] of [
         // A segmented control and a field are as high and as large as the button beside them.
         for (const what of ["h", "font"])
             check(`button, segment and field ${what}`, of(["button", "segment", "field"], what));
+        checks++;
+        const drops = controls.filter((c) => c.drop !== null).map((c) => c.drop);
+        const uncentred = controls.filter((c) => c.uncentred && c.drop !== null).map((c) => `${c.group}/${c.name}`);
+        if (uncentred.length || Math.max(...drops) - Math.min(...drops) > 0.5)
+            failures.push(
+                `${at}: text centring: ${Math.min(...drops)} to ${Math.max(...drops)}; not flex-centred: ${uncentred.slice(0, 6).join("; ")}`,
+            );
+        checks++;
+        const twice = pages.flatMap((p) => p.twice);
+        if (twice.length) failures.push(`${at}: page named twice: ${twice.join(", ")}`);
         check("search font size", [...of(["search"], "font"), { value: pages[0].body, where: "body" }]);
         checks++;
         const raw = controls.filter((c) => c.raw);
@@ -288,7 +334,11 @@ for (const [width, height] of [
         const each = (what, list, free) =>
             list
                 .filter((r) => r[what] !== null && !r.freeRow.includes(free))
-                .map((r) => ({ value: r[what], where: `${r.group}/${r.text}` }));
+                // To the half pixel: a chevron's stroke end is a fraction of its glyph.
+                .map((r) => ({
+                    value: what === "right" || what === "end" ? Math.round(r[what] * 2) / 2 : r[what],
+                    where: `${r.group}/${r.text}`,
+                }));
         check("right edge of controls", each("right", rows, "edge"));
         check("space after the last control", each("end", rows, "edge"));
         check("left edge of rows", each("start", rows, "edge"));
