@@ -35,12 +35,7 @@ it.each([
         /^Maya replied, look at that firstYour text \d.*M, Maya’s copy \w+ \d+$/,
         "Review",
     ],
-    [
-        "an agreed version",
-        { version: 4, sent: 4, agreed: true },
-        /^Agreed \d.*M · PDF saved$/,
-        "Start a new draft",
-    ],
+    ["an agreed version", { version: 4, sent: 4, agreed: true }, /^Agreed \d.*M · PDF saved$/, "Start a new draft"],
 ])("says one thing and offers one step for %s", async (_, sample, line, action) => {
     await h.open(sample);
     expect(h.line()).toMatch(line);

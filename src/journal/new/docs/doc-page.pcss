@@ -8,7 +8,10 @@ Please see LICENSE files in the repository root for full details.
 /* A document's page where it can be edited. Reading and typing look the same, down to the pixel. */
 
 /* One height, one label size and one icon for every control around the page: 28 on a wide screen, 44 on a phone. */
-[data-look="new"]:is(.mn_DocShare_page:has(.mn_DocPage), .mn_DocsPanel:has(.mn_DocPage), .mn_DocBar, .mn_DocBlocks) {
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage),
+[data-look="new"].mn_DocsPanel:has(.mn_DocPage),
+[data-look="new"].mn_DocBar,
+[data-look="new"].mn_DocBlocks {
     --mn-doc-control: var(--matron-height-button);
     --mn-doc-edge: var(--matron-space-7);
 }
@@ -81,11 +84,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_DocPage .mj_Markdown ul > li:not(.task-list-item)::before {
+    --mn-doc-dot: 0.375em;
+
     content: "";
     box-sizing: border-box;
-    inline-size: 0.375em;
-    block-size: 0.375em;
-    inset-block-start: calc((1lh - 0.375em) / 2);
+    inline-size: var(--mn-doc-dot);
+    block-size: var(--mn-doc-dot);
+    inset-block-start: calc((1lh - var(--mn-doc-dot)) / 2);
     border: var(--matron-border-hair) solid currentcolor;
     border-radius: var(--matron-radius-full);
     background: currentcolor;
@@ -206,12 +211,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 599px) {
-    [data-look="new"]:is(
-        .mn_DocShare_page:has(.mn_DocPage),
-        .mn_DocsPanel:has(.mn_DocPage),
-        .mn_DocBar,
-        .mn_DocBlocks
-    ) {
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage),
+    [data-look="new"].mn_DocsPanel:has(.mn_DocPage),
+    [data-look="new"].mn_DocBar,
+    [data-look="new"].mn_DocBlocks {
         --mn-doc-control: var(--matron-height-glass);
     }
 
