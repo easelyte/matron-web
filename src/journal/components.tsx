@@ -221,7 +221,7 @@ const FindInChatBar = deferred(
     () => null,
     false,
 );
-const EventRowMenu = deferred(
+export const EventRowMenu = deferred(
     () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
     () => null,
     false,

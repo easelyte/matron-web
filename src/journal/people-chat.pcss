@@ -382,6 +382,20 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
 }
 
+[data-look="new"] .mj_PeopleAsk small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* The message itself is above: enough of it to tell one from another. */
+[data-look="new"] .mj_PeopleAsk blockquote {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+}
+
 [data-look="new"].mn_Menu.mj_PeopleNewMenu {
     width: min(var(--matron-width-menu-comfortable), calc(100vw - 2 * var(--matron-space-4)));
 }
@@ -475,8 +489,8 @@ Please see LICENSE files in the repository root for full details.
     outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
 }
 
-/* Other chats open a menu on a long press; these have none, so it selects text. */
-[data-look="new"] .mj_PeopleMessage .mj_Markdown {
+/* A long press selects text, except on a message that opens a menu, as in other chats. */
+[data-look="new"] .mj_PeopleMessage:not([data-menu]) .mj_Markdown {
     -webkit-touch-callout: default;
     -webkit-user-select: text;
     user-select: text;

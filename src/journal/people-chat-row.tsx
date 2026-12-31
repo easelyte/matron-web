@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import type React from "react";
+import React, { useRef } from "react";
 
 import { PortraitFace } from "./people-portrait";
 
@@ -18,6 +18,7 @@ export function Row({
     time,
     children,
     after,
+    menu,
 }: {
     kind?: string;
     self?: boolean;
@@ -26,9 +27,20 @@ export function Row({
     time?: React.ReactNode;
     children: React.ReactNode;
     after?: React.ReactNode;
+    /** What opens the row's menu, on a right click or a long press. */
+    menu?: (row: () => HTMLElement | null) => React.HTMLAttributes<HTMLElement>;
 }) {
+    const ref = useRef<HTMLLIElement>(null);
     return (
-        <li className={`mj_EventTile ${kind}`} data-layout="bubble" data-self={self} data-event-id={seq}>
+        <li
+            ref={ref}
+            className={`mj_EventTile ${kind}`}
+            data-layout="bubble"
+            data-self={self}
+            data-event-id={seq}
+            data-menu={menu ? "" : undefined}
+            {...menu?.(() => ref.current)}
+        >
             {before}
             <div className="mj_EventTile_line">
                 {time}

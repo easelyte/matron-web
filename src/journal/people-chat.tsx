@@ -39,6 +39,7 @@ import {
     type DocWords,
     type PeopleDocs,
 } from "./people-docs";
+import { AskCard, askCards, askError, isTheirs, useAnswerAsks } from "./people-asks";
 import { boxWritesTo } from "./people-send";
 import { OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
@@ -46,11 +47,13 @@ import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
 import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
-import { EventContent, HeaderShell, MessageTime, type TimelineRow } from "./components";
+import { useRowContextMenu } from "./context-menu";
+import { EventContent, EventRowMenu, HeaderShell, MessageTime, type TimelineRow } from "./components";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import { MarkdownBody, RichTextContext } from "./markdown";
 import { DeviceSheet } from "./DevicesSettings";
-import { PromptPeopleGlyph } from "./icons";
+import { useFeedback } from "./feedback";
+import { CheckIcon, PromptPeopleGlyph } from "./icons";
 import { relativeAge } from "./new/chats/model";
 import { PillButton } from "./new/primitives/primitives";
 import { rowPreviewText } from "./plain-text";
@@ -303,6 +306,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     reply,
     docs,
     words,
+    menu,
 }: {
     chat: PeopleChat;
     event: JournalEvent;
@@ -317,6 +321,8 @@ const PeopleMessage = React.memo(function PeopleMessage({
     /** The chat's documents, for a message that carries some. */
     docs?: PeopleDocs;
     words?: DocWords;
+    /** Opens the menu of a message the reader's own agent can be given. */
+    menu?: ReturnType<typeof useRowContextMenu<JournalEvent>>["rowHandlers"];
 }) {
     if (isPeopleCardMarker(event))
         return (
@@ -399,6 +405,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
             self={self}
             seq={index ? undefined : event.seq}
             time={self && !index && time}
+            menu={menu && !index ? (row) => menu(event, row) : undefined}
             before={
                 !index && (
                     <>
@@ -617,6 +624,12 @@ export function PeopleScreen({
         },
         [session, chat.id],
     );
+    const applyChat = useCallback(
+        (after: PeopleChat) => {
+            if (client.getSnapshot().session === session) setResponse({ before: chat, after, action: "link" });
+        },
+        [client, session, chat],
+    );
     const canWork = working && enabled && !busy && current.state === "open";
     const work = useMemo<PeopleWork | undefined>(
         () =>
@@ -629,8 +642,7 @@ export function PeopleScreen({
                           const { people_chat: after } = (await send(method, path, body)) as {
                               people_chat?: PeopleChat;
                           };
-                          if (after && client.getSnapshot().session === session)
-                              setResponse({ before: chat, after, action: "link" });
+                          if (after) applyChat(after);
                       },
                       pick: setPicking,
                       openItem: async (id) => {
@@ -640,12 +652,18 @@ export function PeopleScreen({
                       },
                   }
                 : undefined,
-        [working, current, client, canWork, send, session, chat, peer.name],
+        [working, current, client, canWork, send, applyChat, chat.convo_id, peer.name],
     );
     const lines = useMemo(() => (working ? workView(state.events) : undefined), [working, state.events]);
     // Answers only the reader saw that they sent on to the other person.
     const sentOn = useMemo(() => new Set(state.events.map((event) => event.payload.work_shown)), [state.events]);
     const fresh = useMemo(() => newFiles(state.events, Date.now(), openedItems), [state.events, openedItems]);
+
+    const answerAsks = useAnswerAsks(send, applyChat);
+    const canAsk = hasSession && enabled && current.state === "open";
+    const menu = useRowContextMenu<JournalEvent>();
+    const { rowHandlers } = menu;
+    const feedback = useFeedback();
 
     const docs = usePeopleDocs(client, send, hasSession, state.events);
     const [openDoc, docWindow] = useDocWindow(client, session, peer.name);
@@ -831,7 +849,7 @@ export function PeopleScreen({
                         />
                     </Row>
                 );
-            return (
+            const message = (
                 <PeopleMessage
                     key={key}
                     chat={current}
@@ -845,7 +863,17 @@ export function PeopleScreen({
                     reply={canReply ? reply : undefined}
                     docs={hasSession && (event.payload.docs || event.payload.files) ? docs : undefined}
                     words={docWords}
+                    menu={canAsk && isTheirs(current, event) && !folds(event) ? rowHandlers : undefined}
                 />
+            );
+            const asks = cards.get(event.seq);
+            return asks ? (
+                <React.Fragment key={key}>
+                    {message}
+                    <AskCard chat={current} asks={asks} answer={canAsk ? answerAsks : undefined} />
+                </React.Fragment>
+            ) : (
+                message
             );
         };
         // What the name line says.
@@ -854,13 +882,20 @@ export function PeopleScreen({
         const drawnApart = (event: JournalEvent): boolean =>
             isOwnAnswer(event) || (work !== undefined && !!(workLine(event) || finishedWork(event)));
         const continues: PeopleTimeline["continues"] = (previous, event) =>
-            !drawnApart(previous) && !drawnApart(event) && heading(previous) === heading(event);
+            !cards.has(previous.seq) &&
+            !drawnApart(previous) &&
+            !drawnApart(event) &&
+            heading(previous) === heading(event);
         const shows: PeopleTimeline["visible"] = (event) =>
             event.convo_id === current.convo_id &&
             !lines?.hidden.has(event.seq) &&
             ((visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
                 (available && isPeopleCardMarker(event) && event.payload.action === "created") ||
                 (work !== undefined && isWorkCard(event)));
+        const cards = askCards(
+            current,
+            hasSession ? state.events.filter((event) => shows(event) && !folds(event)) : [],
+        );
         return {
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
             visible: shows,
@@ -936,6 +971,10 @@ export function PeopleScreen({
         running,
         shown.events,
         skin,
+        state.events,
+        canAsk,
+        answerAsks,
+        rowHandlers,
     ]);
 
     const chatContent = render(
@@ -1083,6 +1122,20 @@ export function PeopleScreen({
                 </DeviceSheet>
             )}
             {docWindow}
+            {canAsk && menu.state && (
+                <EventRowMenu
+                    menu={menu}
+                    newLook
+                    first={{
+                        label: `Let ${ownAgentName(current)} do this`,
+                        icon: <CheckIcon aria-hidden />,
+                        run: ({ seq }) =>
+                            void answerAsks([seq], "yes").catch((error: unknown) =>
+                                feedback?.({ message: askError(error, current), failed: true }),
+                            ),
+                    }}
+                />
+            )}
             {canAttach && attaching && (
                 <DocumentSheet send={send} to={to} chat={current} close={() => setAttaching(false)} />
             )}

@@ -21,14 +21,18 @@ export function EventRowMenu({
     voiceWords,
     onSource,
     onReply,
+    first,
 }: {
     menu: RowContextMenu<JournalEvent>;
     newLook: boolean;
     /** The words a voice note's bubble shows; the note offers Copy for them. */
     voiceWords?: string;
-    onSource: (event: JournalEvent, opener: HTMLElement | null) => void;
+    /** Absent where the chat has no place to show it. */
+    onSource?: (event: JournalEvent, opener: HTMLElement | null) => void;
     /** Reply with a quote of the message; absent where nothing can be sent (a read-only chat). */
     onReply?: (event: JournalEvent) => void;
+    /** What this chat offers before all else. */
+    first?: { label: string; icon: React.ReactNode; run: (event: JournalEvent) => void };
 }): React.ReactElement | null {
     const feedback = useFeedback();
     if (!menu.state) return null;
@@ -48,6 +52,20 @@ export function EventRowMenu({
             style={{ position: "fixed", left: left, top: top }}
             onKeyDown={menu.menuKeyDown}
         >
+            {first && (
+                <button
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                        first.run(target);
+                        menu.close();
+                    }}
+                >
+                    {first.icon}
+                    <span dir="auto">{first.label}</span>
+                </button>
+            )}
             {target.type === "text" && (
                 <>
                     {onReply && asString(target.payload.body).trim() && (
@@ -103,7 +121,7 @@ export function EventRowMenu({
                             <span>Select text</span>
                         </button>
                     )}
-                    <div className="mj_MenuSeparator" role="separator" />
+                    {onSource && <div className="mj_MenuSeparator" role="separator" />}
                 </>
             )}
             {voiceWords && (
@@ -123,18 +141,20 @@ export function EventRowMenu({
                     <div className="mj_MenuSeparator" role="separator" />
                 </>
             )}
-            <button
-                className="mj_ConversationMenu_item"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                    onSource(target, menu.openerRef.current);
-                    menu.close();
-                }}
-            >
-                <CodeBracketsIcon aria-hidden />
-                <span>View source</span>
-            </button>
+            {onSource && (
+                <button
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                        onSource(target, menu.openerRef.current);
+                        menu.close();
+                    }}
+                >
+                    <CodeBracketsIcon aria-hidden />
+                    <span>View source</span>
+                </button>
+            )}
         </div>
     );
 }

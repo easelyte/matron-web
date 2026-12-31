@@ -295,6 +295,8 @@ export interface PeopleChat {
     readers?: string[];
     /** Absent while the chat is not linked, or the journal doesn't offer it. */
     link?: PeopleChatLink | null;
+    /** Messages of the other person for the reader's own agent, which wait for the reader's yes. */
+    asks?: { seq: number }[];
     updated_at: number;
 }
 
