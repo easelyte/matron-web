@@ -79,7 +79,7 @@ function card(kind: "allow" | "peer_words"): TrackerItem {
 export function peopleWorkFixture(client: MatronJournalClient, state: ClientState, variant: string): void {
     const priya = !["link-sam", "link-mac", "link-peer"].includes(variant);
     peopleChatFixture(state, priya ? "to-priya" : "to-sam", false);
-    state.peopleChatWork = variant !== "link-off";
+    if (variant !== "link-off") state.features = { ...state.features, people_chat_work: 1 };
     const row = state.conversations[0];
     const chat = row.people_chat!;
     const id = row.id;

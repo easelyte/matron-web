@@ -105,7 +105,6 @@ async function open(
     const read = jest
         .spyOn(client, "conversationEvents")
         .mockImplementation(async (id) => (id === "work" ? stored : []));
-    const live = jest.spyOn(client, "liveState").mockReturnValue({ activity: undefined, toolStreams: {} });
     internal.state = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -138,7 +137,6 @@ async function open(
         node,
         client,
         read,
-        live,
         request,
         respond,
         button,
@@ -354,7 +352,7 @@ test("what an agent without a session needed is not offered: missions, other cha
                 comments: [],
             }) as never,
     );
-    const view = await open(events, {}, { peopleChatWork: true }, { link });
+    const view = await open(events, {}, { features: { people_chat_session: 1, people_chat_work: 1 } }, { link });
     expect(view.button("Dismiss")).toBeDefined();
     expect(view.button("Ask my Coordinator about this")).toBeUndefined();
     expect(read.mock.calls.map(([num]) => num)).toEqual([2]);
@@ -363,7 +361,7 @@ test("what an agent without a session needed is not offered: missions, other cha
         "Claude can work as in your other chats. If it uses your mail, memories or other chats, you see the answer first.",
     );
     expect(view.node.textContent).not.toContain("It can't see your other chats");
-    await view.patch({ features: {} });
+    await view.patch({ features: { people_chat_work: 1 } });
     await view.settle();
     expect(view.button("Ask my Coordinator about this")).toBeDefined();
     expect(view.node.textContent).toContain("Bakery launch");

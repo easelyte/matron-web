@@ -183,7 +183,6 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
     client.peopleSessions = () => [hidden];
     client.conversationEvents = async (convo) => (convo === WORK ? workEvents : []);
     client.mediaUrl = async () => pricePage();
-    client.liveState = () => ({ activity: undefined, toolStreams: {} });
     serve(chat.id, {
         "GET /docs": { docs: documents, incomplete: false },
         "GET /docs/choices": {

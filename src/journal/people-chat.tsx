@@ -40,7 +40,7 @@ import {
     type PeopleDocs,
 } from "./people-docs";
 import { AskCard, askCards, askError, isTheirs, useAnswerAsks } from "./people-asks";
-import { boxWritesTo } from "./people-send";
+import { boxWritesTo, carriedFiles } from "./people-send";
 import { OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
 import { messageMentions } from "./people-mentions";
@@ -78,7 +78,6 @@ import {
     unansweredAsk,
 } from "./people-chat-to";
 import { isOperatorEvent, type Turn } from "./turn-assembly";
-import { carriedFiles } from "./types";
 import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
@@ -98,6 +97,8 @@ export interface PeopleTimeline {
     /** The session of the reader's own agent, once there is one, and its work between the messages. */
     session?: Conversation;
     turns(events: readonly JournalEvent[]): Turn[];
+    /** What the media viewer goes through: files here are parts of messages. */
+    media: JournalEvent[];
     place(chat: TimelineRow[], work: TimelineRow[]): TimelineRow[];
 }
 
@@ -113,7 +114,7 @@ export interface PeopleComposer {
     /** Opens the list of the reader's documents. Absent where a message carries no documents, files or voice. */
     attachDocument?: () => void;
     /** Under the box while files wait in it. */
-    trayNote?: string;
+    trayNote?: React.ReactNode;
 }
 
 export { sendPeopleVoice } from "./people-send";
@@ -583,7 +584,7 @@ export function PeopleScreen({
     const own = useOwnSession(client, state, current);
     const hasSession = !!own;
     // An agent with a session works right here: there is no mission or other chat to pass work to.
-    const working = available && state.peopleChatWork === true && !hasSession;
+    const working = available && state.features?.people_chat_work === 1 && !hasSession;
     const { convo: ownConvo, running = false } = own ?? {};
     const shown = own?.state ?? state;
     useEffect(() => {
@@ -812,6 +813,10 @@ export function PeopleScreen({
             ),
         [state.events],
     );
+    const media = useMemo(
+        () => shown.events.flatMap((event) => (event.payload.files ? carriedFiles(event) : event)),
+        [shown.events],
+    );
     const timeline = useMemo<PeopleTimeline>(() => {
         const folds = work ? workFolds : foldKind;
         const row: PeopleTimeline["row"] = (event, key, continuation) => {
@@ -913,6 +918,7 @@ export function PeopleScreen({
             visible: shows,
             folds,
             session: ownConvo,
+            media,
             turns: (events) =>
                 hasSession
                     ? sessionTurns(events, current.convo_id, (event) => shows(event) && !folds(event), running, skin)
@@ -980,6 +986,7 @@ export function PeopleScreen({
         docWords,
         hasSession,
         ownConvo,
+        media,
         running,
         shown.events,
         skin,
@@ -1109,7 +1116,7 @@ export function PeopleScreen({
             sendBlocked: !!disabledReason || !online || !available || (!addressed && to === "own"),
             running,
             attachDocument: canAttach ? () => setAttaching(true) : undefined,
-            trayNote: to === "own" ? `${peer.name} can open this too.` : undefined,
+            trayNote: to === "own" && <div className="mj_PeopleTrayNote">{peer.name} can open this too.</div>,
         },
         shown,
     );

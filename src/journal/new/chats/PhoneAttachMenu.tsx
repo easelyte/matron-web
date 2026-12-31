@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React from "react";
+import React, { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { FileIcon, MediaBrowserIcon, TextFileIcon } from "../../icons";
 import { SHELL_PHONE_MAX } from "../shell/shell-layout";
@@ -21,11 +21,13 @@ export function PhoneAttachMenu({
     attachMenu: React.RefObject<HTMLDivElement | null>;
     attachTrigger: React.RefObject<HTMLButtonElement | null>;
     closeAttach: () => void;
-    /** Absent where no files can be sent. */
-    chooseAttachment?: (photo: boolean) => void;
+    chooseAttachment: (photo: boolean) => void;
     /** Picks a Matron document, where the chat takes them. */
     onDocument?: () => void;
 }) {
+    useLayoutEffect(() => {
+        attachMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }, [attachMenu]);
     const trigger = attachTrigger.current?.getBoundingClientRect();
     const item = (label: string, icon: React.ReactNode, pick: () => void) => (
         <button type="button" role="menuitem" className="mj_ConversationMenu_item" onClick={pick}>
@@ -49,9 +51,14 @@ export function PhoneAttachMenu({
             }}
             onKeyDown={(event) => onMenuKeyDown(event, closeAttach, attachTrigger)}
         >
-            {chooseAttachment && item("Photo", <MediaBrowserIcon />, () => chooseAttachment(true))}
-            {chooseAttachment && item("File", <FileIcon />, () => chooseAttachment(false))}
-            {onDocument && item("Document…", <TextFileIcon />, onDocument)}
+            {item("Photo", <MediaBrowserIcon />, () => chooseAttachment(true))}
+            {item("File", <FileIcon />, () => chooseAttachment(false))}
+            {onDocument &&
+                item("Document…", <TextFileIcon />, () => {
+                    closeAttach();
+                    attachTrigger.current?.focus();
+                    onDocument();
+                })}
         </div>,
         document.body,
     );

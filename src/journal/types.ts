@@ -539,6 +539,7 @@ export interface JournalControlFrame {
         project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
+        /** The journal offers linking a people chat to a mission, and work from it. */
         people_chat_work?: number;
         people_chat_session?: number;
     };
@@ -947,8 +948,6 @@ export interface ClientState {
     peopleChatEnabled?: boolean;
     /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */
     peopleChatTo?: boolean;
-    /** The journal offers linking a people chat to a mission, and work from it. */
-    peopleChatWork?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     /**
      * Why a stored session could not start, when the session itself is still good: a tab on an
@@ -2223,28 +2222,6 @@ export function asString(value: unknown, fallback = ""): string {
  */
 export function mediaFileName(payload: EventPayload): string {
     return asString(payload.name) || asString(payload.filename);
-}
-
-/** The files a people chat message carries, each as the event a chat's own file is. */
-export function carriedFiles(event: JournalEvent): JournalEvent[] {
-    const { files } = event.payload;
-    if (!Array.isArray(files)) return [];
-    return files.flatMap((file: Record<string, unknown> | null) => {
-        if (typeof file?.blob_ref !== "string") return [];
-        const { blob_ref, id, mime, size, width, height } = file;
-        return {
-            ...event,
-            type: asString(mime).startsWith("image/") ? "image" : "file",
-            payload: {
-                id,
-                blob_ref,
-                name: asString(file.name).replace(/[\p{Cc}\p{Cf}]/gu, "") || "file",
-                content_type: mime,
-                size,
-                dims: { width, height },
-            },
-        };
-    });
 }
 
 export function asNumber(value: unknown, fallback = 0): number {

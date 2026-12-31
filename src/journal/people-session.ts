@@ -127,7 +127,11 @@ export function useOwnSession(
             events: merged,
             conversations,
             textStreams: {},
-            ...(convo ? client.liveState(convo.id) : undefined),
+            // What it is doing now, on screen or not.
+            ...(convo && {
+                activity: client.activities.get(convo.id),
+                toolStreams: { ...client.toolStreams.get(convo.id) },
+            }),
         },
     };
 }

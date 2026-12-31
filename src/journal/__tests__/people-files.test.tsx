@@ -13,7 +13,7 @@ import { MatronJournalClient } from "../client";
 import { loadChatsSkin } from "../chats-look";
 import { setAllLooks } from "../look";
 import { buildMediaCorpus } from "../media-viewer";
-import { boxWritesTo, sendPeopleVoice } from "../people-send";
+import { boxWritesTo, carriedFiles, sendPeopleVoice } from "../people-send";
 import type { ClientState, Conversation, JournalEvent, PendingMessage, PeopleChat } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -143,7 +143,7 @@ test("a message of files alone shows no words of the journal's, and the viewer k
     const view = await open([sent]);
     expect(view.timeline()).not.toContain("Sent a file.");
     expect(view.node.querySelectorAll(".mj_PeopleMessage")).toHaveLength(2);
-    expect(buildMediaCorpus([sent], true)).toMatchObject([
+    expect(buildMediaCorpus(carriedFiles(sent), true)).toMatchObject([
         { mediaId: "blob_1", kind: "pdf" },
         { mediaId: "blob_2", isImageEvent: true, dims: { width: 800, height: 600 } },
     ]);

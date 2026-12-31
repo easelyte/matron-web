@@ -8126,10 +8126,8 @@ function Timeline({
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
     // Media viewer: the corpus is every image/file event in this conversation;
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
-    const mediaCorpus = useMemo<MediaItem[]>(
-        () => buildMediaCorpus(state.events, !!chatsSkin),
-        [state.events, chatsSkin],
-    );
+    const media = people?.media ?? state.events;
+    const mediaCorpus = useMemo<MediaItem[]>(() => buildMediaCorpus(media, !!chatsSkin), [media, chatsSkin]);
     const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
     selectedConversationId.current = state.selectedConversationId;
 
@@ -9890,7 +9888,7 @@ function Composer({
             await sendStaged(cid, submitted);
             return;
         }
-        if (people ? trayHeld || !(submitted.trim() || tray.length) : !submitted.trim()) return;
+        if (trayHeld || !(submitted.trim() || tray.length)) return;
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
         const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
@@ -10158,7 +10156,7 @@ function Composer({
                         )}
                     </div>
                 )}
-                {people?.trayNote && tray.length > 0 && <div className="mj_PeopleTrayNote">{people.trayNote}</div>}
+                {tray.length > 0 && people?.trayNote}
                 {/* The old hint row's instructions, kept for assistive tech only (the Mac shows none). */}
                 <span id="mj-composer-hint" className="mj_ScreenReaderOnly">
                     {people ? "Shift+Enter for newline" : "/ commands · shift+enter for newline"}

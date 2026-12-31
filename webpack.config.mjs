@@ -399,7 +399,7 @@ export default (_environment, arguments_) => {
                     projectScreens: {
                         name: "project-screens",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission|page)[\/](?!ProjectSections|segment\.pcss)[^/\\]+\.(?:tsx?|pcss)|new[\/]sharing[\/](?:filing\.ts|FilingWarning\.tsx)|tracker[\/](?:ProjectFiling\.tsx|projectActivity\.ts|projectsFilter\.ts|projects\.pcss))$/,
+                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission|page)[\/](?!ProjectSections|segment\.pcss)[^/\\]+\.(?:tsx?|pcss)|new[\/]sharing[\/](?:filing\.ts|FilingWarning\.tsx)|tracker[\/](?:ProjectFiling\.tsx|project-filing\.pcss|project-summary\.ts|projectActivity\.ts|projectsFilter\.ts|projects\.pcss))$/,
                         minChunks: 1,
                         minSize: 0,
                         priority: 12,

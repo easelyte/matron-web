@@ -140,7 +140,12 @@ export function usePeopleDocs(
         [events],
     );
     useEffect(() => {
-        if (on) void import(/* webpackChunkName: "docs-entrances" */ "./new/docs/entrances").then(setUi, () => {});
+        // From the chunk that has them for every other chat.
+        if (on)
+            void import("./new/docs/controller").then(
+                (docs) => setUi(docs.ui),
+                () => {},
+            );
     }, [on]);
     useEffect(() => {
         if (!on) return;

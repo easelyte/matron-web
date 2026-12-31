@@ -13,7 +13,8 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApi } from "./api";
 import { uploadTimeoutMsFor, voiceNoteFile, type MatronJournalClient } from "./client";
 import { checkPeopleChatText } from "./people-chat-model";
-import type { MessageTo, PeopleFile } from "./types";
+import { asString } from "./types";
+import type { JournalEvent, MessageTo, PeopleFile } from "./types";
 
 const FILES_MAX = 10;
 const FILE_MAX_BYTES = 50_000_000;
@@ -103,9 +104,10 @@ export async function sendPeopleVoice(
     client: MatronJournalClient,
     blob: Blob,
     convoId: string,
-    typed = "",
+    caption = "",
 ): Promise<"sent" | "persist-failed" | "skipped"> {
     const { session, peopleChatTo } = client.getSnapshot();
+    const typed = caption.trim();
     const to = peopleChatTo ? (boxes.get(convoId) ?? "own") : undefined;
     if (!session) return "skipped";
     const api = new JournalApi(session.serverUrl, session.token);
@@ -119,4 +121,26 @@ export async function sendPeopleVoice(
     const words = [typed, heard.trim()].filter(Boolean).join("\n\n");
     const body = words && checkPeopleChatText(words) ? typed : words;
     return (await client.sendMessage(body, convoId, undefined, to, undefined, [file])) ? "sent" : "persist-failed";
+}
+
+/** The files a people chat message carries, each as the event a chat's own file is. */
+export function carriedFiles(event: JournalEvent): JournalEvent[] {
+    const { files } = event.payload;
+    if (!Array.isArray(files)) return [];
+    return files.flatMap((file: Record<string, unknown> | null) => {
+        if (typeof file?.blob_ref !== "string") return [];
+        const { blob_ref, id, mime, size, width, height } = file;
+        return {
+            ...event,
+            type: asString(mime).startsWith("image/") ? "image" : "file",
+            payload: {
+                id,
+                blob_ref,
+                name: asString(file.name).replace(/[\p{Cc}\p{Cf}]/gu, "") || "file",
+                content_type: mime,
+                size,
+                dims: { width, height },
+            },
+        };
+    });
 }

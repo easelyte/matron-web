@@ -216,7 +216,7 @@ async function open(events: JournalEvent[], overrides: Partial<ClientState> = {}
         connection: "online",
         peopleChatEnabled: true,
         peopleChatTo: true,
-        peopleChatWork: true,
+        features: { people_chat_work: 1 },
         conversations: [{ ...row, people_chat: { ...chat, link, ...people } }],
         selectedConversationId: row.id,
         session: { serverUrl: "https://work.test", token: "test", username: "Priya", userId: 1, deviceId: 1 },
@@ -334,7 +334,7 @@ test("an agent that has to sign in again says so on a plain line, linked or not,
     const shown = (): string | undefined =>
         view.node.querySelector('[data-event-id="2"] .mj_QuietLine')?.textContent?.trim();
     expect(shown()).toBe(body);
-    await view.patch({ peopleChatWork: false });
+    await view.patch({ features: {} });
     expect(shown()).toBe(body);
 });
 
@@ -509,7 +509,7 @@ describe("the other person's finished work", () => {
 
 test("where the journal does not offer it, nothing of it shows", async () => {
     const view = await open([ask, card(2, "created"), finished, theirPost(4, { state: "done", item: reel })], {
-        peopleChatWork: false,
+        features: {},
     });
     expect(view.subtitle()).toContain("People chat");
     expect(view.timeline()).toContain("Codex finished: Reel 2");
