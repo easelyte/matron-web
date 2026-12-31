@@ -27,18 +27,51 @@ export function AskSparkle() {
     );
 }
 
-function passageIn(body: HTMLElement | null) {
+/** The words chosen in the page, and the heading they stand under. */
+export function passageIn(body: HTMLElement | null) {
     const selection = document.getSelection();
     if (!body || !selection || selection.rangeCount !== 1 || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
     if (!body.contains(range.commonAncestorContainer)) return;
     const text = selection.toString();
     if (!text.trim()) return;
-    const headings = body.querySelectorAll("h1,h2,h3,h4,h5,h6");
+    const headings = body.querySelectorAll(":is(h1,h2,h3,h4,h5,h6):not([data-unquoted])");
     const heading = Array.from(headings)
         .reverse()
         .find((node) => range.comparePoint(node, node.childNodes.length) < 0);
-    return { text, section: heading?.textContent?.trim() ?? "", rect: range.getBoundingClientRect() };
+    return { text, section: heading?.textContent?.trim() ?? "", rect: range.getBoundingClientRect(), range };
+}
+
+export const canAskChat = (docs?: ChatDocs, host?: RefObject<HTMLElement | null>) => !!docs && !!composer(host);
+
+/** Puts words of a document into the chat's message box as a quote. */
+export function askChat({
+    docs,
+    host,
+    version,
+    text,
+    section,
+    feedback,
+}: {
+    docs: ChatDocs;
+    host?: RefObject<HTMLElement | null>;
+    version: Pick<DocVersion, "title" | "id" | "version">;
+    text: string;
+    section: string;
+    feedback: ReturnType<typeof useFeedback>;
+}) {
+    const draft = quoteDraftKey(docs.account, docs.conversationId);
+    const input = composer(host);
+    if (!draft || !input) return;
+    const quote = documentQuote(version, draft, docs.conversationId, section, text);
+    if (addQuote(quote) === "full") {
+        feedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
+        return;
+    }
+    document.getSelection()?.removeAllRanges();
+    // Keep focus within the tap's user activation so iOS can open the keyboard.
+    if (docs.narrow) flushSync(() => docs.setReading(false));
+    input.focus();
 }
 
 export function Ask({
@@ -136,19 +169,8 @@ export function Ask({
             return;
         }
         if (!docs) return;
-        const draft = quoteDraftKey(docs.account, docs.conversationId);
-        const input = composer(host);
         place(undefined);
-        if (!draft || !input) return;
-        const quote = documentQuote(version, draft, docs.conversationId, live.section, live.text);
-        if (addQuote(quote) === "full") {
-            feedback?.({ message: `${MAX_QUOTES} quotes at most. Remove one first.`, failed: true });
-            return;
-        }
-        document.getSelection()?.removeAllRanges();
-        // Keep focus within the tap's user activation so iOS can open the keyboard.
-        if (docs.narrow) flushSync(() => docs.setReading(false));
-        input.focus();
+        askChat({ docs, host, version, text: live.text, section: live.section, feedback });
     }
     return (
         <SelectionChip

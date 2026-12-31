@@ -99,6 +99,34 @@ it("discards a response older than a live revision and coalesces refresh events"
     expect(view.snapshot().value).toEqual({ revision: 4 });
 });
 
+it("doesn't read again for a change that the last read holds", async () => {
+    const saved = pending<{ revision: number }>();
+    const get = jest
+        .fn()
+        .mockReturnValueOnce(saved.promise)
+        .mockResolvedValueOnce({ revision: 5 })
+        .mockRejectedValueOnce(new TypeError())
+        .mockResolvedValue({ revision: 6 });
+    const view = new ShareRead<{ revision: number }>(get, ({ revision }) => revision, jest.fn());
+    view.refresh();
+    view.changed(4);
+    saved.finish({ revision: 4 });
+    await tick();
+    view.changed(4);
+    await tick();
+    expect(get).toHaveBeenCalledTimes(1);
+    view.changed(5);
+    await tick();
+    expect(view.snapshot().value).toEqual({ revision: 5 });
+    view.changed(6);
+    await tick();
+    expect(view.snapshot().stale).toBe(true);
+    view.changed(5);
+    await tick();
+    expect(view.snapshot()).toEqual({ value: { revision: 6 } });
+    expect(get).toHaveBeenCalledTimes(4);
+});
+
 it("walks the rendered document once for all highlights", () => {
     const body = document.createElement("article");
     body.textContent = "Repeated passage.";

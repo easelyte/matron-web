@@ -516,6 +516,8 @@ export interface JournalControlFrame {
         docs_share_v1?: boolean;
         google_docs_share_v1?: boolean;
         docs_edit_v1?: boolean;
+        /** One person's saves in a row are one version, so the page can save while its reader types. */
+        docs_join_saves?: boolean;
         project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;

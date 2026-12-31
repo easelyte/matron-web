@@ -74,7 +74,7 @@ export function installDocsShare(
     let readStatus = 0;
     let hold: (() => void) | undefined;
     let holdNext = false;
-    const threads: Thread[] = [
+    const packingThreads: Thread[] = [
         {
             id: "thread-bag",
             state: "open",
@@ -113,6 +113,9 @@ export function installDocsShare(
             ],
         },
     ];
+    // `joins=0`: a server that makes every save a version.
+    const joins = new URLSearchParams(location.search).get("joins") !== "0";
+    const threads = editing ? [] : packingThreads;
     const internal = client as unknown as {
         patch: (state: Partial<ClientState>) => void;
         handleFrame: (frame: ServerFrame) => Promise<void>;
@@ -164,7 +167,7 @@ export function installDocsShare(
     };
     const inbox = () => (ask ? [askItem] : mode !== "ask" && shared && !seen ? [item] : []);
     client.loadInbox = async () => internal.patch({ inboxItems: inbox() });
-    client.sendMessage = async (text, id, _mentions, receipt) => {
+    client.sendMessage = async (text, id, _mentions, _to, receipt) => {
         receipt?.("fixture-message", client.getSnapshot().connection === "online");
         window.dispatchEvent(new CustomEvent("fixture-doc-share-sent", { detail: text }));
         window.dispatchEvent(new CustomEvent("fixture-doc-message", { detail: { text, id } }));
@@ -218,6 +221,11 @@ export function installDocsShare(
         else if (action === "flag-off") internal.patch({ docsShareEnabled: false });
         else if (action === "reconnect") void internal.handleFrame({ kind: "docs_share", op: "refresh" });
     });
+    // Somebody changes a few words of the document, as the document editor's check asks.
+    window.addEventListener("fixture-doc-change", (event) => {
+        const { who, from, to } = (event as CustomEvent<Record<"who" | "from" | "to", string>>).detail;
+        advance(text().replace(from, to), who as NonNullable<Received["last_by"]>);
+    });
     const fetch = window.fetch.bind(window);
     const headers = { "Cache-Control": "private, no-store" };
     const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
@@ -253,7 +261,7 @@ export function installDocsShare(
                 : null,
             thread_share_id: shared || ended ? shareId : null,
             revision,
-            threads: !editing && (shared || ended || url.searchParams.has("archive")) ? threads : [],
+            threads: shared || ended || url.searchParams.has("archive") ? threads : [],
             archives: ended ? [{ share_id: shareId, ended_at: now, revision }] : [],
             next_cursor: null,
         };
@@ -265,7 +273,7 @@ export function installDocsShare(
         const path = url.pathname;
         const method = init?.method ?? "GET";
         const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
-        if (path.startsWith(root) || (editing && path === receivedPath))
+        if (path.startsWith(root) || (editing && path.startsWith(receivedPath)))
             window.dispatchEvent(new CustomEvent("fixture-doc-request", { detail: { path, method, body } }));
         const peerFailure = () => json({ error: peerError }, peerError === "peer_unreachable" ? 503 : 409);
         if (path === root + "/share" && method === "POST") {
@@ -372,8 +380,9 @@ export function installDocsShare(
             const response = json({
                 ...summary(),
                 markdown: text(),
-                threads: editing ? [] : threads,
+                threads,
                 ...(editing && { editable: role === "edit" && editable, ...(role === "edit" && { base: base() }) }),
+                ...(editing && joins && { joins_saves: true }),
             });
             if (holdNext) {
                 holdNext = false;
@@ -424,6 +433,7 @@ export function installDocsShare(
     return {
         docsShareEnabled: mode !== "off",
         docsEditEnabled: !!editing,
+        features: { ...client.getSnapshot().features, docs_join_saves: joins },
         inboxItems: inbox(),
         ...(mode === "received-card" || mode === "owner-card" || mode === "ask"
             ? { trackerView: { open: true, view: "inbox" as const } }

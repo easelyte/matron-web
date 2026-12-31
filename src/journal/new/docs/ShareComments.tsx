@@ -23,13 +23,14 @@ import {
 import { flushSync } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import { copyText } from "../../clipboard";
+import { useFeedback } from "../../feedback";
 import { formatClockTime } from "../../date-format";
 import { ChevronLeftIcon, CloseIcon } from "../../icons";
 import type { Session } from "../../types";
 import { SendGlyph } from "../composer-glyphs";
 import "../composer.pcss";
 import { ChatBubbleIcon } from "../shell/rail-icons";
-import { Ask, AskSparkle } from "./Ask";
+import { Ask, askChat, AskSparkle, canAskChat } from "./Ask";
 import { composer } from "./composer";
 import { quoteDraftKey } from "../../quote-reply";
 import { addCommentQuote, addShareQuote } from "./comment-quote";
@@ -40,7 +41,9 @@ import type { ShareApi, Thread } from "./share-api";
 import { draftsFor, type DraftUpdate, type Passage } from "./share-drafts";
 import { commentUnavailable, useShareWrites } from "./share-write";
 import type { DocVersion } from "./source";
-import { DocumentPaper } from "./version-body";
+import type { PageEdit } from "./editor/EditorPage";
+import { SaveError } from "./editor/SaveLine";
+import { DocPage, DocumentPaper } from "./version-body";
 import "./docs-share.pcss";
 
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
@@ -70,6 +73,7 @@ function useHighlights(
         const node = body.current;
         const outer = paper.current;
         if (!node || !outer) return;
+        if (!threads.length) return setHighlights([]);
         const measure = () => {
             const origin = outer.getBoundingClientRect();
             const rangeFor = anchorRanges(node);
@@ -92,11 +96,17 @@ function useHighlights(
         measure();
         const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
         resize?.observe(node);
-        const mutation = new MutationObserver(measure);
+        // One measurement for all a keystroke changes.
+        let frame = 0;
+        const mutation = new MutationObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(measure);
+        });
         mutation.observe(node, { childList: true, subtree: true, characterData: true });
         return () => {
             resize?.disconnect();
             mutation.disconnect();
+            cancelAnimationFrame(frame);
         };
     }, [paper, body, threads, markdown]);
     return highlights;
@@ -123,6 +133,9 @@ export function ShareComments({
     agent,
     host,
     onChat,
+    editing = false,
+    edit,
+    onTitle,
 }: {
     api: ShareApi;
     account: Session;
@@ -145,7 +158,12 @@ export function ShareComments({
     agent?: { name: string; about: (text: string) => void } | null;
     host?: RefObject<HTMLElement | null>;
     onChat?: () => void;
+    /** Documents can be edited here; `edit` where the reader may change this one. */
+    editing?: boolean;
+    edit?: PageEdit;
+    onTitle?: (shown: boolean) => void;
 }) {
+    const feedback = useFeedback();
     const [selection, select] = useState<ThreadSelection | undefined>(
         initialThread ? { thread: initialThread } : startInList ? "list" : undefined,
     );
@@ -314,6 +332,24 @@ export function ShareComments({
             });
         }
     }
+    function comment(range: Range, saved?: Promise<number | undefined>) {
+        const anchor = body.current && anchorFor(body.current, range);
+        if (!anchor) {
+            setError("Select up to 500 characters to comment.");
+            return;
+        }
+        setError(undefined);
+        opener.current = count.current;
+        const key = JSON.stringify([doc.version, anchor]);
+        const passage: Passage = { key, anchor, version: doc.version };
+        // The words may be newer than the last version: the comment goes to the one that has them.
+        passage.saved = saved?.then((version) => {
+            if (version && version > passage.version) passage.version = version;
+        });
+        drafts.reselect(passage);
+        select(passage);
+    }
+    const askText = fullPage && writable && agent !== null ? quote : undefined;
     const text = send?.text ?? "";
     const canSend = text.trim() && !missing && !send?.stale;
     const anchor = thread?.anchor ?? draft?.anchor;
@@ -373,16 +409,19 @@ export function ShareComments({
                         event.preventDefault();
                         if (!active || !canSend) return;
                         if (send?.retry) return void drafts.send(active, other);
-                        const body = {
-                            share_id: shareId,
-                            text,
-                            mutation_key: crypto.randomUUID(),
-                            ...(draft && { anchor: draft.anchor, base_version: draft.version }),
-                        };
+                        const body = { share_id: shareId, text, mutation_key: crypto.randomUUID() };
                         const endpoint = thread ? base + "/comments" : base;
-                        void drafts.send(active, other, (signal) =>
-                            api<{ thread_id: string }>(endpoint, { method: "POST", body, signal }),
-                        );
+                        void drafts.send(active, other, async (signal) => {
+                            await draft?.saved;
+                            return api<{ thread_id: string }>(endpoint, {
+                                method: "POST",
+                                body: {
+                                    ...body,
+                                    ...(draft && { anchor: draft.anchor, base_version: draft.version }),
+                                },
+                                signal,
+                            });
+                        });
                     }}
                 >
                     <div className="mn_DocShare_reply mj_Composer_wrapper" data-look="new">
@@ -504,7 +543,24 @@ export function ShareComments({
                             );
                         }}
                     >
-                        <DocumentPaper version={doc} body={body} />
+                        {editing ? (
+                            <DocPage
+                                version={doc}
+                                body={body}
+                                edit={edit}
+                                agent={agent?.name ?? ask?.agent ?? "Claude"}
+                                onComment={writable ? comment : undefined}
+                                askable={() => !!askText || canAskChat(ask, host)}
+                                onAsk={(text, section) =>
+                                    askText
+                                        ? askText({ text, section })
+                                        : ask && askChat({ docs: ask, host, version: doc, text, section, feedback })
+                                }
+                                onTitle={onTitle}
+                            />
+                        ) : (
+                            <DocumentPaper version={doc} body={body} />
+                        )}
                         {highlights.map(({ thread: entry, boxes }) =>
                             boxes.map((box, index) =>
                                 index === 0 ? (
@@ -532,35 +588,15 @@ export function ShareComments({
                                 ),
                             ),
                         )}
-                        {(ask || writable) && (
+                        {!editing && (ask || writable) && (
                             <Ask
                                 docs={ask}
                                 agent={agent?.name}
                                 version={doc}
                                 body={body}
                                 host={host}
-                                onAsk={
-                                    fullPage && writable && agent !== null
-                                        ? (text, section) => quote({ text, section })
-                                        : undefined
-                                }
-                                onComment={
-                                    writable
-                                        ? (range) => {
-                                              const anchor = body.current && anchorFor(body.current, range);
-                                              if (!anchor) {
-                                                  setError("Select up to 500 characters to comment.");
-                                                  return;
-                                              }
-                                              setError(undefined);
-                                              opener.current = count.current;
-                                              const key = JSON.stringify([doc.version, anchor]);
-                                              const passage = { key, anchor, version: doc.version };
-                                              drafts.reselect(passage);
-                                              select(passage);
-                                          }
-                                        : undefined
-                                }
+                                onAsk={askText && ((text, section) => askText({ text, section }))}
+                                onComment={writable ? comment : undefined}
                             />
                         )}
                     </article>
@@ -676,6 +712,7 @@ export function ShareComments({
                 )}
             </div>
             {error && !active && <p role="status">{error}</p>}
+            {edit && <SaveError path={edit.path} />}
             {picker && (
                 <Suspense fallback={null}>
                     <ChatPicker

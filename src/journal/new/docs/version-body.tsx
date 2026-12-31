@@ -5,15 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 
-import { MarkdownBody } from "../../markdown";
+import { useFeedback } from "../../feedback";
+import { MarkdownBody, RichTextContext } from "../../markdown";
 import type { TrackerLinkHandler } from "../../types";
 import type { ChatDocs } from "./context";
-import { Ask } from "./Ask";
+import { deferred } from "../../lazy";
+import { Ask, askChat, canAskChat } from "./Ask";
 import { Drawing } from "./Drawing";
 import { downloadDocument } from "./document";
+import type { PageEdit } from "./editor/EditorPage";
+import { SaveError } from "./editor/SaveLine";
 import type { DocSummary, DocsSource, DocVersion } from "./source";
+import "./doc-page.pcss";
 
 export default function VersionBody({
     ask,
@@ -24,6 +29,8 @@ export default function VersionBody({
     summary,
     visible = true,
     onTrackerLink,
+    editing = false,
+    edit,
 }: {
     ask?: ChatDocs;
     host?: RefObject<HTMLElement | null>;
@@ -33,24 +40,33 @@ export default function VersionBody({
     summary: DocSummary;
     visible?: boolean;
     onTrackerLink?: TrackerLinkHandler;
+    /** Documents can be edited here; `edit` once this one can. */
+    editing?: boolean;
+    edit?: PageEdit;
 }) {
     const { id: docId, version: number } = summary;
+    const feedback = useFeedback();
     const [version, setVersion] = useState<DocVersion | null>();
     const body = useRef<HTMLDivElement>(null);
     const [attempt, retry] = useState(0);
     useEffect(() => {
         if (!visible) return;
-        setVersion((previous) => (previous?.id === docId && previous.version === number ? previous : undefined));
+        // A page one types in stays while its next version is on the way.
+        setVersion((previous) =>
+            previous?.id === docId && (editing || previous.version === number) ? previous : undefined,
+        );
         const request = new AbortController();
         let loaded = false;
+        const settle = (value: DocVersion | null) =>
+            setVersion((previous) => (!value && editing && previous?.id === docId ? previous : value));
         void source.getVersion(conversationId, docId, number, request.signal).then(
             (value) => {
                 if (request.signal.aborted) return;
                 loaded = !!value;
-                setVersion(value?.id === docId && value.version === number ? value : null);
+                settle(value?.id === docId && value.version === number ? value : null);
             },
             () => {
-                if (!request.signal.aborted) setVersion(null);
+                if (!request.signal.aborted) settle(null);
             },
         );
         // Retry an interrupted read when the page returns.
@@ -64,18 +80,35 @@ export default function VersionBody({
             document.removeEventListener("visibilitychange", resume);
             request.abort();
         };
-    }, [source, conversationId, docId, number, attempt, visible]);
+    }, [source, conversationId, docId, number, attempt, visible, editing]);
     useLayoutEffect(() => {
         if (!version) return;
         onDownload({ summary: version, save: () => downloadDocument(version) });
         return () => onDownload(undefined);
     }, [version, onDownload]);
-    return (
+    const reader = (
         <div className="mn_DocsPanel_scroll" role="region" aria-label="Document content" tabIndex={0}>
-            {version?.id === docId && version.version === number ? (
+            {version?.id === docId && (editing || version.version === number) ? (
                 <article className="mn_DocsPanel_paper">
-                    <DocumentPaper version={version} body={body} onTrackerLink={onTrackerLink} />
-                    {visible && ask && <Ask docs={ask} version={version} body={body} host={host} />}
+                    {editing ? (
+                        <DocPage
+                            version={version}
+                            body={body}
+                            edit={edit}
+                            agent={ask?.agent ?? "Claude"}
+                            askable={() => canAskChat(ask, host)}
+                            onAsk={
+                                ask &&
+                                ((text, section) => askChat({ docs: ask, host, version, text, section, feedback }))
+                            }
+                            onTrackerLink={onTrackerLink}
+                        />
+                    ) : (
+                        <>
+                            <DocumentPaper version={version} body={body} onTrackerLink={onTrackerLink} />
+                            {visible && ask && <Ask docs={ask} version={version} body={body} host={host} />}
+                        </>
+                    )}
                 </article>
             ) : (
                 <p className="mn_DocsLoading" role="status">
@@ -97,6 +130,29 @@ export default function VersionBody({
             )}
         </div>
     );
+    return (
+        <>
+            {reader}
+            {edit && <SaveError path={edit.path} />}
+        </>
+    );
+}
+
+const EditorPage = deferred<ComponentProps<typeof import("./editor/EditorPage").default>>(
+    () => import(/* webpackChunkName: "docs-page" */ "./editor/EditorPage").then((ui) => ui.default),
+    ({ version, onTrackerLink }) => <DocumentPaper version={version} titled={false} onTrackerLink={onTrackerLink} />,
+    false,
+);
+
+/** A document's page where it can be edited: read, chosen from and typed in at one place. */
+export function DocPage(props: ComponentProps<typeof import("./editor/EditorPage").default>) {
+    return (
+        <RichTextContext.Provider value>
+            <div ref={props.body} className="mn_DocPage">
+                <EditorPage {...props} />
+            </div>
+        </RichTextContext.Provider>
+    );
 }
 
 const plain = (text: string): string =>
@@ -105,27 +161,33 @@ const plain = (text: string): string =>
         .trim()
         .toLowerCase();
 
-/** The text without a first heading that only repeats the title, which is drawn above it. */
-function belowTitle({ title, markdown }: Pick<DocVersion, "title" | "markdown">): string {
+export const isTitle = (text: string, title: string) => plain(text) === plain(title);
+
+/** The first heading, where it only repeats the document's title. */
+function ownTitle({ title, markdown }: Pick<DocVersion, "title" | "markdown">): string {
     const heading = /^\s*#{1,2}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(markdown);
-    return heading && plain(heading[1]) === plain(title) ? markdown.slice(heading[0].length) : markdown;
+    return heading && isTitle(heading[1], title) ? heading[0] : "";
 }
 
 export function DocumentPaper({
     version,
     body,
     onTrackerLink,
+    titled = true,
 }: {
     version: Pick<DocVersion, "title" | "markdown">;
-    body: RefObject<HTMLDivElement | null>;
+    body?: RefObject<HTMLDivElement | null>;
+    /** False where a title the text itself doesn't hold is shown around the page. */
+    titled?: boolean;
     onTrackerLink?: TrackerLinkHandler;
 }) {
+    const own = ownTitle(version);
     return (
         <>
-            <h1>{version.title}</h1>
+            {(titled || own) && <h1 data-unquoted="">{version.title}</h1>}
             <div ref={body} className="mj_Markdown">
                 <MarkdownBody
-                    text={belowTitle(version)}
+                    text={version.markdown.slice(own.length)}
                     label="document"
                     variant="document"
                     drawing={Drawing}

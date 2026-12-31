@@ -117,6 +117,10 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
+[data-look="new"] .mn_DocsPanel_shareSlot {
+    display: contents;
+}
+
 [data-look="new"] .mn_DocsRoute {
     display: inline;
     padding: 0;
@@ -158,24 +162,39 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_DocsPanel_paper h1 {
     margin: 0 0 var(--matron-space-3);
-    font-family: Georgia, serif;
-    font-size: var(--matron-type-root-title);
-    font-weight: var(--matron-weight-medium);
+    font-size: var(--matron-type-page);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_DocsPanel_paper .mj_Markdown h2 {
     margin: var(--matron-space-7) 0 var(--matron-space-2);
-    font-size: var(--matron-type-body);
+    font-size: var(--matron-type-bar);
 }
 
-[data-look="new"] .mn_DocsPanel_paper .mj_Markdown p:first-child:has(> em:only-child) {
+/* 16px text, reading and typing alike: iOS zooms into smaller text when it takes the caret. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsPanel_paper,
+    [data-look="new"] .mn_DocsPanel_paper .mj_Markdown {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_DocsPanel_paper h1 {
+        font-size: var(--matron-type-root-title);
+    }
+
+    [data-look="new"] .mn_DocsPanel_paper .mj_Markdown h2 {
+        font-size: var(--matron-type-page);
+    }
+}
+
+[data-look="new"] .mn_DocsPanel_paper .mj_Markdown :is(p:first-child, [data-unquoted] + p):has(> em:only-child) {
     margin-bottom: var(--matron-space-7);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_DocsPanel_paper .mj_Markdown p:first-child > em:only-child {
+[data-look="new"] .mn_DocsPanel_paper .mj_Markdown :is(p:first-child, [data-unquoted] + p) > em:only-child {
     font-style: normal;
 }
 

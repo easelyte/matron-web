@@ -203,7 +203,7 @@ it("agrees a version, viewing only unless unticked", async () => {
 
 it("lists every version, and fetches the agreed PDF with the sign-in", async () => {
     await h.open({ version: 4, sent: 4, agreed: true });
-    await h.click(/^v4 · Claude/);
+    await h.click(/^Claude · /);
     await h.wait(20);
     const rows = [...document.querySelectorAll("[role=dialog] li")].map(({ textContent }) => textContent);
     expect(rows).toHaveLength(4);

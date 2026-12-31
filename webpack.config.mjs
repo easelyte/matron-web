@@ -200,6 +200,15 @@ export default (_environment, arguments_) => {
                         name: "pdf-viewer",
                         enforce: true,
                     },
+                    // The document editor: ProseMirror and what turns its page into Markdown and back. It loads
+                    // when a document opens for typing, in one named chunk with a budget of its own.
+                    docsEditor: {
+                        test: /[\\/](?:journal[\\/]new[\\/]docs[\\/]editor[\\/](?:bridge|commands|engine|lists|live|merge|offers|paste|schema|sitting|sync|views)\.ts$|node_modules[\\/](?:prosemirror-[a-z-]+|orderedmap|rope-sequence|w3c-keyname)[\\/])/,
+                        chunks: "async",
+                        name: "docs-editor",
+                        enforce: true,
+                        priority: 30,
+                    },
                     // Mission documents and chat entrances share rows without loading the chat panel.
                     docsRows: {
                         chunks: "async",
@@ -213,7 +222,7 @@ export default (_environment, arguments_) => {
                     docsShareCommon: {
                         name: "docs-share",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|docs-(?:panel|share)\.pcss)$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|(?:docs-(?:panel|share)|doc-page)\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 25,
@@ -222,7 +231,7 @@ export default (_environment, arguments_) => {
                     docsEdit: {
                         name: "docs-edit",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:DocumentEditor|OwnerVersion)\.tsx|document-viewport\.ts|document-edit\.pcss)$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:DocumentEditor|OwnerVersion|own-page|editor[\/]SaveLine)\.tsx|(?:document-viewport|edit-failure|editor[\/]save-state)\.ts|document-edit\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 26,

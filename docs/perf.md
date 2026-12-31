@@ -81,14 +81,19 @@ absorbs runner noise but still catches the regressions the harness was built for
 every row re-rendered on each streamed token, the longest task while streaming was 190–340 ms on CI.
 It is now 0 ms, and the limit is 150 ms.
 
-`totalGzipKB` counts every JS and CSS file the build emits except pdf.js's two files, which have
-limits of their own: `pdfViewerGzipKB` for the viewer chunk (`pdf-viewer.*.js`, the pdf.js library
+`totalGzipKB` counts every JS and CSS file the build emits except pdf.js's two files and the document
+editor's, which have limits of their own. For pdf.js they are `pdfViewerGzipKB` for the viewer chunk (`pdf-viewer.*.js`, the pdf.js library
 and the small module that drives it) and `pdfWorkerGzipKB` for the worker (`pdf.worker.*.mjs`,
 shipped prebuilt and only copied by the build). Both load only when a PDF is opened, and neither
 is ours to trim. Counted in the total, their size (about 124 KB and 365 KB) would hide growth in
 the app's own code and hand that code room it didn't earn. Each limit sits just above the file's
 current size, so a pdf.js upgrade that grows one is still caught and gets its own reason in the
 pull request.
+
+`docEditorGzipKB` holds the document editor: its page and controls (`docs-page.*`), which load when a
+document opens where documents can be edited, and ProseMirror with the Markdown bridge
+(`docs-editor.*`), which load only when the reader may change it. The build check fails if
+ProseMirror lands in any other chunk.
 
 The job runs the journal at a pinned commit (see `.github/workflows/perf.yml`), so a journal change
 can't break it unannounced. Move the pin forward in a pull request of its own.

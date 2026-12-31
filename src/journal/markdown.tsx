@@ -594,6 +594,7 @@ function documentComponentsFor(
     const shared = componentsFor(source);
     return {
         ...shared,
+        ol: OrderedList,
         ...(Drawing && {
             pre(props) {
                 const code = <CodeBlock {...props} source={source} />;
@@ -677,7 +678,11 @@ function OrderedList({ node, start, ...props }: ComponentPropsWithoutRef<"ol"> &
     const count = node?.children.filter((child) => child.type === "element").length ?? 0;
     const last = (start ?? 1) + count - 1;
     const extraDigits = String(last).length - 1;
-    const style = extraDigits > 0 ? ({ "--mn-list-extra-digits": extraDigits } as CSSProperties) : undefined;
+    const style = {
+        ...(extraDigits > 0 && { "--mn-list-extra-digits": extraDigits }),
+        // For a page that draws its own numbers.
+        ...((start ?? 1) !== 1 && { "--mn-list-before": start! - 1 }),
+    } as CSSProperties;
     return <ol {...props} start={start} style={style} />;
 }
 

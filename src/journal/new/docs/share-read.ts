@@ -14,6 +14,8 @@ export class ShareRead<T> {
     private state: Snapshot<T> = {};
     private request?: AbortController;
     private queued = false;
+    /** The newest change heard of during a read, which that read may hold already. */
+    private heard = 0;
     private closed = false;
     private revision = 0;
 
@@ -28,6 +30,7 @@ export class ShareRead<T> {
 
     invalidate = (state?: Snapshot<T>) => {
         this.queued = false;
+        this.heard = 0;
         this.request?.abort();
         if (state) this.set(state);
     };
@@ -56,6 +59,14 @@ export class ShareRead<T> {
         void this.load(request);
     };
 
+    /** Somebody changed it, up to `revision`. What is known to hold that is not read again. */
+    changed = (revision: number) => {
+        this.revision = Math.max(this.revision, revision);
+        if (this.request) this.heard = Math.max(this.heard, revision);
+        else if (this.state.stale || !this.holds(revision)) this.refresh(revision);
+    };
+    private holds = (revision: number) => !!this.state.value && this.revisionOf(this.state.value) >= revision;
+
     private async load(request: AbortController) {
         try {
             const value = await this.get(request.signal);
@@ -79,10 +90,10 @@ export class ShareRead<T> {
             else this.set({ failed: true });
         } finally {
             this.request = undefined;
-            if (this.queued) {
-                this.queued = false;
-                this.refresh();
-            }
+            const { queued, heard } = this;
+            this.queued = false;
+            this.heard = 0;
+            if (queued || (heard && !this.holds(heard))) this.refresh(heard);
         }
     }
 }

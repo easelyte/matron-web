@@ -18,6 +18,8 @@ export interface EditDraft {
     mutation?: string;
     previous?: string[];
     clean?: boolean;
+    /** The text it started from, where it was typed into the page itself. The page takes it up again. */
+    from?: string;
     at: number;
 }
 
@@ -61,8 +63,13 @@ function drafts(account: Session): Drafts {
     return {};
 }
 
-const sorted = (entries: Drafts[string] = {}) => Object.entries(entries).sort((a, b) => b[1].at - a[1].at);
-export const hasEditDraft = (account: Session, path: string) => !!Object.keys(drafts(account)[path] ?? {}).length;
+const sorted = (entries: Drafts[string] = {}, page?: boolean) =>
+    Object.entries(entries)
+        .filter(([, draft]) => page === undefined || page === (draft.from !== undefined))
+        .sort((a, b) => b[1].at - a[1].at);
+/** With `page`, only text typed into the page (true) or only what was written as Markdown (false). */
+export const hasEditDraft = (account: Session, path: string, page?: boolean) =>
+    sorted(drafts(account)[path], page).length > 0;
 
 // Serialize changes to the shared storage record. An editor holds a second lock
 // for its draft, which the browser releases if the tab closes or reloads.
@@ -81,10 +88,16 @@ async function activeDrafts() {
     ]);
 }
 
-export function openEditDraft(client: MatronJournalClient, account: Session, path: string, preferred?: string) {
+export function openEditDraft(
+    client: MatronJournalClient,
+    account: Session,
+    path: string,
+    preferred?: string,
+    page?: boolean,
+) {
     return transaction(async () => {
         const active = await activeDrafts();
-        const available = sorted(drafts(account)[path]);
+        const available = sorted(drafts(account)[path], page);
         const [source, draft] =
             available.find(([id]) => id === preferred) ??
             available.find(([id]) => !active.has(id)) ??

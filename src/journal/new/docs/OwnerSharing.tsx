@@ -12,12 +12,13 @@ import { DocSharePicker } from "./deferred-picker";
 import { ChatBubbleIcon } from "../shell/rail-icons";
 import { ShareAccess } from "./ShareAccess";
 import type { ChatDocs } from "./context";
-import { OwnerEditButton } from "./DocumentEditor";
 import { downloadDocument } from "./document";
+import type { PageEdit } from "./editor/EditorPage";
 import { ShareComments } from "./ShareComments";
 import { clearShareDrafts } from "./share-drafts";
 import { docPath, type OwnerSharing as OwnerState } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
+import { useOwnPage } from "./own-page";
 import type { DocSummary } from "./source";
 
 export default function OwnerSharing({
@@ -39,7 +40,8 @@ export default function OwnerSharing({
     summary: DocSummary;
     host?: RefObject<HTMLElement | null>;
     onDownload: (download?: { summary: DocSummary; save: () => void }) => void;
-    children: ReactNode;
+    /** The page while nobody else sees it. It can be typed in once that is known. */
+    children: (editing: boolean, edit?: PageEdit) => ReactNode;
     ask?: ChatDocs;
 }) {
     const [dialog, setDialog] = useState<"share">();
@@ -63,6 +65,19 @@ export default function OwnerSharing({
     const data = view.state.value;
     const live = data?.share;
     const current = data && { ...summary, title: data.title, version: data.version, markdown: data.markdown };
+    const { editClient } = docs;
+    const own = useOwnPage({
+        client,
+        editing: !!editClient,
+        account: docs.account,
+        id: summary.id,
+        title: summary.title,
+        updated: () => {
+            view.restart();
+            docs.source.retry();
+        },
+    });
+    const known = !!data || !!view.state.failed || !!view.state.paused;
     const recipients = useRef(new Map<string, string>());
     const lastShare = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
@@ -107,21 +122,8 @@ export default function OwnerSharing({
     );
     return (
         <>
-            {shareSlot &&
-                docs.editClient &&
-                createPortal(
-                    <OwnerEditButton
-                        client={docs.editClient}
-                        account={docs.account}
-                        id={summary.id}
-                        title={summary.title}
-                        updated={() => {
-                            view.restart();
-                            docs.source.retry();
-                        }}
-                    />,
-                    shareSlot,
-                )}
+            {shareSlot && createPortal(own.button(), shareSlot)}
+            {own.window}
             {shareSlot &&
                 (!live || google !== undefined) &&
                 data &&
@@ -168,6 +170,8 @@ export default function OwnerSharing({
                     refresh={view.refresh}
                     ask={ask}
                     host={host}
+                    editing={!!editClient}
+                    edit={live ? own.edit : undefined}
                     startInList={!live}
                     header={
                         live ? (
@@ -195,7 +199,7 @@ export default function OwnerSharing({
                     }
                 />
             ) : (
-                children
+                children(!!editClient, known ? own.edit : undefined)
             )}
             {dialog === "share" && (
                 <DocSharePicker

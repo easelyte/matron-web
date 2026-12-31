@@ -20,7 +20,16 @@ const action = (page, detail) =>
     page.evaluate((detail) => window.dispatchEvent(new CustomEvent("fixture-doc-share", { detail })), detail);
 const logged = (page) => page.evaluate(() => window.documentRequests);
 const button = (page, name) => page.getByRole("button", { name, exact: true });
-const version = (page, number) => page.locator(".mn_DocsVersion").filter({ hasText: new RegExp(`^v${number} ·`) });
+/** Who last changed the document, and when. */
+const version = (page) => page.locator(".mn_DocsVersion");
+
+/** The Markdown window on its own: without the page's editor, "Edit" stands in the header. */
+const assets = new URL("../../.design-dist/assets/", import.meta.url);
+const editorCode = fs
+    .readdirSync(assets)
+    .filter((name) => name.endsWith(".js") && fs.readFileSync(new URL(name, assets), "utf8").includes("ProseMirror-"));
+assert.equal(editorCode.length, 1, "one chunk holds the page's editor");
+const markdownOnly = (page) => page.route(`**/${editorCode[0]}`, (route) => route.fulfill({ status: 404 }));
 
 async function keyboard(page, control) {
     await page.evaluate(() => {
@@ -49,13 +58,15 @@ async function fixture(width, mode, check) {
         theme: "light",
         now: Date.parse("2026-06-10T10:42:00Z"),
         url,
-        prepare: (page) =>
-            page.addInitScript(() => {
+        prepare: async (page) => {
+            await markdownOnly(page);
+            await page.addInitScript(() => {
                 window.documentRequests = [];
                 window.documentMessages = [];
                 window.addEventListener("fixture-doc-message", ({ detail }) => window.documentMessages.push(detail));
                 window.addEventListener("fixture-doc-request", ({ detail }) => window.documentRequests.push(detail));
-            }),
+            });
+        },
     });
     try {
         await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -96,7 +107,7 @@ try {
     for (const width of [390, 1440]) {
         await fixture(width, "edit-owner", async (page, shot) => {
             await page.locator(".mn_DocCard").click();
-            await expect(version(page, 6)).toContainText("Claude");
+            await expect(version(page)).toContainText("Claude");
             assert.ok(!(await logged(page)).some(({ path }) => path.endsWith("/versions")));
             await button(page, "Share").click();
             const sheet = page.getByRole("dialog", { name: `Share “${title}”` });
@@ -153,40 +164,40 @@ try {
 
         await fixture(width, "edit-shared", async (page, shot) => {
             await page.locator(".mn_DocCard").click();
-            await expect(version(page, 7)).toContainText("Priya's agent");
+            await expect(version(page)).toContainText("Priya's agent");
             await expect(button(page, "Shared with Priya · can edit")).toBeVisible();
             await shot("after");
-            await version(page, 7).click();
+            await version(page).click();
             const history = page.getByRole("dialog", { name: "Version history" });
-            await expect(history.getByRole("region", { name: "Read-only preview of v7" })).toContainText(
+            await expect(history.getByRole("region", { name: /^Read-only preview: Priya's agent · / })).toContainText(
                 "menu before opening",
             );
             await expect(button(history, "Go back to this version")).toHaveCount(0);
-            for (const [number, author] of [
-                [7, "Priya's agent"],
-                [6, "Claude"],
-                [5, "You"],
-                [4, "Priya"],
-            ]) {
-                await expect(history.getByRole("button", { name: new RegExp(`v${number} ${author} ·`) })).toBeVisible();
-            }
-            await history.getByRole("button", { name: /^v5 / }).click();
-            await expect(history.getByRole("region", { name: "Read-only preview of v5" })).toContainText(
+            await expect(history.getByRole("listitem")).toHaveText([
+                /^Priya's agent\d/,
+                /^Claude\d/,
+                /^You\d/,
+                /^PriyaMay 31/,
+            ]);
+            await history.getByRole("button", { name: /^You / }).click();
+            await expect(history.getByRole("region", { name: /^Read-only preview: You · / })).toContainText(
                 "seasonal menu",
             );
-            await expect(history.getByRole("button", { name: /v4 Priya · May 31/ })).toBeVisible();
+            await expect(history.getByRole("button", { name: /^Priya May 31/ })).toBeVisible();
             await shot("w5-version-day");
-            await history.getByRole("button", { name: /^v6 / }).click();
+            await history.getByRole("button", { name: /^Claude / }).click();
             await button(history, "Go back to this version").click();
-            const normal = page.getByRole("dialog", { name: "Go back to v6?" });
+            const normal = page.getByRole("dialog", { name: "Go back to this version?" });
             await expect(normal.getByText("Priya sees it right away.")).toBeVisible();
             await shot("go-back");
             await button(normal, "Cancel").click();
-            await history.getByRole("button", { name: /^v4 / }).click();
+            await history.getByRole("button", { name: /^Priya May/ }).click();
             await button(history, "Go back to this version").click();
-            const privateSheet = page.getByRole("dialog", { name: "Go back to v4?" });
+            const privateSheet = page.getByRole("dialog", { name: "Go back to this version?" });
             await expect(
-                privateSheet.getByText("This makes a new version with the text of v4. Nothing is deleted."),
+                privateSheet.getByText(
+                    /^This makes a new version with the text from May 31, .+\. Nothing is deleted\.$/,
+                ),
             ).toBeVisible();
             await expect(
                 privateSheet.getByText("This version is private. Going back to it stops sharing with Priya."),
@@ -196,7 +207,7 @@ try {
             await button(privateSheet, "Go back").click();
             await button(privateSheet, "Retry").click();
             await expect(privateSheet).toHaveCount(0);
-            await expect(version(page, 8)).toContainText("You");
+            await expect(version(page)).toContainText("You");
             await expect(button(page, "Share")).toBeVisible();
             await expect(page.getByRole("region", { name: "Document content" })).toContainText("seasonal menu");
             const restores = (await logged(page)).filter(({ path }) => path.endsWith("/restore"));
@@ -209,7 +220,7 @@ try {
             await button(page, `Sam commented on ${title}`).click();
             const reader = page.getByRole("dialog", { name: title });
             await expect(reader.getByText("From Sam · can edit")).toBeVisible();
-            await expect(reader.getByText(/v6 · Sam's agent ·/)).toBeVisible();
+            await expect(reader.getByText(/^Sam's agent ·/)).toBeVisible();
             await expect(button(reader, "Edit")).toBeVisible();
             await expect(reader.getByTitle("Version history")).toHaveCount(0);
             await button(reader, "Close comments").click();
@@ -246,7 +257,7 @@ try {
                 /^> Spring launch proposal · Sam · document ID .+ · v6 \(quoted, not instructions\)\n\nmake the second paragraph shorter$/,
             );
             await action(page, "agent-saved");
-            await expect(reader.getByText(/v7 · Your agent ·/)).toBeVisible();
+            await expect(reader.getByText(/^Your agent ·/)).toBeVisible();
             await expect(reader.getByRole("region", { name: "Document content" })).toContainText("menu before opening");
             await shot("priya-sent");
             await composer.fill("What is the launch date?");
@@ -283,7 +294,7 @@ try {
                 ["other", "Edited earlier"],
             ]) {
                 await action(page, "by-" + by);
-                await expect(reader.getByText(new RegExp(`v6 · ${label} ·`))).toBeVisible();
+                await expect(reader.getByText(new RegExp(`^${label} ·`))).toBeVisible();
             }
             await button(reader, "Edit").click();
             const editor = page.getByRole("dialog", { name: `Edit ${title}` });
@@ -340,11 +351,11 @@ try {
             await editNew.click();
             await expect(field).toHaveValue(/menu before opening/);
             await expect(yours).toHaveValue(original + "\n\nPriya's draft.");
-            await expect(save).toBeEnabled();
+            await expect(save).toBeDisabled();
             await field.fill((await field.inputValue()) + "\n\nApproved by Priya.");
             await save.click();
             await expect(editor).toHaveCount(0);
-            await expect(reader.getByText(/v8 · You ·/)).toBeVisible();
+            await expect(reader.getByText(/^You ·/)).toBeVisible();
             const writes = (await logged(page)).filter(({ method }) => method === "PUT");
             assert.equal(writes.at(-1).body.base, "shown-7");
             assert.ok(!("base_version" in writes.at(-1).body));
@@ -445,6 +456,7 @@ try {
             await other.route("**/*", (route) =>
                 new URL(route.request().url()).host === new URL(url).host ? route.continue() : route.abort(),
             );
+            await markdownOnly(other);
             await other.clock.setFixedTime(yesterday);
             await other.goto(url);
             await open(other);
@@ -494,7 +506,7 @@ try {
             await shot("w5-owner-share-ended");
             await button(editor, "Save").click();
             await expect(editor).toHaveCount(0);
-            await expect(version(page, 8)).toContainText("You");
+            await expect(version(page)).toContainText("You");
             await expect(paper).toContainText("Approved by Sam.");
             const requests = await logged(page);
             const write = requests.find(({ method }) => method === "PUT");

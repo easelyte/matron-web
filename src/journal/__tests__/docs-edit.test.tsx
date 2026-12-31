@@ -19,6 +19,11 @@ import { noneDocsSource, type DocSummary } from "../new/docs/source";
 import type { OwnerSharing as OwnerState, Received } from "../new/docs/share-api";
 import type { ClientState, Conversation, JournalControlFrame, ServerFrame, Session } from "../types";
 
+// The Markdown window, as it opens where the page's editor could not be fetched. docs-editor-page.test.tsx has the page.
+jest.mock("../new/docs/editor/live", () => {
+    throw Error("offline");
+});
+
 const account: Session = {
     serverUrl: "https://example.test",
     token: "fixture",
@@ -419,7 +424,7 @@ it("opens the owner panel editor after sharing stops", async () => {
     await act(async () =>
         panelRoot.render(
             <OwnerSharing client={app} shareSlot={slot} docs={docs} summary={summary} onDownload={() => undefined}>
-                <p>Reader</p>
+                {() => <p>Reader</p>}
             </OwnerSharing>,
         ),
     );
@@ -634,7 +639,7 @@ it("shows calendar days in version history for older versions", async () => {
     await open(client(), { shareId, docId });
     const control = document.querySelector<HTMLButtonElement>('[title="Version history"]')!;
     await act(async () => control.click());
-    const older = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("v1Priya"));
+    const older = [...document.querySelectorAll("button")].find((b) => /^Priya/.test(b.textContent ?? ""));
     const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
         Date.now() - 86400000 * 10,
     );

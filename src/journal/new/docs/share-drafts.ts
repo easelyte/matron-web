@@ -13,7 +13,13 @@ import type { OwnerSharing, ShareApi } from "./share-api";
 import { watchSharing } from "./share-view";
 import { shareWriteFailure } from "./share-write";
 
-export type Passage = { key: string; anchor: Anchor; version: number };
+export type Passage = {
+    key: string;
+    anchor: Anchor;
+    version: number;
+    /** Settles once the server has a version with these words. */
+    saved?: Promise<void>;
+};
 type Post = (signal: AbortSignal) => Promise<{ thread_id: string }>;
 type Draft = {
     text: string;

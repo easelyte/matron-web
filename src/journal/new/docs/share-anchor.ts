@@ -21,16 +21,21 @@ function rendered(body: HTMLElement) {
     let previous: Element | null = null;
     for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
         const parent = node.parentElement;
-        if (!parent || parent.closest("button,[hidden],[aria-hidden=true]")) continue;
+        if (!parent || parent.closest("button,[hidden],[aria-hidden=true],[data-unquoted]")) continue;
         const container = parent.closest(block) ?? body;
         if (parent.matches("ul,ol,table,thead,tbody,tr,article") && !node.data.trim()) continue;
         if (previous && previous !== container && !text.endsWith("\n") && !node.data.startsWith("\n")) {
             text += container.matches("td,th") && previous.parentElement === container.parentElement ? "\t" : "\n";
         } else if (previous && node.previousSibling?.nodeName === "BR") {
-            text += "\n";
+            // The reading page has a line end after its break, the page being typed in has the break alone.
+            text += parent.closest(".ProseMirror") ? "\n\n" : "\n";
         }
+        // The reading page has a space between a task's box and its words.
+        if (previous !== container && container.matches(".ProseMirror .task-list-item > div > p:first-child"))
+            text += " ";
         parts.push({ node, start: text.length, end: text.length + node.length });
-        text += node.data;
+        // A line wrapped in the Markdown shows as a space where it is typed in, and stays a line end here.
+        text += parent.closest("[data-wrap]") ? "\n" : node.data;
         previous = container;
     }
     function offset(range: Range, end: boolean) {

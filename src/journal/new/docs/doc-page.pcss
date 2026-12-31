@@ -1,0 +1,259 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* A document's page where it can be edited. Reading and typing look the same, down to the pixel. */
+
+/* One height, one label size and one icon for every control around the page: 28 on a wide screen, 44 on a phone. */
+[data-look="new"]:is(.mn_DocShare_page:has(.mn_DocPage), .mn_DocsPanel:has(.mn_DocPage), .mn_DocBar, .mn_DocBlocks) {
+    --mn-doc-control: var(--matron-height-button);
+    --mn-doc-edge: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_DocPage {
+    --mn-doc-check: var(--matron-size-glyph-medium);
+
+    caret-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown {
+    --matron-size-task-check: var(--mn-doc-check);
+
+    line-height: var(--matron-line-relaxed-ratio);
+}
+
+/* The title typed as the text's first line looks as it does above the text. */
+[data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown > :is(h1, h2)[data-unquoted] {
+    margin: 0 0 var(--matron-space-3);
+    font-size: var(--matron-type-page);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-compact-ratio);
+}
+
+[data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown h3 {
+    margin: var(--matron-space-7) 0 var(--matron-space-2);
+    font-size: inherit;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown .mn_MarkdownTable :is(th, td) {
+    font-size: inherit;
+}
+
+/* Bullets, numbers and boxes start on the page's edge, and the words after them share one line down the page. */
+[data-look="new"] .mn_DocPage .mj_Markdown :is(ul, ol) {
+    --mn-list-padding: calc(
+        var(--mn-doc-check) + var(--matron-space-5) + max(0, var(--mn-list-extra-digits) - 1) * 1ch
+    );
+
+    list-style: none;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown ol {
+    counter-reset: mn-doc-item var(--mn-list-before, 0);
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown li {
+    position: relative;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown li > p {
+    margin: 0;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown li > p + p {
+    margin-block-start: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown ol > li {
+    counter-increment: mn-doc-item;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown :is(ul, ol) > li:not(.task-list-item)::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(-1 * var(--mn-list-padding));
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown ol > li:not(.task-list-item)::before {
+    content: counter(mn-doc-item) ".";
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown ul > li:not(.task-list-item)::before {
+    content: "";
+    box-sizing: border-box;
+    inline-size: 0.375em;
+    block-size: 0.375em;
+    inset-block-start: calc((1lh - 0.375em) / 2);
+    border: var(--matron-border-hair) solid currentcolor;
+    border-radius: var(--matron-radius-full);
+    background: currentcolor;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown ul ul > li:not(.task-list-item)::before {
+    background: none;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown ul ul ul > li:not(.task-list-item)::before {
+    border-radius: 0;
+    background: currentcolor;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown .task-list-item input[type="checkbox"] {
+    appearance: none;
+    box-sizing: border-box;
+    border: var(--matron-border-icon-stroke) solid var(--matron-text-secondary);
+    border-radius: var(--matron-radius-compact-menu);
+    background: transparent;
+    opacity: 1;
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown .task-list-item input[type="checkbox"]:checked {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_DocPage .mj_Markdown .task-list-item input[type="checkbox"]:checked::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--matron-accent-on);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 9.5 3 3 6-6.5'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+}
+
+[data-look="new"] .mn_DocSaveError {
+    margin: 0;
+    padding: var(--matron-space-4) var(--matron-space-7);
+    border-block-start: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+/* ---------- The header row around it ---------- */
+
+/* The row under the title is part of the header: the space above its words equals the space below. */
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage) > .mn_Sheet > .mn_Sheet_header {
+    align-items: center;
+    min-height: calc(var(--matron-line-sheet-title) + var(--matron-space-1) + var(--matron-height-meta));
+    padding-block-end: 0;
+}
+
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_bar {
+    padding-inline: var(--mn-doc-edge);
+}
+
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_Sheet_back {
+    width: var(--mn-doc-control);
+    height: var(--mn-doc-control);
+}
+
+[data-look="new"].mn_DocsPanel:has(.mn_DocPage) .mn_DocsPanel_close.mj_IconButton {
+    width: var(--mn-doc-control);
+    height: var(--mn-doc-control);
+}
+
+[data-look="new"].mn_DocsPanel:has(.mn_DocPage)
+    :is(.mn_DocsPanel_head, .mn_DocsPanel_switcher, .mn_DocsPanel_version, .mn_DocShare_bar)
+    svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+    stroke-width: var(--matron-border-icon-stroke);
+}
+
+[data-look="new"]:is(.mn_DocShare_page, .mn_DocsPanel):has(.mn_DocPage)
+    :is(.mn_DocShare_bar, .mn_DocsPanel_version)
+    .mn_DocsAction:not(.mn_DocsVersion) {
+    min-height: var(--mn-doc-control);
+    height: var(--mn-doc-control);
+}
+
+[data-look="new"]:is(.mn_DocShare_page, .mn_DocsPanel):has(.mn_DocPage)
+    :is(.mn_DocShare_count, .mn_DocsPanel_version > .mn_DocsAction:last-child) {
+    padding-inline-end: 0;
+}
+
+[data-look="new"].mn_DocsPanel:has(.mn_DocPage) .mn_DocsVersion {
+    height: var(--mn-doc-control);
+    display: inline-block;
+    align-content: center;
+    vertical-align: top;
+}
+
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage) svg {
+    stroke-width: var(--matron-border-icon-stroke);
+}
+
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_Sheet_back svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+/* The page's own title is on the screen, so the header leaves it out; it keeps its height either way. */
+[data-look="new"].mn_DocShare_titleInPage:has(.mn_DocPage) .mn_Sheet_title {
+    position: absolute;
+    width: var(--matron-border-hair);
+    height: var(--matron-border-hair);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_DocShare_titleInPage:has(.mn_DocPage) .mn_DocShare_from {
+    margin: 0;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"]:is(
+        .mn_DocShare_page:has(.mn_DocPage),
+        .mn_DocsPanel:has(.mn_DocPage),
+        .mn_DocBar,
+        .mn_DocBlocks
+    ) {
+        --mn-doc-control: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_DocPage {
+        --mn-doc-check: var(--matron-size-glyph);
+    }
+
+    [data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown > :is(h1, h2)[data-unquoted] {
+        font-size: var(--matron-type-root-title);
+    }
+
+    /* The page is the screen: no card, and its text starts where the header does. */
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) > .mn_Sheet,
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocsPanel_scroll {
+        background: var(--matron-surface-card);
+    }
+
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocsPanel_scroll {
+        padding: var(--mn-doc-edge);
+    }
+
+    /* The phone's own strip over the keyboard is glass: the page shows behind it, not the screen it covers. */
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage[data-typing]) > .mn_Sheet {
+        box-shadow: 0 calc(3 * var(--matron-height-glass)) 0 var(--matron-surface-card);
+    }
+
+    /* Only the page is typed in meanwhile, so the strip's arrows have nowhere else to go. */
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage[data-typing]) .mn_DocMessage {
+        display: none;
+    }
+
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocsPanel_paper {
+        min-height: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+    }
+
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocMessage {
+        padding-inline: var(--mn-doc-edge);
+    }
+}

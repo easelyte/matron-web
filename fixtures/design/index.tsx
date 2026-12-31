@@ -69,7 +69,7 @@ import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
-import { homeDocs, homeDocsChat, proposalEditMarkdown, proposalTitle } from "./docs";
+import { homeDocs, homeDocsChat, launchPlan, proposalEditMarkdown, proposalTitle } from "./docs";
 import { installDocsShare } from "./docs-share";
 import { googleVersion, installGoogleShare } from "./google-share-install";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
@@ -3164,7 +3164,15 @@ function mountChats(): void {
         docsMode === "failed",
         !!googleMode || editMode,
         googleMode ? googleVersion(googleMode) : editMode ? (docsShareMode !== "edit-shared" ? 6 : 7) : undefined,
-        editMode ? proposalEditMarkdown : undefined,
+        editMode
+            ? params.has("edit-page")
+                ? () =>
+                      // A page of the check's own, or the launch plan with or without its title.
+                      ({ "": launchPlan, untitled: launchPlan.replace(/^# .+\n+/, "") })[params.get("edit-page")!] ??
+                      params.get("edit-page")!
+                : proposalEditMarkdown
+            : undefined,
+        params.has("edit-page") ? "Launch plan" : undefined,
     );
     if (editMode) state.conversations = state.conversations.map((chat) => ({ ...chat, agent_kind: "claude" }));
     if (docsShareMode && state.session) {

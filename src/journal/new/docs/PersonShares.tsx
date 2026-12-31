@@ -67,7 +67,6 @@ export default function PersonShares({
                                 <span>
                                     <strong>{share.title}</strong>
                                     <small>
-                                        v{share.version} ·{" "}
                                         <time dateTime={new Date(share.updated_at).toISOString()}>
                                             {formatClockTime(share.updated_at)}
                                         </time>

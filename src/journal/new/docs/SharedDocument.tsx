@@ -12,10 +12,15 @@ import type { Session } from "../../types";
 import { quoteExcerpt, WHOLE_MESSAGE_CHARS } from "../../quote-lists";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
-import { DocumentEditor, OwnerEditor } from "./DocumentEditor";
+import { exceedsMarkdownRenderLimit } from "../../markdown";
+import { DocumentEditor } from "./DocumentEditor";
 import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
 import { hasEditDraft } from "./edit-drafts";
+import type { PageEdit } from "./editor/EditorPage";
+import { SaveLine } from "./editor/SaveLine";
+import { usePage } from "./editor/save-state";
+import { useOwnPage } from "./own-page";
 import { OwnerVersion } from "./OwnerVersion";
 import { ShareAccess } from "./ShareAccess";
 import { ShareComments } from "./ShareComments";
@@ -54,6 +59,8 @@ export default function SharedDocument({
     const asked = given ?? "";
     const path = docId ? docPath(docId) + "/sharing" : receivedPath(asked);
     const [editOpen, setEditOpen] = useState(false);
+    const [noPage, setNoPage] = useState(false);
+    const [titleShown, setTitleShown] = useState(false);
     const [archive, setArchive] = useState(false);
     const [message, setMessage] = useState("");
     const messageBox = useRef<HTMLTextAreaElement>(null);
@@ -127,6 +134,50 @@ export default function SharedDocument({
         if (view.state.ended) setMessage("");
     }, [view.state.ended]);
     const title = authorized && value ? value.title : "Shared document";
+    const own = useOwnPage({
+        client,
+        editing,
+        account,
+        id: docId,
+        title,
+        updated: view.restart,
+    });
+    const editPath = docId ? docPath(docId) : path;
+    const { save, flush } = usePage(editPath);
+    const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
+    function headOf({ base, editable, role, markdown, last_by }: Received) {
+        if (role !== "edit" || !editable || base === undefined) return;
+        return { base, markdown, by: last_by && lastBy(last_by) };
+    }
+    const lastBy = (who: NonNullable<Received["last_by"]>) =>
+        ({
+            owner: ownerName ?? "",
+            owner_agent: `${ownerName}’s agent`,
+            you: "You",
+            your_agent: "Your agent",
+            other: "",
+        })[who];
+    let edit: PageEdit | undefined;
+    if (editing && owner && !archive) edit = own.edit;
+    else if (editing && typable)
+        edit = {
+            client,
+            account,
+            path,
+            received: {
+                share: shareId,
+                owner: ownerName ?? "the owner",
+                head: (value) => headOf(value as Received),
+            },
+            head: headOf(received)!,
+            joins: received.joins_saves === true,
+            paused: editOpen,
+            markdown: () => setEditOpen(true),
+            saved: (revision) => (revision ? view.changed(revision) : view.restart()),
+            refused: view.refresh,
+            failed: () => setNoPage(true),
+        };
+    const unsent = !!received && hasEditDraft(account, path, base === undefined ? undefined : false);
     const by =
         editing &&
         received?.last_by &&
@@ -139,7 +190,7 @@ export default function SharedDocument({
         }[received.last_by];
     return (
         <Sheet
-            className="mn_DocShare_page"
+            className={"mn_DocShare_page" + (titleShown ? " mn_DocShare_titleInPage" : "")}
             title={title}
             onClose={close}
             back
@@ -218,35 +269,35 @@ export default function SharedDocument({
                                         changed={view.restart}
                                     />
                                 ) : (
-                                    <span>
-                                        v{value.version}
-                                        {by && ` · ${by}`} ·{" "}
+                                    <SaveLine path={path}>
+                                        {by && `${by} · `}
                                         <time dateTime={new Date(value.updated_at).toISOString()}>
                                             {formatClockTime(value.updated_at)}
                                         </time>
-                                    </span>
+                                    </SaveLine>
                                 )}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"
                                     disabled={view.state.stale}
                                     onClick={() => {
-                                        download.current = value;
-                                        view.refresh();
+                                        const read = () => {
+                                            download.current = value;
+                                            view.refresh();
+                                        };
+                                        // The file holds what is on the page, not what was saved last.
+                                        if (save === "saving") void flush?.().then(read);
+                                        else read();
                                     }}
                                 >
                                     Download
                                 </button>
-                                {editing &&
-                                    (docId || (received && (base !== undefined || hasEditDraft(account, path)))) && (
-                                        <button
-                                            type="button"
-                                            className="mn_DocsAction"
-                                            onClick={() => setEditOpen(true)}
-                                        >
-                                            {docId || base !== undefined ? "Edit" : "View unsent text"}
-                                        </button>
-                                    )}
+                                {editing && docId && own.button()}
+                                {editing && received && (unsent || (base !== undefined && !typable)) && (
+                                    <button type="button" className="mn_DocsAction" onClick={() => setEditOpen(true)}>
+                                        {base === undefined || typable ? "View unsent text" : "Edit"}
+                                    </button>
+                                )}
                                 {view.state.stale && <span role="status">Not up to date</span>}
                                 {editing && docId && owner?.share?.share_id === shareId && (
                                     <ShareAccess
@@ -263,6 +314,9 @@ export default function SharedDocument({
                         }
                         initialThread={threadId}
                         onChat={onChat ?? close}
+                        editing={editing}
+                        edit={edit}
+                        onTitle={setTitleShown}
                         agent={
                             ask && editing
                                 ? {
@@ -307,17 +361,7 @@ export default function SharedDocument({
                     )}
                 </>
             )}
-            {editing && docId && editOpen && (
-                <OwnerEditor
-                    key={docId}
-                    client={client}
-                    account={account}
-                    id={docId}
-                    title={title}
-                    close={() => setEditOpen(false)}
-                    updated={view.restart}
-                />
-            )}
+            {editing && docId && own.window}
         </Sheet>
     );
 }

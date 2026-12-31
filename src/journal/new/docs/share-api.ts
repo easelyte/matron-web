@@ -40,6 +40,8 @@ export interface SharedSummary {
 export interface Received extends SharedSummary {
     base?: string;
     editable?: boolean;
+    /** The owner's server joins one person's saves in a row into one version. */
+    joins_saves?: boolean;
     markdown: string;
     threads: Thread[];
 }

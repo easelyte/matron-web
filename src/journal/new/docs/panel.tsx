@@ -30,6 +30,9 @@ import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ChatDocs } from "./context";
+import { docPath } from "./doc-request";
+import type { PageEdit } from "./editor/EditorPage";
+import { usePage } from "./editor/save-state";
 import { OwnerVersion } from "./OwnerVersion";
 import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
@@ -91,6 +94,18 @@ export default function DocsPanel({
     const deleteButton = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => setStale(false), [selected?.id]);
     const [attempt, retry] = useState(0);
+    const page = usePage(docPath(selected?.id ?? ""));
+    /** A download waits for the version that has the words just typed. */
+    const [wanted, want] = useState<number>();
+    useEffect(() => {
+        if (wanted === undefined || !download || download.summary.version < wanted) return;
+        want(undefined);
+        download.save();
+    }, [wanted, download]);
+    function startDownload() {
+        if (page.save !== "saving" || !page.flush) download?.save();
+        else void page.flush().then((version = 0) => want(version));
+    }
     /** Set while this document has a Google copy: opens its version history. */
     const [history, setHistory] = useState<{ open: () => void }>();
     const busy = deleting === "pending";
@@ -165,7 +180,7 @@ export default function DocsPanel({
     const hasTime = Number.isFinite(updated.getTime());
     const versionLabel = (
         <>
-            v{selected.version} · {docs.agent}
+            {docs.agent}
             {hasTime && (
                 <>
                     {" "}
@@ -185,32 +200,35 @@ export default function DocsPanel({
             <CloseIcon aria-hidden />
         </button>
     );
-    const reader = Reader ? (
-        <Reader
-            key={JSON.stringify([selected.id, selected.version])}
-            onDownload={setDownload}
-            ask={writable && !deleting ? docs : undefined}
-            host={host}
-            source={source}
-            conversationId={conversationId}
-            summary={selected}
-            visible={!narrow || docs.reading}
-            onTrackerLink={client ? openTrackerLink : onTrackerLink}
-        />
-    ) : (
-        <p className="mn_DocsLoading" role="status">
-            {Reader === null ? (
-                <>
-                    Couldn’t load the document{" "}
-                    <button type="button" onClick={() => retry(attempt + 1)}>
-                        Retry
-                    </button>
-                </>
-            ) : (
-                "Loading document…"
-            )}
-        </p>
-    );
+    const reader = (editing: boolean, edit?: PageEdit) =>
+        Reader ? (
+            <Reader
+                key={JSON.stringify([selected.id, editing ? "" : selected.version])}
+                editing={editing}
+                edit={edit}
+                onDownload={setDownload}
+                ask={writable && !deleting ? docs : undefined}
+                host={host}
+                source={source}
+                conversationId={conversationId}
+                summary={selected}
+                visible={!narrow || docs.reading}
+                onTrackerLink={client ? openTrackerLink : onTrackerLink}
+            />
+        ) : (
+            <p className="mn_DocsLoading" role="status">
+                {Reader === null ? (
+                    <>
+                        Couldn’t load the document{" "}
+                        <button type="button" onClick={() => retry(attempt + 1)}>
+                            Retry
+                        </button>
+                    </>
+                ) : (
+                    "Loading document…"
+                )}
+            </p>
+        );
     return (
         <aside
             ref={panel}
@@ -289,14 +307,16 @@ export default function DocsPanel({
                         versionLabel
                     )}
                 </span>
-                {(docs.shareClient || docs.googleClient) && <div ref={setShareSlot} style={{ display: "contents" }} />}
+                {(docs.shareClient || docs.googleClient) && (
+                    <div ref={setShareSlot} className="mn_DocsPanel_shareSlot" />
+                )}
                 <button
                     className="mn_DocsAction"
                     type="button"
                     aria-label="Download document"
                     title="Download Markdown"
                     disabled={download?.summary.id !== selected.id || download.summary.version !== selected.version}
-                    onClick={download?.save}
+                    onClick={startDownload}
                 >
                     Download
                 </button>
@@ -355,7 +375,7 @@ export default function DocsPanel({
                 />
             )}
             {docs.shareClient ? (
-                <Suspense fallback={reader}>
+                <Suspense fallback={reader(!!docs.editClient)}>
                     <OwnerSharing
                         shareSlot={shareSlot}
                         key={selected.id}
@@ -371,7 +391,7 @@ export default function DocsPanel({
                     </OwnerSharing>
                 </Suspense>
             ) : (
-                reader
+                reader(false)
             )}
         </aside>
     );
