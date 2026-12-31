@@ -574,7 +574,7 @@ it("previews future project access and disables contacts on another server", asy
     expect(people.find((person) => person.textContent?.includes("priya"))?.disabled).toBe(true);
     await act(async () => people.find((person) => person.textContent?.includes("Sam"))!.click());
     expect(dialog.querySelector("strong")?.textContent).toBe(
-        "Anything you or your agent add to this project later is shared too, without asking you again.",
+        "Anything you or your agent adds to this project later is shared too, without asking you again.",
     );
     expect(dialog.textContent).toContain("12 now, 5 of them finished");
     expect(dialog.textContent).toContain("2 missions that are kept out");
