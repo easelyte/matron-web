@@ -133,6 +133,7 @@
         "design:shared-projects": "node scripts/design/shared-projects.mjs",
         "design:integrations": "node scripts/design/integrations.mjs",
         "design:settings-screen": "node scripts/design/settings-screen.mjs",
+        "design:settings-sizes": "node scripts/design/settings-sizes.mjs",
         "design:share-sheet": "node scripts/design/share-sheet.mjs",
         "design:coordinator-requests": "node scripts/design/coordinator-requests.mjs",
         "design:secret-entry": "node scripts/design/secret-entry.mjs",

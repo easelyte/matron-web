@@ -42,6 +42,7 @@ import { UsersSettings } from "./AccountEmail";
 import { DevicesSettings } from "./DevicesSettings";
 import { PasskeySettings } from "./PasskeySettings";
 import { PeopleSettings } from "./PeopleSettings";
+import { SettingsSelect } from "./SettingsSelect";
 import { SecuritySettings } from "./TwoFactor";
 import {
     activeOverrides,
@@ -60,7 +61,7 @@ import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { CoordinatorAvatar } from "./CoordinatorAvatar";
 import { IntegrationsPage } from "./deferred-ui";
 import { AVATAR_PICTURE_TYPES, prepareAvatarPicture } from "./avatar-image";
-import { ChevronDownIcon, PersonCheckIcon } from "./icons";
+import { PersonCheckIcon } from "./icons";
 import { isValidZone } from "./date-format";
 import { displayTitle } from "./SessionTag";
 import { DISPLAY_MODES, useDisplayMode } from "./display-mode";
@@ -207,27 +208,22 @@ function NewChatDefaults({
                                             </span>
                                         )}
                                     </span>
-                                    <select
-                                        className="mj_SettingsSheet_select"
+                                    <SettingsSelect
                                         data-setting={field.key}
                                         value={stored === undefined ? NOT_LOADED : (stored ?? BOX_DEFAULT)}
                                         disabled={stored === undefined}
-                                        onChange={(event) =>
-                                            void client.setDefault(field.key, event.target.value || null)
+                                        options={
+                                            stored === undefined
+                                                ? [
+                                                      {
+                                                          value: NOT_LOADED,
+                                                          label: defaults?.error ? "Unavailable" : "Loading…",
+                                                      },
+                                                  ]
+                                                : choicesFor(field.choices, stored)
                                         }
-                                    >
-                                        {stored === undefined ? (
-                                            <option value={NOT_LOADED}>
-                                                {defaults?.error ? "Unavailable" : "Loading…"}
-                                            </option>
-                                        ) : (
-                                            choicesFor(field.choices, stored).map((choice) => (
-                                                <option key={choice.value} value={choice.value}>
-                                                    {choice.label}
-                                                </option>
-                                            ))
-                                        )}
-                                    </select>
+                                        onChange={(value) => void client.setDefault(field.key, value || null)}
+                                    />
                                 </label>
                             );
                         })}
@@ -306,7 +302,7 @@ function CodexModelInput({
     };
     return (
         <input
-            className="mj_SettingsSheet_select mj_SettingsSheet_input"
+            className="mj_SettingsSheet_input"
             data-box-setting="model"
             type="text"
             value={draft}
@@ -337,26 +333,16 @@ function BoxDefaultsRows({
 }): React.ReactElement {
     const codex = defaults.agent === "codex";
     const efforts = codex ? BOX_CODEX_EFFORT_CHOICES : BOX_CLAUDE_EFFORT_CHOICES;
-    const options = (choices: ReadonlyArray<Choice>, stored: string | null): React.ReactNode =>
-        choicesFor(choices, stored).map((choice) => (
-            <option key={choice.value} value={choice.value}>
-                {choice.label}
-            </option>
-        ));
     return (
         <>
             <label className="mj_SettingsSheet_row">
                 <span>Agent</span>
-                <select
-                    className="mj_SettingsSheet_select"
+                <SettingsSelect
                     data-box-setting="agent"
                     value={defaults.agent ?? BOX_DEFAULT}
-                    onChange={(event) =>
-                        void client.setBoxDefaults(deviceId, { default_agent: event.target.value || null })
-                    }
-                >
-                    {options(BOX_AGENT_CHOICES, defaults.agent)}
-                </select>
+                    options={choicesFor(BOX_AGENT_CHOICES, defaults.agent)}
+                    onChange={(picked) => void client.setBoxDefaults(deviceId, { default_agent: picked || null })}
+                />
             </label>
             <label className="mj_SettingsSheet_row">
                 <span>Model</span>
@@ -366,30 +352,22 @@ function BoxDefaultsRows({
                         onSave={(value) => void client.setBoxDefaults(deviceId, { default_model: value })}
                     />
                 ) : (
-                    <select
-                        className="mj_SettingsSheet_select"
+                    <SettingsSelect
                         data-box-setting="model"
                         value={defaults.model ?? BOX_DEFAULT}
-                        onChange={(event) =>
-                            void client.setBoxDefaults(deviceId, { default_model: event.target.value || null })
-                        }
-                    >
-                        {options(BOX_CLAUDE_MODEL_CHOICES, defaults.model)}
-                    </select>
+                        options={choicesFor(BOX_CLAUDE_MODEL_CHOICES, defaults.model)}
+                        onChange={(picked) => void client.setBoxDefaults(deviceId, { default_model: picked || null })}
+                    />
                 )}
             </label>
             <label className="mj_SettingsSheet_row">
                 <span>Effort</span>
-                <select
-                    className="mj_SettingsSheet_select"
+                <SettingsSelect
                     data-box-setting="effort"
                     value={defaults.effort ?? BOX_DEFAULT}
-                    onChange={(event) =>
-                        void client.setBoxDefaults(deviceId, { default_effort: event.target.value || null })
-                    }
-                >
-                    {options(efforts, defaults.effort)}
-                </select>
+                    options={choicesFor(efforts, defaults.effort)}
+                    onChange={(picked) => void client.setBoxDefaults(deviceId, { default_effort: picked || null })}
+                />
             </label>
         </>
     );
@@ -443,7 +421,7 @@ function ZoneNameInput({ value, save }: { value: string | null; save: (zone: str
     return (
         <>
             <input
-                className="mj_SettingsSheet_select mj_SettingsSheet_input"
+                className="mj_SettingsSheet_input"
                 data-setting="time_zone"
                 defaultValue={value ?? ""}
                 aria-invalid={invalid}
@@ -481,25 +459,20 @@ function HomeTimeZone({ value, save }: { value: string | null; save: (zone: stri
                 </span>
             </span>
             {zones ? (
-                <span className="mj_SettingsSheet_rowButton mj_SettingsSheet_zone">
-                    <span aria-hidden="true">{value?.split("/").pop()?.replaceAll("_", " ") ?? "Choose…"}</span>
-                    <ChevronDownIcon />
-                    <select
-                        aria-label="Home time zone"
-                        data-setting="time_zone"
-                        value={value ?? ""}
-                        onChange={(event) => save(event.target.value)}
-                    >
-                        {value === null && (
-                            <option value="" disabled>
-                                Choose…
-                            </option>
-                        )}
-                        {[...new Set(["UTC", ...zones, ...(value ? [value] : [])])].map((name) => (
-                            <option key={name}>{name}</option>
-                        ))}
-                    </select>
-                </span>
+                <SettingsSelect
+                    aria-label="Home time zone"
+                    data-setting="time_zone"
+                    value={value ?? ""}
+                    shown={value?.split("/").pop()?.replaceAll("_", " ")}
+                    options={[
+                        ...(value === null ? [{ value: "", label: "Choose…", disabled: true }] : []),
+                        ...[...new Set(["UTC", ...zones, ...(value ? [value] : [])])].map((name) => ({
+                            value: name,
+                            label: name,
+                        })),
+                    ]}
+                    onChange={save}
+                />
             ) : (
                 <ZoneNameInput key={value ?? ""} value={value} save={save} />
             )}
@@ -1166,18 +1139,15 @@ function NotifySettingsRows({
             <div className="mj_SettingsSheet_rows">
                 <label className="mj_SettingsSheet_row">
                     <span>On this device</span>
-                    <select
-                        className="mj_SettingsSheet_select"
+                    <SettingsSelect
                         data-setting="notify-device-level"
                         value={view.device_level}
-                        onChange={(event) => setLevel(event.target.value as NotifyDeviceLevel)}
-                    >
-                        {NOTIFY_DEVICE_LEVELS.map((level) => (
-                            <option key={level} value={level}>
-                                {NOTIFY_DEVICE_LEVEL_TITLES[level]}
-                            </option>
-                        ))}
-                    </select>
+                        options={NOTIFY_DEVICE_LEVELS.map((level) => ({
+                            value: level,
+                            label: NOTIFY_DEVICE_LEVEL_TITLES[level],
+                        }))}
+                        onChange={(level) => setLevel(level as NotifyDeviceLevel)}
+                    />
                 </label>
             </div>
             {tail}
@@ -1636,22 +1606,16 @@ export function SettingsSheet({
                     <div className="mj_SettingsSheet_rows">
                         <label className="mj_SettingsSheet_row">
                             <span>Archive idle chats</span>
-                            <select
-                                className="mj_SettingsSheet_select"
+                            <SettingsSelect
                                 data-setting="auto_archive_days"
                                 aria-describedby="mj-settings-archive-help"
-                                value={autoArchiveDays}
-                                onChange={(event) => onAutoArchiveChange(Number(event.target.value))}
-                            >
-                                {(AUTO_ARCHIVE_CHOICES.includes(autoArchiveDays)
+                                value={String(autoArchiveDays)}
+                                options={(AUTO_ARCHIVE_CHOICES.includes(autoArchiveDays)
                                     ? AUTO_ARCHIVE_CHOICES
                                     : [...AUTO_ARCHIVE_CHOICES, autoArchiveDays].sort((a, b) => a - b)
-                                ).map((days) => (
-                                    <option key={days} value={days}>
-                                        {autoArchiveLabel(days)}
-                                    </option>
-                                ))}
-                            </select>
+                                ).map((days) => ({ value: String(days), label: autoArchiveLabel(days) }))}
+                                onChange={(days) => onAutoArchiveChange(Number(days))}
+                            />
                         </label>
                     </div>
                     <p id="mj-settings-archive-help" className="mj_SettingsSheet_help">
