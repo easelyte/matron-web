@@ -21,7 +21,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { splitTitle } from "./boxes";
-import { childrenOf, type ClientState, type Conversation, conversationTitle, isSubChat } from "./types";
+import { childrenOf, type ClientState, type Conversation, isSubChat } from "./types";
 
 const SUBTASK_PREFIX = "🔀 Subtask: ";
 
@@ -37,7 +37,7 @@ export function subtaskDescription(body: string): string | undefined {
 /** A child's title as the bridge wrote it, and without its "[ab] " session short and marker,
  *  which the description never carries. */
 function titleForms(child: Conversation): string[] {
-    const raw = conversationTitle(child);
+    const raw = child.title.trim() || child.id;
     const bare = splitTitle(raw).title;
     return bare && bare !== raw ? [raw, bare] : [raw];
 }

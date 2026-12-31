@@ -140,9 +140,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_MemSearch {
-    /* The field, its place and the strip below it are Chats' and For you's. */
-    --mn-search-field-height: var(--matron-height-field);
-
+    /* The field's place and the strip below it are Chats' and For you's. */
     flex: none;
     padding: var(--matron-space-1) var(--matron-space-search-trailing) var(--matron-space-1)
         var(--matron-space-panel-gutter);
@@ -776,7 +774,7 @@ Please see LICENSE files in the repository root for full details.
         display: flex;
     }
 
-    /* The field opens under the bar with Cancel (the shared capsule is the glass field under 600). */
+    /* The field opens under the bar with Cancel (the shared search field). */
     [data-look="new"] .mn_MemSearch:not([data-open]) {
         display: none;
     }

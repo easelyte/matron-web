@@ -86,6 +86,7 @@
         "design:usage-window": "node scripts/design/usage-window.mjs",
         "design:phone": "node scripts/design/phone.mjs",
         "design:phone-chrome": "node scripts/design/phone-chrome.mjs",
+        "design:search-field": "node scripts/design/search-field.mjs",
         "design:phone-scroll": "node scripts/design/phone-scroll.mjs",
         "design:tab-glass": "node scripts/design/tab-glass.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
@@ -121,6 +122,7 @@
         "design:back-history": "node scripts/design/back-history.mjs",
         "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
         "design:chat-row-status": "node scripts/design/chat-row-status.mjs",
+        "design:chat-list-window": "node scripts/design/chat-list-window.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
         "design:proto-drift": "node scripts/design/proto-drift.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
@@ -142,6 +144,7 @@
         "design:project-page": "node scripts/design/project-page.mjs",
         "design:mission-track": "node scripts/design/mission-track.mjs",
         "design:mission-page": "node scripts/design/mission-page.mjs",
+        "design:names-and-icons": "node scripts/design/names-and-icons.mjs",
         "design:google-share": "node scripts/design/google-share.mjs"
     },
     "dependencies": {

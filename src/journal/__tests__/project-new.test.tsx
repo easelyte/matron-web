@@ -190,10 +190,81 @@ describe("ProjectScreen", () => {
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
         await act(async () => byText('[role="dialog"] button', "Rename").click());
-        expect(onRename).toHaveBeenCalledWith("App health");
+        expect(onRename).toHaveBeenCalledWith({ title: "App health" });
         expect(document.querySelector('[role="alert"]')!.textContent).toBe("Couldn't rename.");
         await act(async () => byText('[role="dialog"] button', "Rename").click());
         expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("gives the project an emoji and a colour from the Rename sheet, where the journal keeps them", async () => {
+        const onRename = jest.fn().mockResolvedValue(null);
+        const openSheet = async (): Promise<void> => {
+            click(document.querySelector('[aria-label="Project actions"]'));
+            await act(async () => byText('[role="menuitem"]', "Rename…").click());
+        };
+        render({ onRename });
+        await openSheet();
+        expect(document.querySelector(".mn_ProjectLook")).toBeNull();
+        act(() => root.unmount());
+        root = createRoot(container);
+        render({ onRename, looks: true });
+        await openSheet();
+        const radios = [...document.querySelectorAll<HTMLInputElement>('[role="radiogroup"] input')];
+        expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
+            "Red",
+            "Orange",
+            "Yellow",
+            "Green",
+            "Teal",
+            "Blue",
+            "Purple",
+            "Pink",
+            "No colour",
+        ]);
+        expect(radios.map((radio) => radio.checked)).toEqual([...Array(8).fill(false), true]);
+        const rename = byText('[role="dialog"] button', "Rename") as HTMLButtonElement;
+        expect(rename.disabled).toBe(true);
+        click(document.querySelector('[aria-label="Choose an emoji"]'));
+        click(document.querySelector('[aria-label="rocket release launch"]'));
+        // A pick folds the grid away and shows on the button.
+        expect(document.querySelector('[aria-label="Emoji picker"]')).toBeNull();
+        expect(document.activeElement?.textContent).toBe("🚀");
+        act(() => radios[4].click());
+        expect(rename.disabled).toBe(false);
+        await act(async () => rename.click());
+        expect(onRename).toHaveBeenCalledWith({ emoji: "🚀", colour: "teal" });
+    });
+
+    it("saves only what was changed in the Rename sheet, over a rename made elsewhere meanwhile", async () => {
+        const onRename = jest.fn().mockResolvedValue("offline");
+        const { detail } = projectFixture(NOW);
+        const show = (over: object): void =>
+            void render({ onRename, looks: true, detail: { ...detail, project: { ...detail.project, ...over } } });
+        show({ emoji: "🌱", colour: "teal" });
+        click(document.querySelector('[aria-label="Project actions"]'));
+        await act(async () => byText('[role="menuitem"]', "Rename…").click());
+        show({ title: "Renamed elsewhere", emoji: "🚀", colour: "teal" });
+        const pick = (name: string): void =>
+            act(() => document.querySelector<HTMLInputElement>(`[role="radiogroup"] [aria-label="${name}"]`)!.click());
+        const save = async (): Promise<void> => act(async () => byText('[role="dialog"] button', "Rename").click());
+        pick("Pink");
+        await save();
+        expect(onRename).toHaveBeenLastCalledWith({ colour: "pink" });
+        pick("No colour");
+        await save();
+        expect(onRename).toHaveBeenLastCalledWith({ colour: null });
+    });
+
+    it("shows the emoji on its colour before the title, and nothing without either", () => {
+        const { detail } = projectFixture(NOW);
+        render({ detail });
+        expect(document.querySelector(".mn_PjTile")).toBeNull();
+        render({ detail: { ...detail, project: { ...detail.project, emoji: "🚀", colour: "teal" } } });
+        const tile = document.querySelector("h1 > .mn_PjTile")!;
+        expect([tile.textContent, tile.getAttribute("data-project-colour")]).toEqual(["🚀", "teal"]);
+        expect(tile.getAttribute("aria-hidden")).toBe("true");
+        render({ detail: { ...detail, project: { ...detail.project, emoji: "", colour: "pink" } } });
+        expect(document.querySelector("h1 > .mn_PjTile svg")).not.toBeNull();
     });
 
     it("returns focus to the menu trigger when Escape dismisses a confirmation", () => {
@@ -402,9 +473,9 @@ describe("client project actions", () => {
 
     it("renames through PATCH /projects/:id, refusing a blank name", async () => {
         const { client, api } = signedIn();
-        expect(await client.renameTrackerProject("pj_1", "  ")).toBe("A project needs a name.");
+        expect(await client.renameTrackerProject("pj_1", { title: "  " })).toBe("A project needs a name.");
         expect(api.patchProject).not.toHaveBeenCalled();
-        expect(await client.renameTrackerProject("pj_1", " New name ")).toBeNull();
+        expect(await client.renameTrackerProject("pj_1", { title: " New name " })).toBeNull();
         expect(api.patchProject).toHaveBeenCalledWith("pj_1", { title: "New name" });
     });
 
@@ -425,7 +496,7 @@ describe("client project actions", () => {
                     finish = resolve;
                 }),
         );
-        const rename = client.renameTrackerProject(project.id, project.title);
+        const rename = client.renameTrackerProject(project.id, { title: project.title });
         await Promise.resolve();
         expect(client.getSnapshot().trackerProject?.project).toEqual(project);
         expect(client.getSnapshot().projects?.find((entry) => entry.id === project.id)).toEqual(project);

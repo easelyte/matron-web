@@ -93,6 +93,7 @@ import {
     startedSessionIntents,
 } from "./needs-you";
 import { SeenTracker } from "./seen-tracker";
+import { applyLabels, type ChatLabels, readStoredLabels, withLabels, writeStoredLabels } from "./labels";
 // Re-exported for the conversation list so the bundler inlines these modules here.
 export { observeSeenRows } from "./seen-tracker";
 export { effectiveUnread, watchTabFocus };
@@ -132,6 +133,7 @@ import {
     type BoxDefaultsPatch,
     type BoxDefaultsState,
     type DefaultsState,
+    type ChatLabel,
     type ConvoPin,
     type DeviceDTO,
     type DevicesResponse,
@@ -159,6 +161,7 @@ import {
     type PeopleMention,
     type Project,
     type ProjectDetail,
+    type ProjectLook,
     rendersAsTopLevelRow,
     type RpcReply,
     type SearchHit,
@@ -558,6 +561,7 @@ function blankState(): ClientState {
         archivedIds: new Set(),
         pinnedIds: new Set(),
         journalPins: null,
+        chatLabels: null,
         pinLimit: DEFAULT_PIN_LIMIT,
         favoriteIds: new Set(),
         unreadOverrideIds: new Set(),
@@ -2179,18 +2183,29 @@ export class MatronJournalClient {
         if (this.setFlag("pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
     }
 
+    /** Names and icons as the journal last said, and its version of them, 0 for none: `labels_since`
+     *  of the next hello. Null on a journal without them. */
+    private journalLabels: ChatLabels | null = null;
+    private labelsAt = 0;
+    /** Saves the journal has yet to answer, laid over its map in what is shown. */
+    private savingLabels: { convoId: string; change: Partial<ChatLabel>; overtaken: boolean }[] = [];
+
     // ── Journal pins (only while state.journalPins is non-null) ─────────────
 
     /**
-     * PUT /pins/:convo_id — pin (label required) or edit a pin. Resolves to an inline error
+     * PUT /pins/:convo_id — pin or edit a pin. A label of "" leaves the chat without a name of its
+     * own, on a journal with chat names; an older one requires a label for a new pin. A part left
+     * out stays as it is. Resolves to an inline error
      * message, or undefined on success (the list then comes from the response).
      */
-    public savePin(convoId: string, pin: { label: string; emoji: string }): Promise<string | undefined> {
+    public savePin(convoId: string, pin: Partial<ChatLabel>): Promise<string | undefined> {
         const api = this.api;
         const editing = this.state.journalPins?.some((row) => row.convo_id === convoId);
         return this.pinRequest((api) => api.putPin(convoId, pin)).then((error) => {
-            if (!error && this.api === api)
-                this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label: pin.label } });
+            if (error || this.api !== api) return error;
+            // Pinned without a name, a chat goes by what the pin shows: the start of its title.
+            const label = pin.label || this.state.journalPins?.find((row) => row.convo_id === convoId)?.label || "";
+            this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label } });
             return error;
         });
     }
@@ -2230,6 +2245,64 @@ export class MatronJournalClient {
         const successorId = pin.successor?.convo_id;
         if (!successorId) return;
         this.reportPinError(await this.pinRequest((api) => api.dismissPinSuccessor(pin.convo_id, successorId)));
+    }
+
+    /**
+     * PUT /labels/:convo_id — the user's own name and icon for a chat ("" clears one). Shown at
+     * once and put back if the journal refuses. Resolves to why it failed, or undefined.
+     */
+    public async saveChatLabel(convoId: string, change: Partial<ChatLabel>): Promise<string | undefined> {
+        const { api } = this;
+        if (!api) return "Not signed in.";
+        const saving = { convoId, change, overtaken: false };
+        this.savingLabels.push(saving);
+        this.showLabels();
+        // Signing out drops the saves under way.
+        const settle = (): void => {
+            this.savingLabels = this.savingLabels.filter((other) => other !== saving);
+            if (this.api === api) this.showLabels();
+        };
+        try {
+            await api.putLabel(convoId, change);
+        } catch (error) {
+            settle();
+            return errorMessage(error) || "Couldn't save the name and icon.";
+        }
+        if (this.api !== api) return;
+        if (saving.overtaken) {
+            // The journal spoke of the chat meanwhile, and the answer does not say which came last.
+            const labels = await api.labels(this.labelsAt).catch(() => undefined);
+            // Frames that came during the read may already say more than it does.
+            if (labels && this.api === api && labels.at >= this.labelsAt) this.adoptLabels(labels);
+        } else {
+            const label = { ...this.journalLabels?.get(convoId), ...change };
+            this.adoptLabels({ changes: [{ convo_id: convoId, ...label }], at: this.labelsAt });
+        }
+        settle();
+    }
+
+    /** Names and icons from the journal, applied over the ones it sent before (`all`: over none). */
+    private adoptLabels(raw: unknown, all = false): void {
+        const before = (!all && this.journalLabels) || new Map<string, ChatLabel>();
+        const next = applyLabels(before, raw);
+        const session = this.state.session;
+        if (!next || !session) return;
+        const { changes } = raw as { changes: { convo_id?: unknown }[] };
+        for (const saving of this.savingLabels)
+            saving.overtaken ||= all || changes.some((change) => change?.convo_id === saving.convoId);
+        this.journalLabels = next.labels;
+        this.labelsAt = next.at;
+        writeStoredLabels(session, next);
+        this.showLabels();
+    }
+
+    /** The journal's names and icons with the saves under way over them. */
+    private showLabels(): void {
+        const chatLabels = this.savingLabels.reduce<ChatLabels | null>((labels, { convoId, change }) => {
+            const label = { ...labels?.get(convoId), ...change };
+            return applyLabels(labels ?? new Map(), { changes: [{ convo_id: convoId, ...label }] })!.labels;
+        }, this.journalLabels);
+        this.patch({ chatLabels, conversations: withLabels(this.state.conversations, chatLabels) });
     }
 
     private reportPinError(error: string | undefined): void {
@@ -2296,9 +2369,12 @@ export class MatronJournalClient {
             this.state.pinLimit,
         );
         for (const { convo_id, label } of plan) {
+            // A name or icon the chat already has stays.
+            const own = this.state.chatLabels?.get(convo_id);
+            const pin = { ...(!own?.label && { label }), emoji: own?.emoji ?? "" };
             let result: { pins: ConvoPin[]; limit: number };
             try {
-                result = parsePinsResponse(await api.putPin(convo_id, { label, emoji: "" }));
+                result = parsePinsResponse(await api.putPin(convo_id, pin));
             } catch (error) {
                 console.warn("matron: pin import stopped", pinErrorMessage(error));
                 if (this.api === api) this.pinImportStarted = false;
@@ -7513,11 +7589,12 @@ export class MatronJournalClient {
     }
 
     /**
-     * "Rename…" on a project page: renames the project, then refetches the page and the projects
-     * list. Resolves to why it did not, for the sheet to show, or null once renamed.
+     * "Rename…" on a project page: saves the fields given, then refetches the page and the projects
+     * list. Resolves to why it did not, for the sheet to show, or null once saved.
      */
-    public renameTrackerProject(projectId: string, title: string): Promise<string | null> {
-        return this.patchTrackerProject(projectId, { title: title.trim() });
+    public renameTrackerProject(projectId: string, change: ProjectLook & { title?: string }): Promise<string | null> {
+        const { title } = change;
+        return this.patchTrackerProject(projectId, title === undefined ? change : { ...change, title: title.trim() });
     }
 
     public setProjectStatus(projectId: string, status: string): Promise<string | null> {
@@ -7530,7 +7607,7 @@ export class MatronJournalClient {
 
     private async patchTrackerProject(
         projectId: string,
-        fields: FactsPatch & { title?: string; status?: string },
+        fields: FactsPatch & ProjectLook & { title?: string; status?: string },
     ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
@@ -7863,7 +7940,12 @@ export class MatronJournalClient {
             }
         }
 
-        const conversations = await this.database.conversations();
+        // A snapshot has every name there is, and leaves them out when there are none.
+        const stored = initialSnapshot ? applyLabels(new Map(), initialSnapshot.labels) : readStoredLabels(session);
+        this.labelsAt = stored?.at ?? 0;
+        const chatLabels = (this.journalLabels = stored?.labels ?? null);
+        this.savingLabels = [];
+        const conversations = withLabels(await this.database.conversations(), chatLabels);
         const storedConversationId = storedSelectedConversation(session);
         const sets = this.rereadIds(session, false);
         const { archivedIds, pinnedIds, collapsedSubagentParentIds } = sets;
@@ -7882,6 +7964,7 @@ export class MatronJournalClient {
             config: this.state.config,
             session,
             conversations,
+            chatLabels,
             agents,
             ...sets,
             preferencesUnavailable: bootstrapReadFailed,
@@ -7939,6 +8022,7 @@ export class MatronJournalClient {
             helloSince: () => ({
                 archive_since: readSince("archive", session) ?? 0,
                 unread_marks_since: readSince("unread_marks", session) ?? 0,
+                labels_since: this.labelsAt,
             }),
             onFrame: async (frame) => {
                 if (current()) await this.handleFrame(frame);
@@ -8513,8 +8597,12 @@ export class MatronJournalClient {
         this.firstSnapshotMissing = false;
         await this.reconcilePersistedOwnMessages(db);
         if (!owns()) return;
-        const conversations = keepUnchangedConversations(this.state.conversations, await db.conversations());
+        const rows = await db.conversations();
         if (!owns()) return;
+        // Every name there is, left out when there are none (or on a journal without them, where none
+        // are held either); the hello that follows brings what changed since.
+        this.adoptLabels(snapshot.labels ?? (this.journalLabels && { changes: [], at: 0 }), true);
+        const conversations = this.keepRows(rows);
         const sets = this.rereadIds(this.state.session, true);
         const selectedConversation = firstSelectableConversation(
             conversations,
@@ -8658,8 +8746,20 @@ export class MatronJournalClient {
                 () => undefined,
             );
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
-        // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
-        if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));
+        if (hello !== undefined) {
+            // Names before pins: carrying local pins over reads them.
+            if (flags.chat_labels_v1) this.adoptLabels(hello.labels, !this.labelsAt);
+            else if (this.state.chatLabels) {
+                // A journal rolled back to before chat names.
+                this.journalLabels = null;
+                this.labelsAt = 0;
+                this.savingLabels = [];
+                this.showLabels();
+                if (this.state.session) writeStoredLabels(this.state.session);
+            }
+            // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
+            this.applyJournalPins(pinsFromContainer(hello));
+        }
         if (Array.isArray(hello?.agents)) {
             const agents = hello.agents.filter(
                 (agent) => agent && Number.isSafeInteger(agent.device_id) && typeof agent.name === "string",
@@ -8827,6 +8927,11 @@ export class MatronJournalClient {
             const delta = parseIdDelta(frame);
             if (delta) this.applySyncedDelta(frame.kind, delta);
             await this.applyCounts(frame);
+            return;
+        }
+        if (frame.kind === "labels") {
+            // One that waited behind a newer answer of the journal's is out of date.
+            if (!(Number(frame.at) < this.labelsAt)) this.adoptLabels(frame);
             return;
         }
         if (frame.kind === "pins") {
@@ -9218,6 +9323,11 @@ export class MatronJournalClient {
         });
     }
 
+    /** Rows read from the store, named as the user named them, and the ones on screen where nothing changed. */
+    private keepRows(rows: Conversation[]): Conversation[] {
+        return keepUnchangedConversations(this.state.conversations, withLabels(rows, this.state.chatLabels));
+    }
+
     private async refreshConversations(signal?: AbortSignal): Promise<void> {
         if (!this.database) return;
         const conversations = await this.database.conversations();
@@ -9230,7 +9340,7 @@ export class MatronJournalClient {
         for (const conversation of [...conversations, ...this.peopleSessions()]) {
             if (conversation.session_state !== "running") this.toolStreams.delete(conversation.id);
         }
-        this.patch({ conversations: keepUnchangedConversations(this.state.conversations, conversations) });
+        this.patch({ conversations: this.keepRows(conversations) });
         // Keep the published snapshot in lockstep with the private map. Deleting the private
         // entry above does NOT touch ClientState.toolStreams, so a pruned card would otherwise
         // still sit in the snapshot and re-render on the conversation's next running turn (before

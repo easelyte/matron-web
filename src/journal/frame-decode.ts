@@ -220,6 +220,7 @@ export function decodeServerFrame(raw: unknown): FrameDecodeResult {
         case "box_integrations":
         case "integrations_settings":
         case "pins":
+        case "labels":
         case "archive":
         case "unread_marks":
         case "people_chat_unread":

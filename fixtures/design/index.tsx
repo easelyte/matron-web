@@ -93,6 +93,7 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    chatsDemoLongList,
     coordinatorIdentityEvents,
     coordinatorQuietEvents,
     coordinatorSpawnEvents,
@@ -110,6 +111,7 @@ import {
     ROW_STUDY_SELECTED,
 } from "./chats-demo";
 import { mockIntegrations } from "./integrations";
+import { dressProject, dressProjects, nameChats } from "./looks";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
 import {
     COMMENT_REFS,
@@ -286,6 +288,8 @@ const theme = params.get("theme") === "dark" ? "dark" : "light";
 const requestedLook = params.get("look") ?? (params.has("gallery") && approvalSetupMode ? "new" : "current");
 const look = requestedLook === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
+/** `&looks=1`: chats and projects with the user's own names, icons and colours (looks.ts). */
+const looks = params.get("looks");
 setTheme(theme);
 // Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
 document.documentElement.setAttribute("data-harness-look", look);
@@ -1282,6 +1286,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
                 trackerItem: { item, comments: [] },
             });
         };
+    if (looks === "1") shares.forEach(({ owner_project }) => dressProject(owner_project));
+    if (looks) dressProjects(state, timeline, looks, params.get("directory") === "1");
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
@@ -1327,6 +1333,14 @@ function mountChats(): void {
         stub.loadSettings = async () => undefined;
         stub.accountEmail = async () => ({ email: null });
     }
+    // The long list's last chat gets a message and moves to the top.
+    if (params.has("rows"))
+        window.addEventListener("fixture-chat-arrives", () => {
+            const { conversations, archivedIds } = client.getSnapshot();
+            const last = conversations.findLast((chat) => !archivedIds.has(chat.id))!;
+            const chats = [{ ...last, last_ts: CHATS_DEMO_NOW }, ...conversations.filter((chat) => chat !== last)];
+            (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({ conversations: chats });
+        });
     // The touch check opens chats through the same client action as the production rows and pins.
     // There is no journal database in the harness, so supply the selected chat locally.
     if (params.get("tap") === "1" || params.has("sidebarSubagents")) {
@@ -1564,6 +1578,7 @@ function mountChats(): void {
             }),
         };
     const rowStudy = params.has("rowStudy");
+    const longList = params.has("rows") ? chatsDemoLongList(Number(params.get("rows"))) : undefined;
     const coordinatorPicture = rowStudy || params.get("coordinator-picture") === "1";
     const pictureId = "fixture-coordinator-picture";
     if (coordinatorPicture) {
@@ -1797,7 +1812,8 @@ function mountChats(): void {
             : SESSION,
         // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above;
         // `&title=short`: the open chat's title fits one line at every width.
-        conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
+        ...(longList && { archivedIds: longList.archivedIds }),
+        conversations: [...CHATS_DEMO_CONVERSATIONS, ...(longList?.conversations ?? [])].map((convo) =>
             convo.id !== CHATS_DEMO_SELECTED
                 ? params.has("missionRows") && convo.id === "c-e1"
                     ? {
@@ -3261,6 +3277,7 @@ function mountChats(): void {
                   ),
         );
     }
+    if (looks) nameChats(client, state, looks);
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {

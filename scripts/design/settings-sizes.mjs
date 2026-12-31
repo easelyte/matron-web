@@ -322,7 +322,9 @@ for (const [width, height] of [
             failures.push(`${at}: text between pixels: ${split.slice(0, 6).join("; ")} (${split.length})`);
         const twice = pages.flatMap((p) => p.twice);
         if (twice.length) failures.push(`${at}: page named twice: ${twice.join(", ")}`);
-        check("search font size", [...of(["search"], "font"), { value: pages[0].body, where: "body" }]);
+        // The search field is sized as every other search field is (design:search-field): 16 on a phone.
+        const searchFont = width === 390 ? "16px" : pages[0].body;
+        check("search font size", [...of(["search"], "font"), { value: searchFont, where: "search fields" }]);
         checks++;
         const raw = controls.filter((c) => c.raw);
         if (raw.length)

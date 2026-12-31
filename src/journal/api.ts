@@ -30,6 +30,7 @@ import {
     type LinkStatus,
     type PairPreview,
     type LoginResponse,
+    type ChatLabel,
     type TwoFactorLoginResponse,
     type TwoFactorSetup,
     type TwoFactorStatus,
@@ -57,6 +58,7 @@ import {
     type MemoryWrite,
     type Project,
     type ProjectDetail,
+    type ProjectLook,
     type ProjectSharePreview,
     type ProjectFeedKind,
     type ProjectFeedPage,
@@ -1088,7 +1090,7 @@ export class JournalApi {
     /** PATCH /projects/:id — rename the project or change its description (409 once closed). */
     public patchProject(
         id: string | number,
-        fields: FactsPatch & { title?: string; body?: string; status?: string },
+        fields: FactsPatch & ProjectLook & { title?: string; body?: string; status?: string },
     ): Promise<{ project: Project }> {
         return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}`, { method: "PATCH", body: fields });
     }
@@ -1658,6 +1660,16 @@ export class JournalApi {
             method: "POST",
             body: { successor_id: successorId },
         });
+    }
+
+    /** GET /labels — the user's own chat names and icons changed since a version. */
+    public labels(since: number): Promise<{ changes: unknown[]; at: number }> {
+        return this.json(`/labels?since=${since}`);
+    }
+
+    /** PUT /labels/:convo_id — the user's own name or icon for a chat; "" clears a part. */
+    public putLabel(convoId: string, body: Partial<ChatLabel>): Promise<ChatLabel> {
+        return this.json<ChatLabel>(`/labels/${encodeURIComponent(convoId)}`, { method: "PUT", body });
     }
 
     // ── User settings (journal /settings; 404 on a journal without them) ──

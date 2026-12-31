@@ -98,5 +98,15 @@
     ],
     "src/journal/tracker/project-filing.pcss": [
         [".mj_UploadConfirm_actions button.mj_UploadConfirm_send.mj_ProjectSheet_danger / color", "#fff", "This submit button belongs to the current project filing sheet."]
+    ],
+    "src/journal/new/project/ProjectLookFields.tsx": [
+        ["COLOURS", "red", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "orange", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "yellow", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "green", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "teal", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "blue", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "purple", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."],
+        ["COLOURS", "pink", "The name the journal stores for a project's colour; its tint comes from tokens in projects.pcss."]
     ]
 }

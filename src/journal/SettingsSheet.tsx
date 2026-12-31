@@ -798,7 +798,7 @@ function CoordinatorPictureSetting({
             </span>
             <span className="mj_SettingsSheet_rowActions">
                 <span className="mj_SettingsSheet_coordinatorPicture">
-                    <CoordinatorAvatar client={client} fallback={fresh ? CoordinatorIcon : PersonCheckIcon} />
+                    <CoordinatorAvatar picture client={client} fallback={fresh ? CoordinatorIcon : PersonCheckIcon} />
                 </span>
                 <input
                     ref={input}

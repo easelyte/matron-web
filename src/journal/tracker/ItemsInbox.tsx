@@ -36,7 +36,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 
 import type { MatronJournalClient } from "../client";
 import { SearchField } from "../search-field";
-import type { InboxDone, TrackerItem } from "../types";
+import { conversationTitle, type InboxDone, type TrackerItem } from "../types";
 import { itemOriginTitle, needsUser } from "./format";
 import { ItemRow } from "./ItemRow";
 import { useVariantLook } from "./detail-variant";
@@ -145,7 +145,7 @@ export function ItemsInbox({
     const conversations = client.getSnapshot().conversations;
     const originTitles = useMemo(() => {
         const map = new Map<string, string>();
-        for (const convo of conversations) map.set(convo.id, convo.title.trim() || convo.id);
+        for (const convo of conversations) map.set(convo.id, conversationTitle(convo));
         return map;
     }, [conversations]);
 

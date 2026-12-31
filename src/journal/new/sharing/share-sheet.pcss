@@ -65,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_SharedList p {
     color: var(--matron-text-secondary);
 }
-[data-look="new"] .mn_ShareContent input,
+[data-look="new"] .mn_ShareContent input:not([type="search"]),
 [data-look="new"] .mn_ShareContent textarea {
     box-sizing: border-box;
     width: 100%;
@@ -267,7 +267,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     [data-look="new"] .mn_SharePersonText small {
         font-size: var(--matron-type-meta);
     }
-    [data-look="new"] .mn_ShareContent input {
+    [data-look="new"] .mn_ShareContent input:not([type="search"]) {
         min-height: 44px;
         font-size: var(--matron-type-bar);
     }

@@ -196,7 +196,8 @@ export function pinChooserView(
     const conversations = sessions.filter(
         (conversation) =>
             (active === null || boxName(conversation, roster) === active) &&
-            (!normalized || conversationTitle(conversation).toLocaleLowerCase().includes(normalized)),
+            (!normalized ||
+                `${conversationTitle(conversation)} ${conversation.title}`.toLocaleLowerCase().includes(normalized)),
     );
     return { boxes, box: active, conversations };
 }
