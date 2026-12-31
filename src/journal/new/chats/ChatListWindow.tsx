@@ -15,10 +15,12 @@ Please see LICENSE files in the repository root for full details.
  * the scroll position, which would stop a finger's scroll.
  */
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { isMacPlatform, modalDialogOpen } from "../../jump-to-message";
 import { snippetText } from "../../plain-text";
+import { dispatchShortcutCommand, isFindInChatShortcut } from "../../shortcuts";
 import type { DayGroup } from "../../sidebar-groups";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import { chatRowLines } from "./ChatListParts";
@@ -53,6 +55,8 @@ export interface ChatListWindowProps {
     agents: ClientState["agents"];
     coordinatorId: string | null | undefined;
     subagents: ReadonlyMap<string, { count: number }> | undefined;
+    /** Nothing is open beside the list: no chat, tracker page or Ops page. */
+    alone: boolean;
 }
 
 interface Drawn {
@@ -73,6 +77,7 @@ export function ChatListWindow({
     agents,
     coordinatorId,
     subagents,
+    alone,
 }: ChatListWindowProps): React.ReactElement {
     const firstSection = useRef<HTMLElement>(null);
     const [spans, setSpans] = useState(NO_SPANS);
@@ -279,6 +284,24 @@ export function ChatListWindow({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [empty]);
+
+    // Ctrl/⌘F with no chat to find in: the browser's own Find would miss the rows left out, so the
+    // key goes to the search over all chats. A list drawn whole leaves the key to the browser.
+    const findsHere = windowed && alone;
+    useEffect(() => {
+        if (!findsHere) return;
+        const onKeyDown = (event: KeyboardEvent): void => {
+            // keyCode 229: a key the IME is still holding (Safari sets it without isComposing).
+            if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+            if (!isFindInChatShortcut(event, isMacPlatform()) || modalDialogOpen()) return;
+            // The list is hidden: another screen covers it.
+            if (!firstSection.current?.parentElement?.clientHeight) return;
+            event.preventDefault();
+            if (!event.repeat) dispatchShortcutCommand("searchAllChats");
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [findsHere]);
 
     const rowId = (event: React.SyntheticEvent): string | undefined => {
         const row = (event.target as Element).closest(ROW);

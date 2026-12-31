@@ -2196,6 +2196,7 @@ function ConversationListView({
                             agents={chatAgents}
                             coordinatorId={coordinatorId}
                             subagents={subagentSummaries}
+                            alone={!state.selectedConversationId && !state.trackerView?.open && !state.opsView?.open}
                         />
                     ) : (
                         rowGroups.map((group) => (

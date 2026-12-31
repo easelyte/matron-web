@@ -86,6 +86,7 @@ function List({ groups }: { groups: DayGroup[] }): React.ReactElement {
             agents={AGENTS}
             coordinatorId={undefined}
             subagents={undefined}
+            alone
         />
     );
 }

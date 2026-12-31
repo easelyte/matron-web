@@ -877,4 +877,124 @@ describe("chats list, new look", () => {
         await act(async () => container.querySelectorAll<HTMLButtonElement>(".mn_ChatRow")[1].click());
         expect(select).toHaveBeenCalledWith("c2");
     });
+
+    describe("Ctrl/⌘F in a long list", () => {
+        const LONG = Array.from({ length: 120 }, (_, index) => convo(`long-${index}`));
+        let listHeight: number;
+        beforeEach(() => {
+            // A page an earlier test opened is still in the address.
+            window.history.replaceState(null, "", "/");
+            // jsdom has no layout, and a list without a height counts as hidden.
+            listHeight = 600;
+            jest.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+                return this.matches(".mj_ConversationList") ? listHeight : 0;
+            });
+        });
+        afterEach(() => jest.restoreAllMocks());
+
+        async function show(conversations: Conversation[], over: Partial<ClientState> = {}) {
+            const client = signedInClient(conversations);
+            await render(client);
+            await act(async () => setLook("shell", "new"));
+            await turnOn();
+            // Once the new frame has read the address, which has nothing open.
+            await act(async () => (client as unknown as { patch(p: Partial<ClientState>): void }).patch(over));
+            for (const [key, value] of Object.entries(over)) expect(client.getSnapshot()).toHaveProperty(key, value);
+            return client;
+        }
+        const field = (): HTMLInputElement => container.querySelector<HTMLInputElement>("#conversation-search-input")!;
+        /** Presses the key; true when the app took it from the browser. */
+        const press = async (over: KeyboardEventInit = {}): Promise<boolean> => {
+            const event = new KeyboardEvent("keydown", {
+                key: "f",
+                ctrlKey: true,
+                bubbles: true,
+                cancelable: true,
+                ...over,
+            });
+            await act(async () => void (document.activeElement ?? document.body).dispatchEvent(event));
+            return event.defaultPrevented;
+        };
+
+        it("finds a chat whose row is not drawn", async () => {
+            await show(LONG);
+            expect(names().length).toBeLessThan(LONG.length);
+            expect(names()).not.toContain("Chat long-119");
+            expect(await press()).toBe(true);
+            expect(document.activeElement).toBe(field());
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), "long-119");
+                field().dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            expect(names()).toEqual(["Chat long-119"]);
+            // The short result is drawn whole, so the browser's Find sees all of it.
+            expect(await press()).toBe(false);
+        });
+
+        it("keeps a held key from the browser without searching again", async () => {
+            await show(LONG);
+            expect(await press({ repeat: true })).toBe(true);
+            expect(document.activeElement).not.toBe(field());
+        });
+
+        it("still finds in the open chat", async () => {
+            const client = await show(LONG, { selectedConversationId: "long-3" });
+            const find = jest.spyOn(client, "openChatSearch");
+            expect(await press()).toBe(true);
+            expect(find).toHaveBeenCalledTimes(1);
+            expect(document.activeElement).not.toBe(field());
+        });
+
+        it.each<[string, () => Promise<unknown>]>([
+            ["a list that draws every row", () => show(LONG.slice(0, 60))],
+            [
+                "an open people chat",
+                () =>
+                    show(
+                        [
+                            ...LONG,
+                            convo("people", {
+                                chat_kind: "people",
+                                people_chat: {
+                                    id: "pr_test",
+                                    convo_id: "people",
+                                    state: "open",
+                                    role: "starter",
+                                    updated_at: 1,
+                                    people: [
+                                        { name: "Alice", me: true },
+                                        { name: "Bob", me: false },
+                                    ],
+                                    agents: [],
+                                },
+                            }),
+                        ],
+                        { selectedConversationId: "people" },
+                    ),
+            ],
+            ["a tracker page", () => show(LONG, { trackerView: { open: true, view: "memories" } })],
+            ["the Ops page", () => show(LONG, { opsView: { open: true } as ClientState["opsView"] })],
+            [
+                "a hidden list",
+                async () => {
+                    await show(LONG);
+                    listHeight = 0;
+                },
+            ],
+            [
+                "an open dialog",
+                async () => {
+                    await show(LONG);
+                    const dialog = document.createElement("div");
+                    dialog.setAttribute("aria-modal", "true");
+                    container.append(dialog);
+                },
+            ],
+        ])("leaves the key to the browser: %s", async (_name, open) => {
+            await open();
+            expect(container.querySelector(".mj_ConversationList")).not.toBeNull();
+            expect(await press()).toBe(false);
+            expect(document.activeElement).not.toBe(field());
+        });
+    });
 });
