@@ -242,6 +242,48 @@ test("a message the agent will read later waits on the normal card, which answer
     Object.assign(view.client, { connection: undefined });
 });
 
+const own = (seq: number, payload: JournalEvent["payload"] = {}): JournalEvent =>
+    event(seq, "journal", "Rent is 900.", { notice: "chat.private", agent_ref: "pa_mine", ask_seq: 1, ...payload });
+
+test("an answer only the reader sees says so, says what it used, and is shown once", async () => {
+    const used = [{ kind: "connector", name: "Gm\u202eail" }, { kind: "memories" }, { kind: "new" }];
+    const view = await open([ask, own(20, { used })], { events: [told] });
+    const tile = view.node.querySelector<HTMLElement>('[data-event-id="20"]')!;
+    expect(tile.querySelector(".mj_SenderName")?.textContent).toMatch(/^Claude Only you see this/);
+    expect(tile.textContent).toContain("Used: Gmail, your memories");
+    let answer = (): void => undefined;
+    view.request.mockReset();
+    view.request.mockReturnValue(
+        new Promise((resolve) => {
+            answer = () => resolve({ body: new TextEncoder().encode('{"seq":21}') } as never);
+        }),
+    );
+    const show = view.button("Show Priya")!;
+    await act(async () => {
+        show.click();
+        show.click();
+    });
+    expect(view.request).toHaveBeenCalledTimes(1);
+    expect(view.request).toHaveBeenCalledWith(
+        "/people-chats/pr_test/show",
+        expect.objectContaining({ method: "POST", body: { seq: 20 } }),
+    );
+    await act(async () => answer());
+    await view.settle();
+    expect(view.button("Show Priya")).toBeUndefined();
+    expect(tile.textContent).toContain("Shown to Priya");
+});
+
+test("an answer shown on another device says so, and a failed one can be tried again", async () => {
+    const view = await open([ask, own(20)], { events: [told] });
+    view.request.mockRejectedValue(new Error("offline"));
+    await view.press("Show Priya");
+    expect(view.timeline()).toContain("That didn’t go through. Try again.");
+    await view.patch({ events: [ask, own(20), event(21, "user:Sam", "Rent is 900.", { to: "peer", work_shown: 20 })] });
+    expect(view.button("Show Priya")).toBeUndefined();
+    expect(view.timeline()).toContain("Shown to Priya");
+});
+
 test("without the switch, or before the agent is set up, the chat stays as it was", async () => {
     const work = { events: [told, ran(3, "ls")], state: "running" };
     const off = await open([ask], work, { features: {} });

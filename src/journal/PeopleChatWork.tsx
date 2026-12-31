@@ -15,15 +15,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { isTrackerNotFound } from "./api";
 import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
-import { MessageTime } from "./components";
 import { DeviceSheet } from "./DevicesSettings";
-import { ShieldCheckIcon } from "./icons";
-import { MarkdownBody } from "./markdown";
 import { PillButton, StatusGlyph } from "./new/primitives/primitives";
 import { PrototypeIcon } from "./new/prototype-icon";
 import { peerOf } from "./people-chat-model";
 import { finishedWork, workError, workLine, workPlace, type WorkItem } from "./people-chat-work";
-import { NameLine, Row } from "./people-chat-row";
+import { Row } from "./people-chat-row";
+import { OwnAnswer, useTap } from "./people-own-answer";
 import type { JournalEvent, MissionItemRef, PeopleChat, PeopleChatLink, PeopleWorkChat } from "./types";
 
 export interface PeopleWork {
@@ -53,26 +51,6 @@ export async function openWorkItem(
     if (!shared) client.openTrackerItem(item.num);
     else if (projects) projects.openSharedItem(client, item.mission_id!, id, chat);
     else throw new Error("The item is on no shared mission.");
-}
-
-/** A button that waits for its own request and says when it failed. */
-function useTap(peer: string): [busy: boolean, error: string | undefined, tap: (run: () => Promise<void>) => void] {
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string>();
-    const pending = useRef(false);
-    const tap = (run: () => Promise<void>): void => {
-        if (pending.current) return;
-        pending.current = true;
-        setBusy(true);
-        setError(undefined);
-        run()
-            .catch((reason: unknown) => setError(workError(reason, peer)))
-            .finally(() => {
-                pending.current = false;
-                setBusy(false);
-            });
-    };
-    return [busy, error, tap];
 }
 
 function Link({ children, onClick }: { children: React.ReactNode; onClick: () => void }): React.ReactElement {
@@ -165,8 +143,6 @@ export function WorkRow({
     const line = workLine(event)!;
     const { item, state, text } = line;
     const peer = peerOf(chat).name;
-    const [busy, error, tap] = useTap(peer);
-    const [sent, setSent] = useState(false);
     const tile = item?.file && (
         <WorkTile
             work={work}
@@ -189,52 +165,23 @@ export function WorkRow({
                 {state === "done" && tile}
             </Row>
         );
-    const name = chat.link?.agent ?? "Your agent";
     return (
-        <Row
-            kind="mj_EventTile_lastInSection mj_PeopleMessage"
-            seq={event.seq}
-            before={
-                <NameLine name={name} agent time={<MessageTime seq={event.seq} ts={event.ts} now={event.ts} />}>
-                    <span className="mj_SenderName_side mj_PeoplePrivate">
-                        <ShieldCheckIcon /> Only you see this
-                    </span>
-                    {state !== "done" && <span className="mj_SenderName_detail">{line.body}</span>}
-                </NameLine>
-            }
-            after={
-                <div className="mj_PeopleAnswer">
-                    {tile}
-                    {shown || sent ? (
-                        <small role="status">Shown to {peer}</small>
-                    ) : (
-                        work.enabled &&
-                        chat.link &&
-                        state !== "progress" && (
-                            <PillButton
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() =>
-                                    tap(async () => {
-                                        await work.request("POST", `/work/${encodeURIComponent(line.id)}/show`, {
-                                            seq: event.seq,
-                                        });
-                                        setSent(true);
-                                    })
-                                }
-                            >
-                                Show {peer}
-                            </PillButton>
-                        )
-                    )}
-                    {error && <small role="alert">{error}</small>}
-                </div>
+        <OwnAnswer
+            event={event}
+            name={chat.link?.agent ?? "Your agent"}
+            text={text}
+            peer={peer}
+            note={state === "done" ? undefined : line.body}
+            shown={shown}
+            say={(error) => workError(error, peer)}
+            show={
+                work.enabled && chat.link && state !== "progress"
+                    ? () => work.request("POST", `/work/${encodeURIComponent(line.id)}/show`, { seq: event.seq })
+                    : undefined
             }
         >
-            <div className="mj_Markdown" dir="auto">
-                <MarkdownBody text={text} label={`${event.convo_id}:${event.seq}`} chatMessage />
-            </div>
-        </Row>
+            {tile}
+        </OwnAnswer>
     );
 }
 
@@ -417,7 +364,7 @@ export function LinkSheet({
     const [choices, setChoices] = useState<LinkChoices>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const [busy, error, tap] = useTap(peer);
+    const [busy, error, tap] = useTap((error) => workError(error, peer));
     const loading = useRef(load);
     loading.current = load;
     useEffect(() => {

@@ -25,6 +25,7 @@ import { Portrait } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
 import { rememberedTo } from "./people-mention-drafts";
+import { OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
@@ -445,6 +446,9 @@ function Fold({
     );
 }
 
+/** What the reader's own agent told only them. */
+const isOwnAnswer = (event: JournalEvent): boolean => noticeKind(event) === "chat.private";
+
 function visible(event: JournalEvent): boolean {
     return event.type === "text" && ["journal", "user", "agent", "person"].includes(event.sender.split(":", 1)[0]);
 }
@@ -579,6 +583,8 @@ export function PeopleScreen({
         [working, current, client, canWork, send, session, chat, peer.name],
     );
     const lines = useMemo(() => (working ? workView(state.events) : undefined), [working, state.events]);
+    // Answers only the reader saw that they sent on to the other person.
+    const sentOn = useMemo(() => new Set(state.events.map((event) => event.payload.work_shown)), [state.events]);
     const fresh = useMemo(() => newFiles(state.events, Date.now(), openedItems), [state.events, openedItems]);
 
     const act = async (action: Action): Promise<void> => {
@@ -713,6 +719,26 @@ export function PeopleScreen({
         const row: PeopleTimeline["row"] = (event, key, continuation) => {
             if (work && workLine(event))
                 return <WorkRow key={key} event={event} work={work} shown={!!lines?.shown.has(event.seq)} />;
+            if (isOwnAnswer(event)) {
+                const agent = current.agents.find(({ ref, mine }) => mine && ref === event.payload.agent_ref);
+                return (
+                    <OwnAnswer
+                        key={key}
+                        event={event}
+                        name={agent ? agentName(agent) : "Your agent"}
+                        text={String(event.payload.body ?? "")}
+                        peer={peerOf(current).name}
+                        used={usedWords(event.payload.used)}
+                        shown={sentOn.has(event.seq)}
+                        show={
+                            enabled && current.state === "open"
+                                ? () => send("POST", "/show", { seq: event.seq })
+                                : undefined
+                        }
+                        say={(error) => peopleChatError(error, peerOf(current).name).message}
+                    />
+                );
+            }
             if (work && finishedWork(event)) return <FinishedRow key={key} event={event} work={work} />;
             if (work && isWorkCard(event))
                 return (
@@ -746,7 +772,7 @@ export function PeopleScreen({
         const heading = (event: JournalEvent): string =>
             JSON.stringify([event.sender, foldKind(event), messageAuthor(current, event), event.payload.to === "peer"]);
         const drawnApart = (event: JournalEvent): boolean =>
-            work !== undefined && !!(workLine(event) || finishedWork(event));
+            isOwnAnswer(event) || (work !== undefined && !!(workLine(event) || finishedWork(event)));
         const continues: PeopleTimeline["continues"] = (previous, event) =>
             !drawnApart(previous) && !drawnApart(event) && heading(previous) === heading(event);
         const shows: PeopleTimeline["visible"] = (event) =>
@@ -777,6 +803,7 @@ export function PeopleScreen({
                     return line.state === "done"
                         ? `${current.link?.agent ?? "Your agent"}: ${line.text}`
                         : `${line.body}. ${line.text}`;
+                if (isOwnAnswer(event)) return `Only you see this: ${event.payload.body}`;
                 if (event.sender === "journal" || (work && finishedWork(event))) return event.payload.body;
                 const author = messageAuthor(current, event);
                 return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
@@ -818,6 +845,9 @@ export function PeopleScreen({
         reply,
         work,
         lines,
+        sentOn,
+        enabled,
+        send,
         hasSession,
         ownConvo,
         running,
