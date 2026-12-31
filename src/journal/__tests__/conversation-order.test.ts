@@ -29,6 +29,19 @@ describe("conversation list ordering by last message time", () => {
         (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB = new IDBFactory();
     });
 
+    it("keeps its last line while the other person of a people chat talks with their own agent", async () => {
+        const db = await openDb();
+        const from = { convo_id: "c", type: "text", sender: "person:Priya" } as const;
+        const notice = { kind: "chat.own_agent", weight: "fold" };
+        await db.applyJournal(evt({ ...from, seq: 1, ts: 1000, payload: { body: "Do you like the blue one?" } }));
+        await db.applyJournal(
+            evt({ ...from, seq: 2, ts: 2000, payload: { body: "make it shorter", to: "own", notice } }),
+        );
+        expect((await db.conversations())[0].snippet).toBe("Do you like the blue one?");
+        await db.applyJournal(evt({ ...from, seq: 3, ts: 3000, payload: { body: "And the red one?" } }));
+        expect((await db.conversations())[0].snippet).toBe("And the red one?");
+    });
+
     it("does not resurface a conversation on a non-message frame and keeps its snippet in sync", async () => {
         const db = await openDb();
         // c-old gets an older message; c-new a newer one (global seq is strictly ascending).

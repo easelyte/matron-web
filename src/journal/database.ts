@@ -295,7 +295,9 @@ async function applyEventToConversation(
         // Snippet and last_ts advance together, so the displayed "last
         // message" line can never dangle out of sync with the row's slot.
         conversation.last_ts = Math.max(conversation.last_ts ?? 0, event.ts);
-        conversation.snippet = eventSnippet(event.type, event.payload ?? {});
+        // What the other person and their own agent say to each other is folded in the chat.
+        const notice = event.payload?.notice as { kind?: unknown } | null | undefined;
+        if (notice?.kind !== "chat.own_agent") conversation.snippet = eventSnippet(event.type, event.payload ?? {});
         const step = event.sender.startsWith("user:") || event.payload == null ? null : eventToStep(event);
         if (step) {
             // Capped: only a sentence is ever derived from it (the last argument of a read).
