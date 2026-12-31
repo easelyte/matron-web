@@ -311,7 +311,8 @@ export type ShellClient = Pick<
     | "cancelLinkedNumber"
     | "openPathLink"
     | "hasPendingPathLink"
->;
+> &
+    Partial<Pick<MatronJournalClient, "peopleChatAround">>;
 
 /**
  * Why a route could not be shown: `others` is another user's number (the web app shows only the
@@ -322,6 +323,9 @@ export type ApplyFailure = "others" | "none" | "failed" | "server";
 export type ApplyResult = { ok: true } | { ok: false; reason: ApplyFailure | "superseded" };
 
 const CLEAR_SELECTION = { itemId: null, missionId: null, projectId: null, memoryName: null } as const;
+
+const chatKnown = (client: ShellClient, id: string): boolean =>
+    client.getSnapshot().conversations.some((row) => row.id === id) || !!client.peopleChatAround?.(id);
 
 /**
  * Shows `route` through the client's own setters. A route that cannot be shown changes nothing
@@ -337,8 +341,7 @@ export async function applyRoute(
 ): Promise<ApplyResult> {
     switch (route.kind) {
         case "chat": {
-            const known = client.getSnapshot().conversations.some((row) => row.id === route.conversationId);
-            if (!known) return { ok: false, reason: "none" };
+            if (!chatKnown(client, route.conversationId)) return { ok: false, reason: "none" };
             await client.selectConversation(route.conversationId, { suppressNotFound: true });
             return { ok: true };
         }
@@ -787,7 +790,7 @@ export class ShellHistory {
     }
 
     private chatListed(id: string, current: () => boolean): Promise<void> {
-        const listed = (): boolean => this.client.getSnapshot().conversations.some((row) => row.id === id);
+        const listed = (): boolean => chatKnown(this.client, id);
         const synced = (): boolean => this.onlineAt !== undefined && Date.now() - this.onlineAt >= CHAT_SYNC_GRACE_MS;
         if (listed() || synced()) return Promise.resolve();
         const startedAt = Date.now();

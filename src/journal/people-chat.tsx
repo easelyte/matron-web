@@ -25,10 +25,12 @@ import { Portrait } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
 import { rememberedTo } from "./people-mention-drafts";
+import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
+import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
-import { HeaderShell, MessageTime } from "./components";
+import { HeaderShell, MessageTime, type TimelineRow } from "./components";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import { MarkdownBody, RichTextContext } from "./markdown";
 import { DeviceSheet } from "./DevicesSettings";
@@ -56,6 +58,7 @@ import {
     readersLine,
     unansweredAsk,
 } from "./people-chat-to";
+import { isOperatorEvent, type Turn } from "./turn-assembly";
 import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
@@ -72,6 +75,10 @@ export interface PeopleTimeline {
     pending(message: PendingMessage, key: string): React.ReactNode;
     /** `open` is whether the row shows its messages, or the one message that opens it. */
     fold(row: { events: JournalEvent[]; key: string }, open: boolean | number | undefined): React.ReactNode;
+    /** The session of the reader's own agent, once there is one, and its work between the messages. */
+    session?: Conversation;
+    turns(events: readonly JournalEvent[]): Turn[];
+    place(chat: TimelineRow[], work: TimelineRow[]): TimelineRow[];
 }
 
 export interface PeopleComposer {
@@ -81,6 +88,8 @@ export interface PeopleComposer {
     picker: PeoplePickerProps;
     disabledReason?: string;
     sendBlocked: boolean;
+    /** The reader's own agent works on something now. */
+    running: boolean;
 }
 
 export function PeopleSection({
@@ -220,20 +229,33 @@ function MessageText({ body, mentions, id }: { body: string; mentions: unknown; 
 const ANSWER_LIMIT = 35 * 60_000;
 
 /** Under a message to the reader's own agent until something answers it. One timer, for the moment the words change. */
-function AgentWait({ since, name, peer }: { since: number; name: string; peer: string }) {
+function AgentWait({
+    since,
+    name,
+    peer,
+    starting,
+}: {
+    since: number;
+    name: string;
+    peer: string;
+    /** Its session shows the rest, so nothing here runs out. */
+    starting: boolean;
+}) {
     const [, setLapsed] = useState(false);
     const left = since + ANSWER_LIMIT - Date.now();
-    const waiting = left > 0;
+    const waiting = starting || left > 0;
     useEffect(() => {
-        if (!waiting) return;
+        if (!waiting || starting) return;
         const timer = setTimeout(() => setLapsed(true), since + ANSWER_LIMIT - Date.now());
         return () => clearTimeout(timer);
-    }, [since, waiting]);
+    }, [since, waiting, starting]);
     return (
         <span className="mj_SendingLabel">
-            {waiting
-                ? `Waiting for ${name}…`
-                : `${capitalised(name)} didn't answer. Send it again, or tap Talk to ${peer}.`}
+            {starting
+                ? `${capitalised(name)} is starting…`
+                : waiting
+                  ? `Waiting for ${name}…`
+                  : `${capitalised(name)} didn't answer. Send it again, or tap Talk to ${peer}.`}
         </span>
     );
 }
@@ -252,6 +274,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     closed,
     continuation,
     waiting,
+    starting,
     reply,
 }: {
     chat: PeopleChat;
@@ -261,6 +284,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     closed: boolean;
     continuation: boolean;
     waiting: boolean;
+    starting: boolean;
     /** Switches the box to the other person; `undo` takes that back. Absent when it can't. */
     reply?: (undo?: boolean) => void;
 }) {
@@ -317,7 +341,9 @@ const PeopleMessage = React.memo(function PeopleMessage({
                     {forPeer && author.agent && author.mine && (
                         <span className="mj_SendingLabel mj_PeopleNote">{peer} gets a notification</span>
                     )}
-                    {waiting && <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} />}
+                    {waiting && (
+                        <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} starting={starting} />
+                    )}
                 </>
             }
         >
@@ -438,7 +464,13 @@ export function PeopleScreen({
     state: ClientState;
     reloadDraft: (convoId: string) => void;
     draftRevisions: React.RefObject<Map<string, number>>;
-    render: (header: React.ReactNode, timeline: PeopleTimeline, composer: PeopleComposer) => React.ReactNode;
+    render: (
+        header: React.ReactNode,
+        timeline: PeopleTimeline,
+        composer: PeopleComposer,
+        /** What the timeline draws from. */
+        state: ClientState,
+    ) => React.ReactNode;
 }) {
     const [busy, setBusy] = useState<Action>();
     const pending = useRef(false);
@@ -468,6 +500,11 @@ export function PeopleScreen({
     const working = available && state.peopleChatWork === true;
     const { link } = current;
     const session = state.session;
+    const skin = useChatsSkin();
+    const own = useOwnSession(client, state, current);
+    const hasSession = !!own;
+    const { convo: ownConvo, running = false } = own ?? {};
+    const shown = own?.state ?? state;
     useEffect(() => {
         if (!session) return;
         const events = firstMessageDraftEvents(session);
@@ -621,10 +658,16 @@ export function PeopleScreen({
     const replyRef = useRef<(undo?: boolean) => void>(null);
     const reply = useCallback((undo?: boolean) => replyRef.current?.(undo), []);
     const canReply = addressed && !disabledReason;
-    const waitingSeq = useMemo(
-        () => (addressed && current.state === "open" ? unansweredAsk(state.events)?.seq : undefined),
-        [addressed, current.state, state.events],
-    );
+    const waitingSeq = useMemo(() => {
+        const seq = addressed && current.state === "open" ? unansweredAsk(state.events)?.seq : undefined;
+        // The first thing its session does, or says about itself, takes the place of the wait.
+        const live =
+            running ||
+            shown.events.some(
+                (event) => event.seq > (seq ?? 0) && event.convo_id !== chat.convo_id && !isOperatorEvent(event),
+            );
+        return live ? undefined : seq;
+    }, [addressed, current.state, state.events, shown.events, running, chat.convo_id]);
     const label = `Message ${to === "own" ? ownAgentName(current) : peer.name}`;
     const mine = current.agents.find((agent) => agent.mine);
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
@@ -694,6 +737,7 @@ export function PeopleScreen({
                     event={event}
                     continuation={continuation}
                     waiting={event.seq === waitingSeq}
+                    starting={hasSession}
                     reply={canReply ? reply : undefined}
                 />
             );
@@ -705,14 +749,27 @@ export function PeopleScreen({
             work !== undefined && !!(workLine(event) || finishedWork(event));
         const continues: PeopleTimeline["continues"] = (previous, event) =>
             !drawnApart(previous) && !drawnApart(event) && heading(previous) === heading(event);
+        const shows: PeopleTimeline["visible"] = (event) =>
+            event.convo_id === current.convo_id &&
+            !lines?.hidden.has(event.seq) &&
+            ((visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
+                (available && isPeopleCardMarker(event) && event.payload.action === "created") ||
+                (work !== undefined && isWorkCard(event)));
         return {
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
-            visible: (event) =>
-                !lines?.hidden.has(event.seq) &&
-                ((visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
-                    (available && isPeopleCardMarker(event) && event.payload.action === "created") ||
-                    (work !== undefined && isWorkCard(event))),
+            visible: shows,
             folds,
+            session: ownConvo,
+            turns: (events) =>
+                hasSession
+                    ? sessionTurns(events, current.convo_id, (event) => shows(event) && !folds(event), running, skin)
+                    : [],
+            place: (chatRows, workRows) =>
+                placeTurns(
+                    chatRows,
+                    workRows,
+                    skin && ((rows) => skin.groupTimelineRows(rows, shown.events, shown.events, client, running)),
+                ),
             announce: (event) => {
                 if (folds(event) || typeof event.payload.body !== "string") return;
                 const line = work && workLine(event);
@@ -749,7 +806,24 @@ export function PeopleScreen({
                 );
             },
         };
-    }, [current, invited, available, closedCards, client, online, waitingSeq, canReply, reply, work, lines]);
+    }, [
+        current,
+        invited,
+        available,
+        closedCards,
+        client,
+        online,
+        waitingSeq,
+        canReply,
+        reply,
+        work,
+        lines,
+        hasSession,
+        ownConvo,
+        running,
+        shown.events,
+        skin,
+    ]);
 
     const chatContent = render(
         <>
@@ -866,7 +940,9 @@ export function PeopleScreen({
             disabledReason,
             // Text for the own agent waits for a journal that can say so.
             sendBlocked: !!disabledReason || !online || !available || (!addressed && to === "own"),
+            running,
         },
+        shown,
     );
     return (
         <div className="mj_PeopleLayout" data-panel={available && desktopOpen ? "" : undefined}>

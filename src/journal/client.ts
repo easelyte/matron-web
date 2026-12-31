@@ -1885,7 +1885,14 @@ export class MatronJournalClient {
             // Defensive parse: the /search producer is a separate service, so guard against a
             // version-skewed or malformed success (hits not an array, a hit missing fields) rather
             // than letting it crash the render. A non-conforming payload degrades to "no results".
-            this.patch({ messageSearch: { query, hits: sanitizeSearchHits(response), loading: false, failed: false } });
+            this.patch({
+                messageSearch: {
+                    query,
+                    hits: this.outsidePeopleChats(sanitizeSearchHits(response)),
+                    loading: false,
+                    failed: false,
+                },
+            });
         } catch {
             if (seq !== this.searchSeq) return;
             this.patch({ messageSearch: { query, hits: [], loading: false, failed: true } });
@@ -1940,6 +1947,11 @@ export class MatronJournalClient {
         return request;
     }
 
+    private outsidePeopleChats<T extends { convo_id: string }>(hits: T[]): T[] {
+        const inside = new Set(this.peopleSessions().map(({ id }) => id));
+        return hits.filter((hit) => !inside.has(hit.convo_id));
+    }
+
     /** Opens the Search page; `query`, when given, replaces the text it shows (For you's link). */
     public openSearch(query?: string): void {
         if (query !== undefined && query !== this.state.globalSearchQuery) this.setGlobalSearchQuery(query);
@@ -1989,7 +2001,7 @@ export class MatronJournalClient {
                 globalSearch: {
                     query,
                     results: sanitizeGlobalResults(response),
-                    chats: sanitizeGlobalChats(response),
+                    chats: this.outsidePeopleChats(sanitizeGlobalChats(response)),
                     loading: false,
                     failed: false,
                 },
@@ -2020,6 +2032,7 @@ export class MatronJournalClient {
     ): Promise<void> {
         this.cancelLinkedNumber();
         if (!this.database || !this.state.session) return;
+        conversationId = this.peopleChatAround(conversationId)?.id ?? conversationId;
         // fromRpcCreate is for a room created milliseconds ago by this client's own RPC: it arms
         // the sync watchdog (frames must follow shortly) AND tolerates a young room's 404 on
         // history. suppressNotFound wants only the latter — opening a spawn-created room long
@@ -3573,8 +3586,12 @@ export class MatronJournalClient {
         });
     }
 
-    public sendPromptReply(targetSeq: number, choice?: string, text?: string): boolean {
-        const conversationId = this.state.selectedConversationId;
+    public sendPromptReply(
+        targetSeq: number,
+        choice?: string,
+        text?: string,
+        conversationId = this.state.selectedConversationId,
+    ): boolean {
         if (!conversationId) return false;
         return this.sendPromptReplyIn(conversationId, targetSeq, choice, text);
     }
@@ -3597,7 +3614,7 @@ export class MatronJournalClient {
         return (
             this.state.phase === "signed-in" &&
             this.state.connection === "online" &&
-            this.stagedConvoValid(convoId) &&
+            (this.stagedConvoValid(convoId) || !!this.peopleChatAround(convoId)) &&
             !this.isChildConvo(convoId)
         );
     }
@@ -3786,6 +3803,25 @@ export class MatronJournalClient {
 
     public avatarPreviewStore(create: (load: LoadAvatarPreview) => AvatarPreviewStore): AvatarPreviewStore {
         return (this.avatarPreviews ??= create((id, signal) => this.api?.media(id, true, signal)));
+    }
+
+    /** The sessions behind people chats and their helpers, which `conversations` leaves out. */
+    public peopleSessions(): readonly Conversation[] {
+        return this.database?.peopleSessions ?? [];
+    }
+
+    /** The people chat that `id`, a session behind one or a helper of it, is drawn in. */
+    public peopleChatAround(id: string): Conversation | undefined {
+        const rows = this.peopleSessions();
+        const row = rows.find((candidate) => candidate.id === id);
+        const chat = (row?.people_chat_session ? row : rows.find((parent) => parent.id === row?.parent_convo_id))
+            ?.people_chat_session;
+        return chat ? this.state.conversations.find((candidate) => candidate.people_chat?.id === chat) : undefined;
+    }
+
+    /** What a conversation is doing now, on screen or not. */
+    public liveState(id: string): Pick<ClientState, "activity" | "toolStreams"> {
+        return { activity: this.activities.get(id), toolStreams: { ...this.toolStreams.get(id) } };
     }
 
     public selectedConversation(): Conversation | undefined {
@@ -8881,7 +8917,9 @@ export class MatronJournalClient {
         }
         this.clearHistoryError();
         this.scheduleAck(event.seq);
-        const previous = this.state.conversations.find((conversation) => conversation.id === event.convo_id);
+        const previous = [...this.state.conversations, ...this.peopleSessions()].find(
+            (conversation) => conversation.id === event.convo_id,
+        );
         this.emitLive((listener) => listener.journalEvent?.(event, previous));
 
         this.retireStreamRef(event);
@@ -8921,7 +8959,8 @@ export class MatronJournalClient {
         }
         const applied = await database.applyJournalBatch(events);
         if (this.database !== database) return;
-        const previousRows = new Map(this.state.conversations.map((conversation) => [conversation.id, conversation]));
+        const rows = (): Conversation[] => [...this.state.conversations, ...this.peopleSessions()];
+        const previousRows = new Map(rows().map((conversation) => [conversation.id, conversation]));
         const selectedId = this.state.selectedConversationId;
         let refreshConversations = false;
         let abortUploads = false;
@@ -8969,7 +9008,7 @@ export class MatronJournalClient {
             appliedEvents.push(event);
             maxAppliedSeq = Math.max(maxAppliedSeq ?? event.seq, event.seq);
             const previousRow = liveSeen.has(event.convo_id)
-                ? this.state.conversations.find((conversation) => conversation.id === event.convo_id)
+                ? rows().find((conversation) => conversation.id === event.convo_id)
                 : previousRows.get(event.convo_id);
             liveSeen.add(event.convo_id);
             this.emitLive((listener) => listener.journalEvent?.(event, previousRow));
@@ -9098,7 +9137,9 @@ export class MatronJournalClient {
                 this.textStreams.set(convoId, streams);
             }
         }
-        if (convoId === this.state.selectedConversationId) this.refreshEphemeralState(convoId);
+        const open = this.state.selectedConversationId;
+        if (convoId === open) this.refreshEphemeralState(convoId);
+        else if (open && this.peopleChatAround(convoId)?.id === open) this.patch({});
     }
 
     private applyToolStream(frame: JournalEphemeralFrame, convoId: string): void {
@@ -9176,7 +9217,7 @@ export class MatronJournalClient {
         // would strand a dangling 'running' tool card in this.toolStreams. session_state is the
         // persisted, replayed signal — a conversation no longer running has no live tool stream.
         // Mirrors the activity-indicator reconcile so a settled turn cannot leave a pending card.
-        for (const conversation of conversations) {
+        for (const conversation of [...conversations, ...this.peopleSessions()]) {
             if (conversation.session_state !== "running") this.toolStreams.delete(conversation.id);
         }
         this.patch({ conversations: keepUnchangedConversations(this.state.conversations, conversations) });

@@ -644,6 +644,11 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-selected);
 }
 
+/* A helper of the agent here has no chat to open: its work is in the card. */
+[data-look="new"] .mj_PeopleLayout .mj_TurnCard_helperOpen {
+    display: none;
+}
+
 @media (width <= 600px) {
     [data-look="new"] .mj_PeopleLink::after {
         position: absolute;

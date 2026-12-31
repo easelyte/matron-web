@@ -267,6 +267,12 @@ export interface PeopleChatLink {
     work_chat: PeopleWorkChat | null;
 }
 
+export interface PeopleChatSession {
+    convo_id: string | null;
+    state: "ready" | "starting" | "box_off";
+    kind: string;
+}
+
 export interface PeopleChat {
     id: string;
     convo_id: string;
@@ -283,6 +289,8 @@ export interface PeopleChat {
         state?: string;
         box?: string;
         agent_convo_id?: string;
+        /** The session that is the reader's own agent here; its `convo_id` is null until it runs. */
+        session?: PeopleChatSession;
     }[];
     readers?: string[];
     /** Absent while the chat is not linked, or the journal doesn't offer it. */
@@ -321,6 +329,8 @@ export interface Conversation {
     chat_kind?: "people" | null;
     people_chat?: PeopleChat;
     people_chat_agent?: { chat_id: string };
+    /** The people chat this conversation is the session of: drawn inside that chat, and in no list. */
+    people_chat_session?: string;
     /** Journal-created conversation (e.g. People). */
     system?: string | null;
     /** The number of the conversation's current mission (null when none, or one this device may
@@ -546,6 +556,7 @@ export interface JournalControlFrame {
         people_chat?: number;
         people_chat_to?: number;
         people_chat_work?: number;
+        people_chat_session?: number;
     };
     kind: "control";
     op: string;

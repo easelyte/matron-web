@@ -1,0 +1,283 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { JournalApi } from "../api";
+import { MatronApp } from "../components";
+import { MatronJournalClient } from "../client";
+import { JournalDatabase } from "../database";
+import { loadChatsSkin } from "../chats-look";
+import { setAllLooks } from "../look";
+import { mergeEvents } from "../people-session";
+import type { ClientState, Conversation, JournalEvent, PeopleChat } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const now = Date.now();
+const chat: PeopleChat = {
+    id: "pr_test",
+    convo_id: "chat",
+    state: "open",
+    role: "starter",
+    updated_at: 1,
+    people: [
+        { name: "Sam", me: true },
+        { name: "Priya", me: false },
+    ],
+    agents: [
+        {
+            ref: "pa_mine",
+            name: "Claude",
+            label: "Your agent",
+            mine: true,
+            state: "active",
+            session: { convo_id: "work", state: "ready", kind: "claude" },
+        },
+        { ref: "r:pa_peer", name: "Priya's agent", mine: false },
+    ],
+};
+const base: Conversation = {
+    id: "chat",
+    title: "Priya",
+    unread_count: 0,
+    snippet: "",
+    session_state: "done",
+    created_at: 1,
+    last_seq: 1,
+    read_up_to_seq: 1,
+};
+const row: Conversation = { ...base, chat_kind: "people", people_chat: chat };
+const sessionRow = (session_state = "done"): Conversation => ({
+    ...base,
+    id: "work",
+    title: "Chat with Priya",
+    session_state,
+    people_chat_session: chat.id,
+});
+
+const event = (
+    seq: number,
+    sender: string,
+    body: string,
+    payload: JournalEvent["payload"] = {},
+    type = "text",
+    convo_id = "chat",
+): JournalEvent => ({ seq, ts: now + seq, convo_id, type, sender, payload: { body, ...payload } }) as JournalEvent;
+const work = (seq: number, type: string, payload: JournalEvent["payload"], sender = "agent:claude"): JournalEvent =>
+    event(seq, sender, "", payload, type, "work");
+const ask = event(1, "user:Sam", "make a plan", { to: "own" });
+const told = work(2, "text", { body: "make a plan", people_chat_work: { v: 2, work_id: "cw_1" } }, "user:Sam");
+const ran = (seq: number, command: string): JournalEvent => work(seq, "tool_output", { command, exit_code: 0 });
+const post = event(20, "agent:chat", "Here's the plan.", { to: "own", agent_ref: "pa_mine" });
+
+let close: (() => Promise<void>) | undefined;
+beforeAll(async () => void (await loadChatsSkin()));
+beforeEach(() => setAllLooks("new"));
+afterEach(async () => {
+    await close?.();
+    close = undefined;
+    setAllLooks("current");
+    localStorage.clear();
+    jest.restoreAllMocks();
+});
+
+async function open(
+    events: JournalEvent[],
+    session: { events?: JournalEvent[]; state?: string; rows?: Conversation[] } = {},
+    overrides: Partial<ClientState> = {},
+    people: Partial<PeopleChat> = {},
+) {
+    const node = document.createElement("div");
+    document.body.append(node);
+    const root = createRoot(node);
+    const client = new MatronJournalClient();
+    const internal = client as unknown as { state: ClientState; patch(patch: Partial<ClientState>): void };
+    jest.spyOn(client, "canReadTimeline", "get").mockReturnValue(true);
+    let rows = session.rows ?? [sessionRow(session.state)];
+    let stored = session.events ?? [];
+    jest.spyOn(client, "peopleSessions").mockImplementation(() => rows);
+    const read = jest
+        .spyOn(client, "conversationEvents")
+        .mockImplementation(async (id) => (id === "work" ? stored : []));
+    const live = jest.spyOn(client, "liveState").mockReturnValue({ activity: undefined, toolStreams: {} });
+    internal.state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        connection: "online",
+        peopleChatEnabled: true,
+        peopleChatTo: true,
+        features: { people_chat_session: 1 },
+        conversations: [{ ...row, people_chat: { ...chat, ...people } }],
+        selectedConversationId: row.id,
+        session: { serverUrl: "https://work.test", token: "test", username: "Sam", userId: 1, deviceId: 1 },
+        events,
+        ...overrides,
+    };
+    const request = jest.spyOn(JournalApi.prototype, "request");
+    const respond = (body: unknown): void =>
+        void request.mockResolvedValue({ body: new TextEncoder().encode(JSON.stringify(body)) } as never);
+    respond({ seq: 40 });
+    const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    await act(async () => root.render(<MatronApp client={client} />));
+    await settle();
+    close = async () => {
+        await act(async () => root.unmount());
+        node.remove();
+    };
+    const button = (name: string, from: ParentNode = document) =>
+        [...from.querySelectorAll<HTMLButtonElement>("button")].find(
+            (item) => (item.getAttribute("aria-label") ?? item.textContent) === name,
+        );
+    return {
+        node,
+        client,
+        read,
+        live,
+        request,
+        respond,
+        button,
+        settle,
+        patch: (patch: Partial<ClientState>) => act(async () => internal.patch(patch)),
+        works: async (events: JournalEvent[], state = "done") => {
+            stored = events;
+            rows = [{ ...sessionRow(state), last_seq: events.at(-1)?.seq ?? 1 }];
+            await act(async () => internal.patch({}));
+            await settle();
+        },
+        press: async (name: string, from?: ParentNode) => {
+            const found = button(name, from);
+            if (!found) throw new Error(`Missing button: ${name}`);
+            await act(async () => found.click());
+            await settle();
+        },
+        /** The rows of the timeline, by what they are. */
+        rows: () =>
+            [...node.querySelectorAll(".mj_ChatView_messageList > li")]
+                .filter((item) => !item.matches(".mj_TimelineSpacer, .mj_DateDivider, .mj_HistoryRow"))
+                .map((item) => item.querySelector(".mn_StepsCard")?.textContent ?? item.textContent ?? ""),
+        timeline: () => node.querySelector(".mj_ChatView_timeline")?.textContent ?? "",
+    };
+}
+
+test("two conversations merge into one order, whatever their times", () => {
+    const one = event(1, "user:Sam", "a");
+    const same = (seq: number, convo: string) => ({ ...event(seq, "agent:x", "", {}, "diff", convo), ts: now });
+    const merged = mergeEvents([one, same(4, "chat")], [same(5, "work"), same(3, "work"), same(3, "work")]);
+    expect(merged.map(({ seq }) => seq)).toEqual([1, 3, 4, 5]);
+    // Work from before the messages on screen waits until those are loaded too.
+    expect(mergeEvents([same(4, "chat")], [same(3, "work")]).map(({ seq }) => seq)).toEqual([4]);
+});
+
+test("the steps stand between the messages they were done for, and the session's own words nowhere", async () => {
+    const view = await open([ask, post, event(30, "user:Sam", "shorter", { to: "own" })], {
+        events: [
+            told,
+            ran(3, "cat notes.md"),
+            ran(4, "npm test"),
+            work(5, "text", { body: "I wrote the plan and posted it." }),
+            work(31, "text", { body: "shorter" }, "user:Sam"),
+            ran(32, "sed -i s/a/b/ plan.md"),
+        ],
+    });
+    const rows = view.rows();
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toContain("make a plan");
+    expect(rows[1]).toContain("2 steps");
+    expect(rows[2]).toContain("Here's the plan.");
+    expect(rows[3]).toContain("shorter");
+    expect(rows[4]).toContain("1 step");
+    expect(view.timeline()).not.toContain("I wrote the plan and posted it.");
+    expect(view.timeline().match(/make a plan/g)).toHaveLength(1);
+});
+
+test("the wait says the agent is starting, until its session does something", async () => {
+    const view = await open([ask], { events: [told] });
+    expect(view.timeline()).toContain("Claude is starting…");
+    await view.works([told], "running");
+    expect(view.timeline()).not.toContain("Claude is starting…");
+    expect(view.node.querySelector("[data-spec='chat.activity']")).not.toBeNull();
+    expect(view.node.querySelector(".mj_Composer_wrapper[data-running]")).not.toBeNull();
+});
+
+test("Stop goes to the session, not to the other person", async () => {
+    const view = await open([ask], { events: [told], state: "running" });
+    const send = jest.spyOn(view.client, "sendMessage").mockResolvedValue(true);
+    await view.press("Stop the current turn");
+    expect(send).toHaveBeenCalledWith("!esc", "work");
+});
+
+test("a question is answered in the session", async () => {
+    const view = await open([ask], {
+        events: [told, work(3, "prompt", { question: "Which prices?", options: ["Old", "New"] })],
+        state: "waiting",
+    });
+    const reply = jest.spyOn(view.client, "sendPromptReply").mockReturnValue(true);
+    expect(view.timeline()).toContain("Which prices?");
+    await view.press("New");
+    expect(reply).toHaveBeenCalledWith(3, "New", undefined, "work");
+});
+
+test("a message the agent will read later waits on the normal card, which answers the session", async () => {
+    const queued = work(3, "prompt", {
+        kind: "queued_release",
+        prompt_id: "pr_1",
+        items: [{ id: "pr_1::0", text: "Make it shorter." }],
+        actions: [
+            { id: "send", label: "Send now", intent: "primary" },
+            { id: "cancel", label: "Cancel", intent: "neutral" },
+        ],
+    });
+    const view = await open([ask], { events: [told, queued], state: "running" });
+    const sent = jest.fn().mockReturnValue(true);
+    Object.assign(view.client, { connection: { send: sent } });
+    expect(view.timeline()).toContain("Make it shorter.");
+    await view.press("Send now");
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ convo_id: "work", target_seq: 3, choice: "send" }));
+    Object.assign(view.client, { connection: undefined });
+});
+
+test("without the switch, or before the agent is set up, the chat stays as it was", async () => {
+    const work = { events: [told, ran(3, "ls")], state: "running" };
+    const off = await open([ask], work, { features: {} });
+    expect(off.timeline()).toContain("Waiting for Claude…");
+    expect(off.rows()).toHaveLength(1);
+    expect(off.read).not.toHaveBeenCalled();
+    expect(off.button("Stop the current turn")).toBeUndefined();
+    await close?.();
+    const agents = [{ ref: "pa_mine", name: "Claude", mine: true, state: "unavailable" }];
+    const none = await open([ask], work, {}, { agents });
+    expect(none.rows()).toHaveLength(1);
+});
+
+test("a session and its helpers are in no list, and a link to one opens its chat", async () => {
+    const all = [row, sessionRow(), { ...base, id: "work:sub:1", parent_convo_id: "work" }, { ...base, id: "other" }];
+    const request = { result: all } as never;
+    const store = {
+        transaction: () => ({
+            objectStore: () => ({
+                getAll: () => {
+                    queueMicrotask(() => (request as { onsuccess?: () => void }).onsuccess?.());
+                    return request;
+                },
+            }),
+            set oncomplete(done: () => void) {
+                queueMicrotask(done);
+            },
+        }),
+    };
+    const database = Object.create(JournalDatabase.prototype) as JournalDatabase;
+    Object.assign(database, { database: store, peopleSessions: [] });
+    expect((await database.conversations()).map(({ id }) => id).sort()).toEqual(["chat", "other"]);
+    expect(database.peopleSessions.map(({ id }) => id)).toEqual(["work", "work:sub:1"]);
+
+    const view = await open([ask], { rows: database.peopleSessions });
+    expect(view.client.peopleChatAround("work")?.id).toBe("chat");
+    expect(view.client.peopleChatAround("work:sub:1")?.id).toBe("chat");
+    expect(view.client.peopleChatAround("other")).toBeUndefined();
+});

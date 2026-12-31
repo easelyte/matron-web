@@ -5333,7 +5333,7 @@ function PromptCard({
     const disabled = resolved || pending;
     const answer = (choice?: string, text?: string): void => {
         if (disabled) return;
-        if (client.sendPromptReply(event.seq, choice, text)) {
+        if (client.sendPromptReply(event.seq, choice, text, event.convo_id)) {
             setLocallyAnswered(true);
             setConfirmationTimedOut(false);
         }
@@ -7996,7 +7996,7 @@ function useMinDisplayDuration(active: boolean): boolean {
     return active || held;
 }
 
-type TimelineRow =
+export type TimelineRow =
     | { key: string; kind: "divider"; timestamp: number }
     | {
           key: string;
@@ -8326,41 +8326,45 @@ function Timeline({
         return out;
     }, [timeline, state.selectedConversationId, zone, people]);
     const queueEvents = state.events;
-    const sessionRunning = !people && client.selectedConversation()?.session_state === "running";
+    // In a people chat: the session of the reader's own agent, whose work is drawn between the messages.
+    const working = people ? people.session : client.selectedConversation();
+    const sessionState = working?.session_state;
+    const sessionRunning = sessionState === "running";
     // Inside a helper's own thread the turn's steps read as headlines (AgentTurnRow).
     const selectedForHeadlines = client.selectedConversation();
     const helperWorker =
         selectedForHeadlines && isSubChat(selectedForHeadlines) ? workerKind(selectedForHeadlines) : undefined;
     const helperThread = useMemo(() => (helperWorker === undefined ? null : { worker: helperWorker }), [helperWorker]);
-    const sessionState = client.selectedConversation()?.session_state;
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
         () =>
-            showTheWork || people
-                ? []
-                : assembleTurns(
-                      visibleEvents,
-                      chatsSkin && ((event) => chatsSkin.quietSystemEvent(event, batchQuiet)),
-                      chatsSkin?.mediaMessage,
-                      quietPlan && ((event) => quietPlan.folded.has(event.seq)),
-                      batchQuiet,
-                  ),
-        [showTheWork, visibleEvents, chatsSkin, quietPlan, batchQuiet, people],
+            people
+                ? people.turns(unfoldedEvents)
+                : showTheWork
+                  ? []
+                  : assembleTurns(
+                        visibleEvents,
+                        chatsSkin && ((event) => chatsSkin.quietSystemEvent(event, batchQuiet)),
+                        chatsSkin?.mediaMessage,
+                        quietPlan && ((event) => quietPlan.folded.has(event.seq)),
+                        batchQuiet,
+                    ),
+        [showTheWork, visibleEvents, unfoldedEvents, chatsSkin, quietPlan, batchQuiet, people],
     );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
     // turn — or, with Developer view on, the event — they were started in.
     const helperChildren = useMemo(
-        () => childrenOf(state.conversations, state.selectedConversationId),
-        [state.conversations, state.selectedConversationId],
+        () => childrenOf(state.conversations, people ? working?.id : state.selectedConversationId),
+        [state.conversations, state.selectedConversationId, people, working?.id],
     );
     const turnHelpers = useMemo(
         () =>
-            showTheWork
+            showTheWork && !people
                 ? new Map<string, Conversation[]>()
                 : helpersByTurn(turns, helperChildren, state.hasOlderHistory),
-        [showTheWork, turns, helperChildren, state.hasOlderHistory],
+        [showTheWork, people, turns, helperChildren, state.hasOlderHistory],
     );
     const eventHelpers = useMemo(() => {
         const map = new Map<number, Conversation[]>();
@@ -8490,8 +8494,8 @@ function Timeline({
     const unfoldedRows = useMemo((): TimelineRow[] => {
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
-        if (people) return eventRows;
-        if (showTheWork) {
+        if (people && !turns.length) return eventRows;
+        if (showTheWork && !people) {
             if (eventHelpers.size === 0) return eventRows;
             for (const row of eventRows) {
                 out.push(row);
@@ -8515,7 +8519,7 @@ function Timeline({
             if (
                 quietMode &&
                 (row.kind === "turn"
-                    ? !helperThread && quietTurnEmpty(row.turn)
+                    ? !helperThread && !people && quietTurnEmpty(row.turn)
                     : !quietPlan?.folded.has(row.event.seq) && quietHidden(row.event))
             )
                 return;
@@ -8542,6 +8546,7 @@ function Timeline({
                 lastInSection: !sameSenderAs(next, row),
             });
         });
+        if (people) return people.place(eventRows, out);
         for (const row of eventRows) {
             if (row.kind !== "pending") continue;
             divide(row.message.createdAt);
@@ -8553,6 +8558,7 @@ function Timeline({
         people,
         showTheWork,
         eventRows,
+        turns,
         turnRows,
         eventHelpers,
         state.selectedConversationId,
@@ -9119,13 +9125,8 @@ function Timeline({
         rowHandlers: menu.rowHandlers,
     };
 
-    const stopTurn = !people && !isReadOnly && state.selectedConversationId && (
-        <StopTurnButton
-            key={state.selectedConversationId}
-            client={client}
-            conversationId={state.selectedConversationId}
-            running={sessionRunning}
-        />
+    const stopTurn = !isReadOnly && working && (
+        <StopTurnButton key={working.id} client={client} conversationId={working.id} running={sessionRunning} />
     );
     const jumpToLastOwn = !isFollowingTail && (
         <button
@@ -9187,7 +9188,7 @@ function Timeline({
                                     key={row.key}
                                     {...rowProps}
                                     turn={row.turn}
-                                    header={row.header}
+                                    header={people ? null : row.header}
                                     live={
                                         row.turn === lastTurn
                                             ? lastTurnLive
@@ -9202,7 +9203,8 @@ function Timeline({
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
-                                    quiet={quietMode && !helperThread}
+                                    // The work done for a people chat is all there is to see of it.
+                                    quiet={quietMode && !helperThread && !people}
                                     findMatches={findMatches}
                                 />
                             );
@@ -9915,7 +9917,11 @@ function Composer({
                 className="mj_Composer_wrapper"
                 data-look={chatsSkin ? "new" : undefined}
                 // The new look's working line along the bar runs while the chat's agent works.
-                data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
+                data-running={
+                    chatsSkin && (people?.running ?? client.selectedConversation()?.session_state === "running")
+                        ? ""
+                        : undefined
+                }
             >
                 {dismissError && (
                     <div className="mj_ConnectionError">
@@ -11244,11 +11250,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         draftRevisions={draftRevisions}
                         client={client}
                         state={state}
-                        render={(header, timeline, composer) => (
+                        render={(header, timeline, composer, shown) => (
                             <>
                                 <ChatHeader client={client} state={state} peopleHeader={header} />
                                 {connectionInChat && connectionBanner}
-                                <Timeline client={client} state={state} people={timeline} />
+                                <Timeline client={client} state={shown} people={timeline} />
                                 <Composer
                                     client={client}
                                     state={state}

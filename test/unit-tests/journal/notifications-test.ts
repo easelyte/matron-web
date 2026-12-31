@@ -443,6 +443,27 @@ describe("DesktopNotifier", () => {
         expect(notification.shown).toHaveLength(0);
     });
 
+    it("lets the session behind a people chat ask from that chat, and says nothing else of it", async () => {
+        const { client, notifier, notification } = setup();
+        const chat = conversation("c5", { title: "Priya" });
+        const hidden = conversation("s1", { people_chat_session: "pr_1", session_state: "running" });
+        signedIn(client, { conversations: [chat], selectedConversationId: undefined });
+        client.peopleSessions = () => [hidden];
+        client.peopleChatAround = (id) => (id === "s1" ? chat : undefined);
+        notifier.start();
+        await flush();
+        const arrives = (overrides: Partial<JournalEvent>): void =>
+            (client as unknown as { emitLive(call: (l: LiveListener) => void): void }).emitLive((listener) =>
+                listener.journalEvent?.(event({ convo_id: "s1", ...overrides }), hidden),
+            );
+        arrives({});
+        arrives({ type: "session_status", payload: { state: "waiting" } });
+        expect(notification.shown).toHaveLength(0);
+        arrives({ type: "prompt", payload: { question: "Which one?", options: ["A", "B"] } });
+        expect(notification.shown).toHaveLength(1);
+        expect(notification.shown[0].options).toMatchObject({ body: "? Which one?", tag: "matron:c5" });
+    });
+
     it("follows the journal's settings: mode, Coordinator, mutes and the device level", async () => {
         const api: Api = {
             notifySettings: jest.fn().mockResolvedValue({
