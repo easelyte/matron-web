@@ -256,6 +256,8 @@ export interface PeopleChat {
     /** How much the reader's own agent may do here. At "strict" it takes no messages of the other person. Absent from
      *  older journals. */
     level?: string;
+    /** The three options in force in this chat, when the journal sends them. */
+    limits?: PeopleChatMix;
     updated_at: number;
 }
 
@@ -520,6 +522,7 @@ export interface JournalControlFrame {
         people_chat?: number;
         people_chat_to?: number;
         people_chat_session?: number;
+        people_chat_settings?: number;
     };
     kind: "control";
     op: string;
@@ -924,6 +927,10 @@ export interface ClientState {
     documentTarget?: { doc: string; chat: string; done: (found?: boolean) => boolean };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
+    /** The journal has the People chats safety options (`features.people_chat_settings`). */
+    peopleChatSettings?: boolean;
+    /** The last failed save of those options (the choice has already gone back). */
+    peopleChatError?: string;
     /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */
     peopleChatTo?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
@@ -1232,6 +1239,20 @@ export interface UserSettings {
     auto_approve_coordinator_spawns?: boolean;
     /** Media blob id, null for the default picture, absent on older journals. */
     coordinator_avatar?: string | null;
+    /** How much the person's agent may do in people chats; absent on a journal without the setting. */
+    people_chat?: PeopleChatMix;
+    /** Read only: the names of the contacts the setting covers. Every other chat is strict. */
+    people_chat_with?: string[];
+}
+
+/** The three safety options, saved and read together. */
+export interface PeopleChatMix {
+    /** What the reader's agent may do when the reader asks it. */
+    own: "anything" | "asks" | "files";
+    /** What it may do when the other person asks. */
+    theirs: "files" | "never";
+    /** Whether it posts to the chat by itself or after the reader's OK. */
+    posts: "itself" | "ok";
 }
 
 /**

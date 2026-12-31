@@ -60,7 +60,14 @@ afterEach(async () => {
 });
 
 /** `answers` are what the journal says to each answer in turn; `asks` is what waits, kept as it would. */
-async function open(events: JournalEvent[], asks: number[], on = true, long: number[] = [], level?: string) {
+async function open(
+    events: JournalEvent[],
+    asks: number[],
+    on = true,
+    long: number[] = [],
+    level?: string,
+    { limits, theirs }: { limits?: PeopleChat["limits"]; theirs?: "files" | "never" } = {},
+) {
     const node = document.createElement("div");
     document.body.append(node);
     const root = createRoot(node);
@@ -71,6 +78,7 @@ async function open(events: JournalEvent[], asks: number[], on = true, long: num
     const view = (): PeopleChat => ({
         ...chat,
         ...(level && { level }),
+        ...(limits && { limits }),
         asks: waiting.map((seq) => ({ seq, ...(long.includes(seq) && { too_long: true }) })),
     });
     const row = {
@@ -96,6 +104,7 @@ async function open(events: JournalEvent[], asks: number[], on = true, long: num
         selectedConversationId: row.id,
         session: { serverUrl: "https://work.test", token: "test", username: "Sam", userId: 1, deviceId: 1 },
         events,
+        ...(theirs && { userSettings: { notices: true, people_chat: { own: "anything", theirs, posts: "itself" } } }),
     };
     const fail = { code: "" };
     const answered: unknown[] = [];
@@ -277,6 +286,25 @@ test("the menu offers nothing to an agent that takes no messages of theirs", asy
     wide.fail.code = "strict";
     await wide.press("Let Claude do this");
     expect(document.body.textContent).toContain("In this chat Claude only takes requests from you.");
+});
+
+test("the message menu follows what the other person may ask for", async () => {
+    // A mix whose level reads strict while their requests are still taken.
+    const mixed = await open([hers(1, "Could we add photos?")], [], true, [], "strict", {
+        limits: { own: "files", theirs: "files", posts: "itself" },
+    });
+    expect(await mixed.menu(1)).toContain("Let Claude do this");
+});
+
+test("no menu for their request when they may not ask, here or on another device", async () => {
+    const limited = await open([hers(1, "Could we add photos?")], [], true, [], "open", {
+        limits: { own: "anything", theirs: "never", posts: "itself" },
+    });
+    expect(await limited.menu(1)).not.toContain("Let Claude do this");
+    await close?.();
+    // The reader's own setting, before the chat has been sent again.
+    const mine = await open([hers(1, "Could we add photos?")], [], true, [], "open", { theirs: "never" });
+    expect(await mine.menu(1)).not.toContain("Let Claude do this");
 });
 
 test("without a session of the reader's own agent there is no card and no menu", async () => {

@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
-import type { PeopleChat, PeopleFile } from "./types";
+import type { PeopleChat, PeopleChatMix, PeopleFile } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -8645,7 +8645,11 @@ export class MatronJournalClient {
         const peopleChatEnabled = flags.people_chat === 1;
         const features: Partial<ClientState> = {
             features: hello?.features,
-            ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
+            ...(hello && {
+                peopleChatEnabled,
+                peopleChatTo: flags.people_chat_to === 1,
+                peopleChatSettings: !!flags.people_chat_settings,
+            }),
             docsEnabled: flags.docs === true,
             projectShareEnabled: flags.project_share_v1 === true,
             docsShareEnabled: flags.docs_share_v1 === true,
@@ -9779,6 +9783,8 @@ const SETTING_ERRORS = {
     auto_archive_days: "autoArchiveError",
     auto_approve_coordinator_spawns: "spawnApprovalError",
     coordinator_avatar: "coordinatorAvatarError",
+    people_chat: "peopleChatError",
+    people_chat_with: "peopleChatError",
 } as const satisfies Record<keyof UserSettings, keyof ClientState>;
 
 const zeroSettingGens = (): Record<keyof UserSettings, number> =>
@@ -9815,6 +9821,22 @@ const emptySettingsWrites = (): Record<"spawnApproval" | "other", Promise<unknow
 /** The label of a notice's one-tap answer; the journal closes the notice when it is tapped. */
 const SEEN_ACTION = "Seen";
 
+const parseNames = (raw: unknown): string[] =>
+    Array.isArray(raw) ? raw.filter((name): name is string => typeof name === "string" && !!name.trim()) : [];
+
+/** Nothing stored is Open; a value that is unreadable or only half there is Strict. */
+function parsePeopleChatMix(raw: unknown): PeopleChatMix {
+    if (raw === null) return { own: "anything", theirs: "files", posts: "itself" };
+    const { own, theirs, posts } = (raw ?? {}) as Partial<Record<keyof PeopleChatMix, unknown>>;
+    if (
+        (own === "anything" || own === "asks" || own === "files") &&
+        (theirs === "files" || theirs === "never") &&
+        (posts === "itself" || posts === "ok")
+    )
+        return { own, theirs, posts };
+    return { own: "files", theirs: "never", posts: "ok" };
+}
+
 /** GET/PATCH /settings or a settings frame. Only a boolean `notices` may flip the switch.
  *  Older journals omit optional fields, so a missing key leaves its last known value alone. */
 function parseUserSettings(raw: unknown): UserSettings | null {
@@ -9826,6 +9848,8 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         coordinator_avatar: avatar,
         display_mode: mode,
         time_zone: zone,
+        people_chat: mix,
+        people_chat_with: covered,
     } = raw as Partial<Record<keyof UserSettings, unknown>>;
     if (typeof notices !== "boolean") return null;
     return {
@@ -9836,5 +9860,8 @@ function parseUserSettings(raw: unknown): UserSettings | null {
         ...(typeof spawns === "boolean" ? { auto_approve_coordinator_spawns: spawns } : {}),
         ...(typeof days === "number" && Number.isInteger(days) && days >= 0 ? { auto_archive_days: days } : {}),
         ...(avatar === null || (typeof avatar === "string" && avatar.trim()) ? { coordinator_avatar: avatar } : {}),
+        ...("people_chat" in raw ? { people_chat: parsePeopleChatMix(mix) } : {}),
+        // Anything but a list of names covers nobody.
+        ...("people_chat_with" in raw ? { people_chat_with: parseNames(covered) } : {}),
     };
 }

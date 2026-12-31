@@ -13,6 +13,16 @@ import { agentName, peerOf } from "./people-chat-model";
 import { Portrait } from "./people-portrait";
 import type { JournalEvent, PeopleChat, Session } from "./types";
 
+/** What the reader's own agent may do in this chat, in one sentence: the option in force, else
+ *  the level (a journal that sends neither had no levels, and the agent did anything). */
+function ownWork(chat: PeopleChat, name: string): string {
+    const own =
+        chat.limits?.own ?? (chat.level === "strict" ? "files" : chat.level === "careful" ? "asks" : "anything");
+    if (own === "files") return `${name} works with documents and files only.`;
+    const can = own === "asks" ? "asks you before a command or the web" : "can work as in your other chats";
+    return `${name} ${can}. If it uses your mail, memories or other chats, you see the answer first.`;
+}
+
 export function PeopleChatPanel({
     chat,
     agents,
@@ -76,7 +86,7 @@ export function PeopleChatPanel({
                                     {addressed
                                         ? agent.mine
                                             ? hasSession
-                                                ? `Gets what you write unless you tap ${peer}. ${name} can work as in your other chats. If it uses your mail, memories or other chats, you see the answer first. ${peer} can read everything it posts.`
+                                                ? `Gets what you write unless you tap ${peer}. ${ownWork(chat, name)} ${peer} can read everything it posts.`
                                                 : `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
                                             : hasSession
                                               ? `${peer}'s agent does things for you only when ${peer} says yes.`

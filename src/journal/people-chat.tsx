@@ -70,7 +70,15 @@ import {
     unansweredAsk,
 } from "./people-chat-to";
 import { isOperatorEvent, type Turn } from "./turn-assembly";
-import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
+import type {
+    ClientState,
+    Conversation,
+    JournalEvent,
+    MessageTo,
+    PendingMessage,
+    PeopleChat,
+    PeopleChatMix,
+} from "./types";
 import "./people-chat.pcss";
 
 type Action = "open" | "not_now" | "block" | "retry" | "end";
@@ -575,6 +583,14 @@ function endsDocs(docs: PeopleDocs["byId"], peer: string): string {
 }
 
 const switchedOff = "People chats are turned off on this Matron.";
+
+/** Whether the reader's agent takes the other person's messages here: what is in force in this
+ *  chat, and the reader's own "never", which stands before the chat is sent again. A journal that
+ *  sends no options says it with the level. */
+function takesTheirRequests(chat: PeopleChat, own: PeopleChatMix | undefined): boolean {
+    if (own?.theirs === "never") return false;
+    return chat.limits ? chat.limits.theirs !== "never" : chat.level !== "strict";
+}
 
 export function PeopleScreen({
     chat,
@@ -1156,7 +1172,7 @@ export function PeopleScreen({
                     menu={menu}
                     newLook
                     first={
-                        current.level === "strict"
+                        !takesTheirRequests(current, state.userSettings?.people_chat)
                             ? undefined
                             : {
                                   label: `Let ${ownAgentName(current)} do this`,

@@ -542,3 +542,26 @@ test("a line about the work ends the wait for the message it is about, for no ot
         "Claude couldn't finish this.",
     );
 });
+
+test.each([
+    ["anything", {}, "can work as in your other chats. If it uses your mail"],
+    ["anything", { level: "open" }, "can work as in your other chats. If it uses your mail"],
+    ["asks first", { level: "careful" }, "asks you before a command or the web. If it uses your mail"],
+    ["documents and files", { level: "strict" }, "works with documents and files only."],
+    // What is in force for this chat says it better than the level, which reads strict for a mix.
+    [
+        "the options over the level",
+        { level: "strict", limits: { own: "asks", theirs: "never", posts: "itself" } },
+        "asks you before a command or the web.",
+    ],
+] as const)("the details say what the agent may do in this chat: %s", async (_, inForce, sentence) => {
+    for (const name of ["Claude", "Codex"]) {
+        const mine = { ...chat.agents[0], name };
+        const view = await open([ask], {}, {}, { ...inForce, agents: [mine, chat.agents[1]] });
+        const details = view.node.querySelector(".mj_PeoplePanel")!.textContent;
+        expect(details).toContain(`${name} ${sentence}`);
+        if (sentence.startsWith("works")) expect(details).not.toContain("your mail");
+        await close?.();
+        close = undefined;
+    }
+});
