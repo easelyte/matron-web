@@ -578,6 +578,50 @@ test("a post whose document changed is not sent: the newer one says so and has t
     expect(view.button("Show Priya")).toBeUndefined();
 });
 
+test("a post already sent has no button left on its newer copy", async () => {
+    const again = own(21, { again_of: 20 });
+    const sent = event(22, "user:Sam", "Rent is 900.", { to: "peer", work_shown: 20 });
+    const view = await open([ask, own(20), again, sent], { events: [told] });
+    expect(view.button("Show Priya")).toBeUndefined();
+    expect(view.timeline()).not.toContain("The document changed");
+    // The other way round: sent from the newer one, with the first still on screen.
+    await view.patch({ events: [ask, own(20), again, { ...sent, payload: { ...sent.payload, work_shown: 21 } }] });
+    expect(view.node.querySelector('[data-event-id="20"]')!.textContent).toContain("Shown to Priya");
+});
+
+test("the focus of a tapped button moves to the button of the newer copy", async () => {
+    const view = await open([ask, own(20)], { events: [told] });
+    view.request.mockRejectedValue(refusedShow(21));
+    const show = view.button("Show Priya")!;
+    show.focus();
+    await act(async () => show.click());
+    await view.patch({ events: [ask, own(20), own(21, { again_of: 20 })] });
+    await view.settle();
+    const newer = view.button("Show Priya")!;
+    expect(newer.closest("[data-event-id]")!.getAttribute("data-event-id")).toBe("21");
+    expect(document.activeElement).toBe(newer);
+});
+
+test.each([
+    ["an own unknown level", { level: "paranoid" }],
+    ["an unknown option in force", { limits: { own: "everything", theirs: "files", posts: "itself" } }],
+    ["half the options", { limits: {} }],
+])("what the app doesn't know reads as Strict: %s", async (_, inForce) => {
+    const view = await open([ask], {}, {}, inForce as Partial<PeopleChat>);
+    const details = view.node.querySelector(".mj_PeoplePanel")!.textContent;
+    expect(details).toContain("reads this chat's files and works on its documents, nothing else.");
+    expect(details).not.toContain("can work as in your other chats");
+});
+
+test.each([
+    ["the options", { limits: { own: "anything", theirs: "files", posts: "ok" } }],
+    ["an unknown way of posting", { limits: { own: "anything", theirs: "files", posts: "later" } }],
+    ["the level", { level: "strict" }],
+])("the details say that every post is approved: %s", async (_, inForce) => {
+    const view = await open([ask], {}, {}, inForce as Partial<PeopleChat>);
+    expect(view.node.querySelector(".mj_PeoplePanel")!.textContent).toContain("You approve every post.");
+});
+
 test.each([
     ["anything", {}, "can work as in your other chats. If it uses your mail"],
     ["anything", { level: "open" }, "can work as in your other chats. If it uses your mail"],

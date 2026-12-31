@@ -586,10 +586,11 @@ const switchedOff = "People chats are turned off on this Matron.";
 
 /** Whether the reader's agent takes the other person's messages here: what is in force in this
  *  chat, and the reader's own "never", which stands before the chat is sent again. A journal that
- *  sends no options says it with the level. */
-function takesTheirRequests(chat: PeopleChat, own: PeopleChatMix | undefined): boolean {
-    if (own?.theirs === "never") return false;
-    return chat.limits ? chat.limits.theirs !== "never" : chat.level !== "strict";
+ *  sends no options says it with the level. Only what is known to allow it does. */
+function takesTheirRequests({ limits, level }: PeopleChat, own: PeopleChatMix | undefined): boolean {
+    if (own && own.theirs !== "files") return false;
+    if (limits !== undefined) return limits?.theirs === "files";
+    return level === undefined || level === "open" || level === "careful";
 }
 
 export function PeopleScreen({
@@ -701,17 +702,25 @@ export function PeopleScreen({
         ],
         [state.events],
     );
-    // A post whose document changed is in the chat again (`again_of`): only the newest has the button.
-    const newestPost = useMemo(
-        () => new Map(state.events.filter(isOwnAnswer).map((e) => [e.payload.again_of ?? e.seq, e.seq])),
-        [state.events],
-    );
-    // The newer one a tap was answered with: brought into view once it is here.
-    const [again, setAgain] = useState<number>();
+    // A post whose document changed is in the chat again (`again_of`): only the newest has the button,
+    // and once any of them was sent, all of them were.
+    const [newestPost, sentPosts] = useMemo(() => {
+        const posts = state.events.filter(isOwnAnswer);
+        const first = (e: JournalEvent): unknown => e.payload.again_of ?? e.seq;
+        return [
+            new Map(posts.map((e) => [first(e), e.seq])),
+            new Set([...sentOn, ...posts.filter((e) => sentOn.has(e.seq)).map(first)]),
+        ];
+    }, [state.events, sentOn]);
+    // The newer one a tap was answered with: brought into view once it is here, and given the focus
+    // the tapped button had.
+    const [again, setAgain] = useState<{ seq: number; focus: boolean }>();
     useEffect(() => {
-        const row = again && document.querySelector(`[data-event-id="${again}"]`);
+        const row = again && document.querySelector(`[data-event-id="${again.seq}"]`);
         if (!row) return;
         row.scrollIntoView({ block: "nearest" });
+        if (again.focus && (!document.activeElement || document.activeElement === document.body))
+            row.querySelector<HTMLElement>(".mj_PeopleShow")?.focus({ preventScroll: true });
         setAgain(undefined);
     }, [again, state.events]);
 
@@ -891,15 +900,15 @@ export function PeopleScreen({
                         text={String(event.payload.body ?? "")}
                         peer={peerOf(current).name}
                         used={usedWords(event.payload.used)}
-                        shown={sentOn.has(event.seq)}
+                        shown={sentPosts.has(event.payload.again_of ?? event.seq)}
                         again={event.payload.again_of !== undefined}
                         replaced={newestPost.get(event.payload.again_of ?? event.seq) !== event.seq}
                         show={
                             enabled && current.state === "open"
-                                ? () =>
+                                ? (focus) =>
                                       send("POST", "/show", { seq: event.seq }).catch((error: unknown) => {
                                           if (error instanceof JournalApiError && error.code === "doc_changed")
-                                              setAgain(Number(error.body?.seq));
+                                              setAgain({ seq: Number(error.body?.seq), focus });
                                           throw error;
                                       })
                                 : undefined
@@ -1047,6 +1056,7 @@ export function PeopleScreen({
         answerAsks,
         rowHandlers,
         newestPost,
+        sentPosts,
     ]);
 
     const chatContent = render(

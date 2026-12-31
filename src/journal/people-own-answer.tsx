@@ -83,8 +83,8 @@ export function OwnAnswer({
     used?: string;
     children?: React.ReactNode;
     shown: boolean;
-    /** Sends it on to the other person. Absent when it can't be. */
-    show?: () => Promise<unknown>;
+    /** Sends it on to the other person. Absent when it can't be. `focus`: the button had it. */
+    show?: (focus: boolean) => Promise<unknown>;
     say: (error: unknown) => string;
     /** It is here once more, with the document as it is now. */
     again?: boolean;
@@ -117,13 +117,15 @@ export function OwnAnswer({
                                 {again && <small role="status">{DOC_CHANGED}</small>}
                                 <PillButton
                                     variant="outline"
+                                    className="mj_PeopleShow"
                                     disabled={busy}
-                                    onClick={() =>
+                                    onClick={({ currentTarget }) => {
+                                        const focus = currentTarget === document.activeElement;
                                         tap(async () => {
-                                            await show();
+                                            await show(focus);
                                             setSent(true);
-                                        })
-                                    }
+                                        });
+                                    }}
                                 >
                                     Show {peer}
                                 </PillButton>

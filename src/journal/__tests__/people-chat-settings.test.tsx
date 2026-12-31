@@ -202,6 +202,7 @@ describe("Settings → People chats", () => {
         patchSettings.mockRejectedValueOnce(new Error("The journal is not answering."));
         await openPage();
         await act(async () => radio("strict").click());
+        await pause();
         expect(checked()).toBe("open");
         expect(group().querySelector('[role="alert"]')?.textContent).toBe("The journal is not answering.");
         await act(async () => radio("careful").click());
@@ -223,23 +224,137 @@ describe("Settings → People chats", () => {
         expect(group().textContent).toContain(line);
     });
 
-    it("shows each pick at once and sends them in the order made", async () => {
-        const answers: (() => void)[] = [];
-        patchSettings.mockImplementation(() => new Promise((resolve) => answers.push(() => resolve({ ...journal }))));
+    /** Each PATCH waits to be answered or refused by the test. */
+    const held = (): { answer: (body?: object) => Promise<void>; refuse: () => Promise<void> }[] => {
+        const sent: ReturnType<typeof held> = [];
+        patchSettings.mockImplementation(
+            () =>
+                new Promise((resolve, reject) =>
+                    sent.push({
+                        answer: (body) => act(async () => resolve(body ?? journal)),
+                        refuse: () => act(async () => reject(new Error("The journal is not answering."))),
+                    }),
+                ),
+        );
+        return sent;
+    };
+    /** Longer than a pick of "never" waits. */
+    const pause = (ms = 600): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+    const open_ = (group: string): Promise<void> =>
+        act(async () => q<HTMLButtonElement>(`.mn_SetNav_item[data-group="${group}"]`)!.click());
+    const away = (): Promise<void> => open_("account");
+    const back = (): Promise<void> => open_("peopleChats");
+    const frame = (settings: object): Promise<void> =>
+        act(async () => internal().handleFrame({ kind: "control", op: "settings", settings }));
+    const alert = (): string | undefined => group().querySelector('[role="alert"]')?.textContent ?? undefined;
+    const sentMixes = (): unknown[] => patchSettings.mock.calls.map(([change]) => change.people_chat);
+    const FILES_ONLY_ASKS: PeopleChatMix = { own: "files", theirs: "files", posts: "itself" };
+
+    it("says that a save failed also when the page was left meanwhile", async () => {
+        const sent = held();
         await openPage();
         await act(async () => radio("careful").click());
+        await away();
+        await sent[0].refuse();
+        await back();
+        expect(checked()).toBe("open");
+        expect(alert()).toBe("The journal is not answering.");
+    });
+
+    it("shows the pick still being saved, and keeps one queue, after the page was left", async () => {
+        const sent = held();
+        await openPage();
+        await act(async () => radio("careful").click());
+        await away();
+        await back();
+        expect(checked()).toBe("careful");
+        await act(async () => radio("open").click());
+        expect(patchSettings).toHaveBeenCalledTimes(1);
+        await sent[0].answer();
+        expect(sentMixes()).toEqual([CAREFUL, OPEN]);
+        expect(checked()).toBe("open");
+    });
+
+    it("keeps another device's newer choice that arrived before the answer", async () => {
+        const sent = held();
+        await openPage();
+        await act(async () => radio("careful").click());
+        await frame(answer(OPEN));
+        await sent[0].answer();
+        expect(checked()).toBe("open");
+    });
+
+    it("asks the journal what it holds after a failed save", async () => {
+        const sent = held();
+        await openPage();
+        await act(async () => radio("careful").click());
+        // It took the change, and only the answer was lost.
+        journal = answer(CAREFUL);
+        await sent[0].refuse();
+        expect(checked()).toBe("careful");
+        expect(alert()).toBe("The journal is not answering.");
+    });
+
+    it("goes back to the last saved choice, not the one before it, when the next save fails", async () => {
+        const sent = held();
+        await openPage();
+        await act(async () => radio("careful").click());
+        await sent[0].answer();
+        (internal().api.settings as jest.Mock).mockRejectedValue(new Error("offline"));
+        await act(async () => adjust().click());
+        await choose(select("own"), "files");
+        await sent[1].refuse();
+        expect(checked()).toBe("careful");
+    });
+
+    it("says from the answer itself that the choice waits for an update", async () => {
+        const sent = held();
+        await openPage();
+        await act(async () => radio("careful").click());
+        await sent[0].answer({ ...answer(CAREFUL), people_chat_needs_update: true });
+        expect(group().textContent).toContain("Strict until your computer is updated.");
+    });
+
+    it("sends only the last of the picks made while one is on its way", async () => {
+        const sent = held();
+        await openPage();
+        await act(async () => radio("careful").click());
+        await act(async () => adjust().click());
+        await choose(select("own"), "files");
+        await choose(select("own"), "anything");
+        await sent[0].answer();
+        expect(sentMixes()).toEqual([CAREFUL, OPEN]);
+    });
+
+    it("does not send a never that another pick replaces at once, as arrow keys do", async () => {
+        journal = answer(FILES_ONLY_ASKS);
+        await openPage();
+        expect(checked()).toBe("custom");
         await act(async () => radio("strict").click());
         expect(checked()).toBe("strict");
-        expect(patchSettings).toHaveBeenCalledTimes(1);
-        await act(async () => answers[0]());
-        expect(patchSettings).toHaveBeenCalledTimes(2);
-        expect(checked()).toBe("strict");
-        await act(async () => answers[1]());
-        // Saved, and the journal's own word not here yet: the pick stays.
-        expect(checked()).toBe("strict");
-        const settings = answer(CAREFUL);
-        await act(async () => internal().handleFrame({ kind: "control", op: "settings", settings }));
-        expect(checked()).toBe("careful");
+        await pause(100);
+        await act(async () => radio("careful").click());
+        await pause();
+        expect(sentMixes()).toEqual([CAREFUL]);
+    });
+
+    it("sends a never a moment later, also when the page is left at once", async () => {
+        await openPage();
+        await act(async () => radio("strict").click());
+        expect(patchSettings).not.toHaveBeenCalled();
+        await away();
+        await pause();
+        expect(sentMixes()).toEqual([{ own: "files", theirs: "never", posts: "ok" }]);
+    });
+
+    it("says nobody is covered only for an empty list, not for none at all", async () => {
+        journal = { notices: true, people_chat: null };
+        await openPage();
+        expect(group().textContent).not.toContain("Nobody you chat with");
+        expect(group().textContent).toContain(
+            "For chats with people on a server you trust. With anyone else, it's always Strict.",
+        );
+        expect(checked()).toBe("open");
     });
 
     it("follows a change made on another device", async () => {

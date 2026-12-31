@@ -312,6 +312,18 @@ test("no menu for their request when they may not ask, here or on another device
     expect(await mine.menu(1)).not.toContain("Let Claude do this");
 });
 
+test.each([
+    ["an unknown level", "paranoid", undefined, undefined],
+    ["an unknown option in force", "open", { theirs: "later" }, undefined],
+    ["an unknown setting of the reader's own", "open", undefined, "later"],
+])("no menu for their request when the app can't tell that they may ask: %s", async (_, level, limits, theirs) => {
+    const view = await open([hers(1, "Could we add photos?")], [], true, [], level, {
+        ...(limits && { limits: { own: "anything", posts: "itself", ...limits } as PeopleChat["limits"] }),
+        ...(theirs && { theirs: theirs as "never" }),
+    });
+    expect(await view.menu(1)).not.toContain("Let Claude do this");
+});
+
 test("without a session of the reader's own agent there is no card and no menu", async () => {
     const view = await open([hers(1)], [1], false);
     expect(view.cards()).toHaveLength(0);
