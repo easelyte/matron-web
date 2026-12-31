@@ -53,7 +53,7 @@ export interface ChatRowProps {
 
 const metaSeparator = (
     <span className="mn_ChatRow_separator" aria-hidden="true">
-        ·
+        {" · "}
     </span>
 );
 
