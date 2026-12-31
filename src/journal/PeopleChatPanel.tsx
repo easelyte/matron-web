@@ -78,7 +78,9 @@ export function PeopleChatPanel({
                                             ? hasSession
                                                 ? `Gets what you write unless you tap ${peer}. ${name} can work as in your other chats. If it uses your mail, memories or other chats, you see the answer first. ${peer} can read everything it posts.`
                                                 : `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
-                                            : `Only ${peer} can ask it.`
+                                            : hasSession
+                                              ? `${peer}'s agent does things for you only when ${peer} says yes.`
+                                              : `Only ${peer} can ask it.`
                                         : agent.mine
                                           ? `Joins only when you @mention it. It can only reply here, or send you a card. It can't see your other chats, files or memories. ${peer} reads everything it posts.`
                                           : `Only ${peer} can ask it in.`}

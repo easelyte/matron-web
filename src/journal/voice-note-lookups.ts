@@ -20,13 +20,14 @@ export type VoiceNoteLookup =
     | { state: "words"; words: string }
     /** Nothing to show: transcription off, failed, a journal without the route, still
      *  transcribing after every round of asking, or (for a while) no answer at all. */
-    | { state: "none" };
+    | { state: "none"; unanswered?: true };
 
 export type MediaTranscriptFetcher = (blobRef: string, waitSeconds: number) => Promise<MediaTranscriptResponse>;
 
 const ASKING: VoiceNoteLookup = { state: "asking" };
 const TRANSCRIBING: VoiceNoteLookup = { state: "transcribing" };
 const NONE: VoiceNoteLookup = { state: "none" };
+const UNANSWERED: VoiceNoteLookup = { state: "none", unanswered: true };
 
 /**
  * Asks the journal for the words of voice notes whose bridge copy is not in the timeline (yet), a
@@ -112,10 +113,10 @@ export class VoiceNoteLookups {
                 // got no answer, so it is forgotten after a while, and listeners are told so the
                 // note's row renders again and asks again.
                 if (!isNotFound(error)) {
-                    this.set(blobRef, NONE);
+                    this.set(blobRef, UNANSWERED);
                     this.inFlight -= 1;
                     setTimeout(() => {
-                        if (generation === this.generation && this.results.get(blobRef) === NONE) {
+                        if (generation === this.generation && this.results.get(blobRef) === UNANSWERED) {
                             this.results.delete(blobRef);
                             this.notify();
                         }

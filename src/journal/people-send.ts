@@ -12,9 +12,9 @@ Please see LICENSE files in the repository root for full details.
 
 import { JournalApi } from "./api";
 import { uploadTimeoutMsFor, voiceNoteFile, type MatronJournalClient } from "./client";
-import { checkPeopleChatText } from "./people-chat-model";
+import { checkPeopleChatText, sessionDrafts } from "./people-chat-model";
 import { asString } from "./types";
-import type { JournalEvent, MessageTo, PeopleFile } from "./types";
+import type { JournalEvent, MessageTo, PeopleFile, Session } from "./types";
 
 const FILES_MAX = 10;
 const FILE_MAX_BYTES = 50_000_000;
@@ -22,6 +22,23 @@ const FILE_MAX_BYTES = 50_000_000;
 /** Whom the box of each chat writes to: a voice note can finish on another page. */
 const boxes = new Map<string, MessageTo>();
 export const boxWritesTo = (convoId: string, to: MessageTo): void => void boxes.set(convoId, to);
+
+/** The box on screen: a send that outlived its own box resets this one. */
+let shown: { session: Session | null | undefined; convoId: string; reset: () => void } | undefined;
+
+/** Names the box on screen; the answer takes it off again. */
+export function boxOnScreen(box: NonNullable<typeof shown>): () => void {
+    shown = box;
+    return () => {
+        if (shown === box) shown = undefined;
+    };
+}
+
+/** After something was sent the box writes to the own agent again, unless other text waits in it. */
+export function boxBackToOwn(session: Session, convoId: string): void {
+    if (sessionDrafts(session).read(convoId).text) return;
+    if (shown?.session === session && shown.convoId === convoId) shown.reset();
+}
 
 /** What went up already, so that a second try sends only the rest. */
 const uploaded = new WeakMap<Blob, PeopleFile>();
@@ -120,8 +137,12 @@ export async function sendPeopleVoice(
     if (client.getSnapshot().session !== session) return "skipped";
     const words = [typed, heard.trim()].filter(Boolean).join("\n\n");
     const body = words && checkPeopleChatText(words) ? typed : words;
-    return (await client.sendMessage(body, convoId, undefined, to, undefined, [file])) ? "sent" : "persist-failed";
+    if (!(await client.sendMessage(body, convoId, undefined, to, undefined, [file]))) return "persist-failed";
+    boxBackToOwn(session, convoId);
+    return "sent";
 }
+
+const isRecording = (name: string): boolean => /^voice-note\.(?:webm|m4a|ogg)$/.test(name);
 
 /** The files a people chat message carries, each as the event a chat's own file is. */
 export function carriedFiles(event: JournalEvent): JournalEvent[] {
@@ -135,6 +156,8 @@ export function carriedFiles(event: JournalEvent): JournalEvent[] {
             type: asString(mime).startsWith("image/") ? "image" : "file",
             payload: {
                 id,
+                // Only what was recorded here is a voice note, not every sound that was attached.
+                as_file: !isRecording(asString(file.name)),
                 blob_ref,
                 name: asString(file.name).replace(/[\p{Cc}\p{Cf}]/gu, "") || "file",
                 content_type: mime,

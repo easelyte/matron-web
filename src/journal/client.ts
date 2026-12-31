@@ -750,16 +750,11 @@ async function numberReadWithin<T>(read: (signal: AbortSignal) => Promise<T>, si
 }
 
 /**
- * Whether the reader's own agent in this chat is a session, as far as the journal says. Before its first
- * request there is none to name; one with an activity of its own answers the way it did before sessions.
+ * Whether the reader's own agent in this chat is a session, as the journal says also before its first
+ * request. An open chat without one has an agent that answers the way it did before sessions.
  */
 export function hasOwnSession(state: ClientState, chat: PeopleChat): boolean {
-    return (
-        !!state.features?.people_chat_session &&
-        chat.agents.some(
-            (agent) => agent.mine && (agent.session || (agent.state === "active" && !agent.agent_convo_id)),
-        )
-    );
+    return !!state.features?.people_chat_session && chat.agents.some((agent) => agent.mine && agent.session);
 }
 
 /** A recorded voice note as a file: `voice-note.<ext>`, the extension following the recorder's mime. */

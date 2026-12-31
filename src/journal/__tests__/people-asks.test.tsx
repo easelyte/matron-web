@@ -28,7 +28,16 @@ const chat: PeopleChat = {
         { name: "Sam", me: true },
         { name: "Priya", me: false },
     ],
-    agents: [{ ref: "pa_mine", name: "Claude", label: "Your agent", mine: true, state: "active" }],
+    agents: [
+        {
+            ref: "pa_mine",
+            name: "Claude",
+            label: "Your agent",
+            mine: true,
+            state: "active",
+            session: { convo_id: null, state: "none", kind: "claude" },
+        },
+    ],
 };
 const event = (seq: number, sender: string, body: string, payload: JournalEvent["payload"] = {}): JournalEvent =>
     ({ seq, ts: now + seq, convo_id: "chat", type: "text", sender, payload: { body, ...payload } }) as JournalEvent;

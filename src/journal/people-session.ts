@@ -18,7 +18,8 @@ import { JournalApi } from "./api";
 import type { ChatsSkin } from "./chats-look";
 import { hasOwnSession, type MatronJournalClient } from "./client";
 import type { TimelineRow } from "./components";
-import { assembleTurns, bridgeTextKind, eventToStep, isOperatorEvent, type Turn } from "./turn-assembly";
+import { foldReleasedActions, readQueueCard } from "./queued-release";
+import { assembleTurns, bridgeTextKind, eventToStep, isOperatorEvent, markStopped, type Turn } from "./turn-assembly";
 import { enforceToolLogTtl } from "./types";
 import type { ClientState, Conversation, JournalEvent, PeopleChat } from "./types";
 
@@ -157,11 +158,18 @@ export function sessionTurns(
     anchors: (event: JournalEvent) => boolean,
     running: boolean,
     skin?: ChatsSkin,
+    /** Also what is never drawn, as the answer to a card. */
+    all = events,
 ): Turn[] {
     const runs: JournalEvent[][] = [[]];
-    for (const event of events) {
+    const released = foldReleasedActions(all);
+    for (const event of markStopped(events)) {
         if (event.convo_id !== chatId) {
-            if (!onlyWords(event, skin)) runs.at(-1)!.push(event);
+            const queued = readQueueCard(event);
+            // The message itself stands in the chat: its card says only that it waits, or what became of it.
+            if (queued && released(queued) !== "send")
+                runs.at(-1)!.push({ ...event, payload: { ...event.payload, in_chat: true } });
+            else if (!queued && !onlyWords(event, skin)) runs.at(-1)!.push(event);
         } else if (anchors(event)) runs.push([{ ...event, type: "text", sender: "user:" }]);
     }
     return runs.flatMap((run, index) => {

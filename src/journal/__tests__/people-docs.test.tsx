@@ -29,7 +29,14 @@ const chat: PeopleChat = {
         { name: "Priya", me: false },
     ],
     agents: [
-        { ref: "pa_mine", name: "Claude", label: "Your agent", mine: true, state: "active" },
+        {
+            ref: "pa_mine",
+            name: "Claude",
+            label: "Your agent",
+            mine: true,
+            state: "active",
+            session: { convo_id: null, state: "none", kind: "claude" },
+        },
         { ref: "r:pa_peer", name: "Priya's agent", mine: false },
     ],
 };
@@ -134,6 +141,7 @@ async function open(events: JournalEvent[], docs: object[], overrides: Partial<C
     };
     return {
         node,
+        client,
         request,
         settle,
         reads: () => request.mock.calls.filter(([path]) => path === "/people-chats/pr_test/docs").length,
@@ -233,15 +241,19 @@ test("a message, a changed line and a new connection read the list again", async
     expect(view.reads()).toBe(3);
 });
 
-test("no title stays of a document that is no longer shared, and hidden characters are not drawn", async () => {
+test("a document that is no longer shared keeps its title while the app knows it, and hidden characters are not drawn", async () => {
     const theirs = { ...mine, doc_id: undefined, yours: false, title: "Launch\u202e plan\u200b" };
     const view = await open([plan], [theirs]);
     expect(said(view.card())).toContain("Launch plan");
     view.answer(new Error("offline"));
     await view.frame({ kind: "docs_share", op: "ended", share_id: "sh_1", revision: 2 });
-    expect(said(view.card())).toBe("DocumentNo longer shared");
-    expect(view.node.textContent).not.toContain("Launch plan");
+    expect(said(view.card())).toBe("Launch planNo longer shared");
+    expect(view.card()?.tagName).toBe("DIV");
     expect(view.header()).toBeNull();
+    view.answer([{ id: "cd_1", share_id: "sh_1", yours: false, state: "ended" }]);
+    await view.frame({ kind: "docs_share", op: "refresh" });
+    await view.settle(400);
+    expect(said(view.card())).toBe("Launch planNo longer shared");
 });
 
 test("a list that can't be read keeps the last one, a refused one doesn't", async () => {
@@ -269,6 +281,23 @@ test("words the journal put in for a document are left out, the reader's own are
     expect(old.node.querySelector(".mj_ChatView_timeline")?.textContent).toContain("Shared a document.");
     expect(old.card()).toBeNull();
     expect(old.reads()).toBe(0);
+});
+
+test("a card newer than the list is loading, not unreachable", async () => {
+    const view = await open([plan], [mine]);
+    await view.settle(300);
+    let answer = (): void => undefined;
+    const fresh = { ...mine, id: "cd_2", title: "Budget" };
+    view.request.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(encoded({ docs: [mine, fresh] }) as never))),
+    );
+    await view.patch({ events: [plan, event(4, "agent:chat", "And the budget.", { docs: [{ id: "cd_2" }] })] });
+    const last = () => said([...view.node.querySelectorAll<HTMLElement>(".mj_ChatView_timeline .mn_DocCard")].at(-1)!);
+    expect(last()).toBe("DocumentLoading…");
+    await view.settle(50);
+    expect(last()).toBe("DocumentLoading…");
+    await act(async () => answer());
+    expect(last()).toContain("Budgetv3");
 });
 
 test("the header lists the documents that can be opened", async () => {
@@ -318,6 +347,74 @@ test("the other person's document opens through its share", async () => {
     const view = await open([plan], [{ ...mine, doc_id: undefined, yours: false, share_id: "sh_9" }]);
     await view.click(view.card()!);
     expect(view.request.mock.calls.map(([path]) => path)).toContain("/docs/shared-with-me/sh_9");
+});
+
+const reading = {
+    share_id: "sh_9",
+    revision: 1,
+    owner_label: "Priya",
+    title: "Launch\nplan",
+    markdown: "# Launch\n\nIn June.",
+    version: 3,
+    updated_at: at,
+    role: "edit",
+    editable: true,
+    base: "b",
+    threads: [],
+};
+
+test.each([
+    ["the other person's document", { ...mine, doc_id: undefined, yours: false, share_id: "sh_9" }, reading],
+    ["the reader's own document", { ...mine, share_id: null, state: "mine_only" }, sharing],
+])("%s can be changed by asking the agent of the chat, right in its window", async (_whose, doc, answer) => {
+    const view = await open([plan], [doc]);
+    const send = jest.spyOn(view.client, "sendMessage").mockResolvedValue(true);
+    view.opens(answer);
+    await view.click(view.card()!);
+    const page = document.querySelector<HTMLElement>(".mn_DocShare_page")!;
+    const box = page.querySelector<HTMLTextAreaElement>('[aria-label="Ask Claude to change this…"]')!;
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "add our prices");
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    send.mockResolvedValueOnce(false);
+    await view.click(page.querySelector<HTMLElement>(".mj_ComposerSend")!);
+    expect(page.textContent).toContain("Your text is still here.");
+    await view.click(page.querySelector<HTMLElement>(".mj_ComposerSend")!);
+    expect(document.body.textContent).not.toContain("Choose a chat");
+    expect(send).toHaveBeenLastCalledWith(
+        "> Document “Launch plan” · v3\n\nadd our prices",
+        "chat",
+        undefined,
+        "own",
+        expect.any(Function),
+    );
+    expect(page.textContent).toContain("Sent to Claude");
+    await view.click([...page.querySelectorAll("button")].find((item) => item.textContent === "Open chat")!);
+    expect(document.querySelector(".mn_DocShare_page")).toBeNull();
+});
+
+test("a document's window has no box for an agent once the chat has ended", async () => {
+    const ended = { conversations: [{ ...row, people_chat: { ...chat, state: "ended" as const } }] };
+    const view = await open([plan], [{ ...mine, share_id: null, state: "mine_only" }]);
+    view.opens(sharing);
+    await view.click(view.card()!);
+    expect(document.querySelector(".mn_DocMessage")).not.toBeNull();
+    await view.patch(ended);
+    expect(document.querySelector(".mn_DocMessage")).toBeNull();
+});
+
+test.each([
+    [[mine], "This ends the chat for you and Priya. Priya can no longer open the documents shared here."],
+    [
+        [{ ...mine, doc_id: undefined, yours: false }],
+        "This ends the chat for you and Priya. You can no longer open the documents Priya shared here.",
+    ],
+    [[], "This ends the chat for you and Priya."],
+])("ending the chat says what becomes of its documents", async (docs, words) => {
+    const view = await open([plan], docs);
+    await view.click(button("End chat"));
+    expect(document.querySelector("#mj-people-block-body")?.textContent).toBe(words);
 });
 
 const changed = (seq: number, id: string, version: number, by = "peer"): JournalEvent =>
@@ -392,6 +489,18 @@ test("+ offers the reader's documents, and a tap posts one at once", async () =>
     expect(posts[0][1]?.body).toEqual({ doc_id: "doc_1", to: "own", local_id: expect.any(String) });
     expect(posts[1][1]?.body).toEqual(posts[0][1]?.body);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test("after a document to the other person the box is the agent's again", async () => {
+    const view = await open([plan], [mine]);
+    view.chooses([choice]);
+    await view.click(button("Talk to Priya"));
+    const to = () => view.node.querySelector(".mj_PeopleRecipient [role=status]")?.textContent;
+    expect(to()).toBe("To Priya");
+    await view.click(button("Attach a file"));
+    await view.click(document.querySelector<HTMLElement>('[role="menuitem"]:last-child')!);
+    await view.click(document.querySelector<HTMLElement>(".mj_PeoplePickerRow")!);
+    expect(to()).toBe("To Claude");
 });
 
 test.each([

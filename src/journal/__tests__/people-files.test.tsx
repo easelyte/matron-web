@@ -30,7 +30,16 @@ const chat: PeopleChat = {
         { name: "Sam", me: true },
         { name: "Priya", me: false },
     ],
-    agents: [{ ref: "pa_mine", name: "Claude", label: "Your agent", mine: true, state: "active" }],
+    agents: [
+        {
+            ref: "pa_mine",
+            name: "Claude",
+            label: "Your agent",
+            mine: true,
+            state: "active",
+            session: { convo_id: null, state: "none", kind: "claude" },
+        },
+    ],
 };
 const row = {
     id: "chat",
@@ -90,6 +99,7 @@ async function open(events: JournalEvent[], overrides: Partial<ClientState> = {}
         events,
         ...overrides,
     };
+    Object.assign(client, { api: new JournalApi("https://work.test", "test") });
     jest.spyOn(JournalApi.prototype, "request").mockResolvedValue({
         body: new TextEncoder().encode('{"docs":[],"incomplete":false}'),
     } as never);
@@ -169,6 +179,101 @@ test("files wait in the box and leave as one message once all are uploaded", asy
     await view.press("Talk to Priya");
     await view.stage(new File(["one"], "one.txt"));
     expect(view.node.querySelector(".mj_Composer")?.textContent).not.toContain("can open this too");
+});
+
+const away = (state: Partial<PeopleChat> = {}): Partial<ClientState> => ({
+    conversations: [
+        {
+            ...row,
+            people_chat: {
+                ...chat,
+                people: [chat.people[0], { name: "Priya", address: "priya@home.example", me: false }],
+                ...state,
+            },
+        },
+    ],
+});
+
+test("where files don't reach the other person the box and the message say so", async () => {
+    const view = await open(
+        [
+            event(1, "user:Sam", "Our prices", { to: "own", files: [list] }),
+            event(2, "agent:chat", "Here they are.", { agent_ref: "pa_mine", to: "own", files: [list] }),
+            event(3, "user:Sam", "thanks", { to: "peer" }),
+        ],
+        away(),
+    );
+    const said = [...view.node.querySelectorAll(".mj_PeopleMessage .mj_SendingLabel")].map((note) => note.textContent);
+    expect(said).toEqual(["Priya got the name, not the file", "Priya got the name, not the file", "To Priya"]);
+    await view.stage(new File(["one"], "one.txt"));
+    const box = view.node.querySelector(".mj_Composer")!;
+    expect(box.textContent).toContain("Priya gets the name, not the file.");
+    await view.press("Talk to Priya");
+    expect(box.textContent).toContain("Priya gets the name, not the file.");
+});
+
+const voice = { id: "cf_3", blob_ref: "blob_3", name: "voice-note.webm", mime: "audio/webm", size: 900 };
+
+test("a voice note shows its words once, also where the recording itself can't be opened", async () => {
+    jest.spyOn(JournalApi.prototype, "mediaTranscript").mockResolvedValue({
+        status: "done",
+        transcript: "Move it  to June.",
+    } as never);
+    const mine = event(1, "user:Sam", "Move it to June.", { to: "peer", files: [voice] });
+    const line = "voice-note.webm is ready. Your Matron can't open files here yet.";
+    const theirs = event(2, "person:Priya", `June is fine.\n${line}`, { via: "user", to: "peer" });
+    const view = await open([mine, theirs, event(3, "person:Priya", line, { via: "user", to: "peer" })], away());
+    expect(view.node.querySelector(".mj_VoiceNoteTranscript")?.textContent).toBe("Move it to June.");
+    expect(view.timeline().match(/Move it to June\./g)).toHaveLength(1);
+    expect(view.timeline()).not.toMatch(/got the name|no words/);
+    const texts = [...view.node.querySelectorAll('[data-self="false"] .mj_Markdown')].map((text) => text.textContent);
+    expect(texts).toEqual(["June is fine.", line]);
+});
+
+test.each([
+    ["when they weren't there in time", { status: "done", transcript: "Move it to June." }, { to: "peer" }],
+    ["when there are none", { status: "failed" }, { to: "peer" }],
+])("a voice note that went without its words says so: %s", async (_when, heard, payload) => {
+    jest.spyOn(JournalApi.prototype, "mediaTranscript").mockResolvedValue(heard as never);
+    const typed = event(1, "user:Sam", "Listen to this", { ...payload, files: [voice] });
+    const view = await open([typed, event(2, "user:Sam", "ok", { to: "peer" })], away());
+    expect(view.timeline()).toContain("Priya gets no words for the voice note");
+    const text = view.node.querySelector('[data-self="true"] .mj_Markdown');
+    expect(text?.textContent).toBe("Listen to this");
+    await close?.();
+    // On the same server Priya hears it.
+    const near = await open([typed]);
+    expect(near.timeline()).not.toContain("gets no words");
+    expect(near.timeline()).toContain("Listen to this");
+    await close?.();
+    const silent = await open(
+        [event(1, "user:Sam", "Sent a file.", { to: "peer", auto_body: true, files: [voice] })],
+        away(),
+    );
+    expect(silent.timeline()).toContain("Priya gets no words for the voice note");
+});
+
+const recipient = (node: HTMLElement) => node.querySelector(".mj_PeopleRecipient [role=status]")?.textContent;
+
+test("after a file or a voice note to the other person the box is the agent's again", async () => {
+    const view = await open([]);
+    await view.press("Talk to Priya");
+    await view.stage(new File(["one"], "one.txt"));
+    expect(recipient(view.node)).toBe("To Priya");
+    await view.press("Send message");
+    expect(view.send).toHaveBeenLastCalledWith("", "chat", [], "peer", undefined, expect.anything());
+    expect(recipient(view.node)).toBe("To Claude");
+    await view.press("Talk to Priya");
+    jest.spyOn(JournalApi.prototype, "mediaTranscript").mockResolvedValue({
+        status: "done",
+        transcript: "Hi",
+    } as never);
+    const blob = new Blob(["sound"], { type: "audio/webm" });
+    view.send.mockResolvedValueOnce(false);
+    await act(async () => void (await sendPeopleVoice(view.client, blob, "chat")));
+    expect(recipient(view.node)).toBe("To Priya");
+    await act(async () => void (await sendPeopleVoice(view.client, blob, "chat")));
+    expect(recipient(view.node)).toBe("To Claude");
 });
 
 test("more than ten files stay in the box", async () => {

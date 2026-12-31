@@ -226,7 +226,8 @@ export type MessageTo = "own" | "peer";
 
 export interface PeopleChatSession {
     convo_id: string | null;
-    state: "ready" | "starting" | "box_off" | "unavailable";
+    /** `none`: it would answer, and nothing was asked of it yet. */
+    state: "none" | "ready" | "starting" | "box_off" | "unavailable";
     kind: string;
 }
 

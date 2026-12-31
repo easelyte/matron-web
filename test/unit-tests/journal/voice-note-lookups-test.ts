@@ -101,7 +101,7 @@ describe("VoiceNoteLookups", () => {
             calls[0].reject(new Error("Could not reach the journal server."));
             calls[1].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
             await flush();
-            expect(lookups.get("offline")).toEqual({ state: "none" });
+            expect(lookups.get("offline")).toEqual({ state: "none", unanswered: true });
             lookups.request("offline");
             expect(calls).toHaveLength(2);
             const listener = jest.fn();

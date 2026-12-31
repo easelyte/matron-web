@@ -223,8 +223,8 @@ test("a question is answered in the session", async () => {
     expect(reply).toHaveBeenCalledWith(3, "New", undefined, "work");
 });
 
-test("a message the agent will read later waits on the normal card, which answers the session", async () => {
-    const queued = work(3, "prompt", {
+test("a message the agent will read later shows once: its card says it waits, and goes once it was read", async () => {
+    const queued = work(5, "prompt", {
         kind: "queued_release",
         prompt_id: "pr_1",
         items: [{ id: "pr_1::0", text: "Make it shorter." }],
@@ -233,13 +233,63 @@ test("a message the agent will read later waits on the normal card, which answer
             { id: "cancel", label: "Cancel", intent: "neutral" },
         ],
     });
-    const view = await open([ask], { events: [told, queued], state: "running" });
+    const later = event(4, "user:Sam", "Make it shorter.", { to: "own" });
+    const view = await open([ask, later], { events: [told, queued], state: "running" });
     const sent = jest.fn().mockReturnValue(true);
     Object.assign(view.client, { connection: { send: sent } });
-    expect(view.timeline()).toContain("Make it shorter.");
+    expect(view.timeline().match(/Make it shorter\./g)).toHaveLength(1);
+    expect(view.timeline()).toContain("Queued message");
     await view.press("Send now");
-    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ convo_id: "work", target_seq: 3, choice: "send" }));
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ convo_id: "work", target_seq: 5, choice: "send" }));
     Object.assign(view.client, { connection: undefined });
+    const answer = (action: string, seq = 6): JournalEvent =>
+        work(seq, "prompt_reply", { kind: "queued_release", action, prompt_id: "pr_1", released: ["pr_1::0"] });
+    await view.works([told, queued, answer("cancel")]);
+    expect(view.timeline()).toContain("Cancelled");
+    await view.works([told, queued, answer("send", 7)]);
+    expect(view.timeline().match(/Make it shorter\./g)).toHaveLength(1);
+    expect(view.timeline()).not.toContain("Queued message");
+});
+
+test("work the reader stopped says so while it is folded, and so does work that failed", async () => {
+    const stop = work(4, "text", { body: "!esc" }, "user:Sam");
+    const broke = work(5, "tool_output", { command: "make photos", exit_code: 1 });
+    const view = await open([ask], { events: [told, ran(3, "ls"), stop, broke] });
+    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toMatch(/^Stopped · /);
+    expect(view.timeline()).not.toContain("!esc");
+    await view.works([told, ran(3, "ls"), { ...broke, seq: 4 }]);
+    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toMatch(/^Failed · /);
+    await view.works([told, broke, ran(6, "make photos")]);
+    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toBe("2 steps · Ran 2 commands");
+});
+
+test("making and changing a document are steps", async () => {
+    const step = (seq: number, tool: string, description?: string): JournalEvent =>
+        work(seq, "text", { body: "📄", step: { tool: `mcp__ask-user__${tool}`, description } });
+    const view = await open([ask], { events: [told, step(3, "docs_create", "Launch plan")] });
+    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toBe("1 step · Wrote “Launch plan”");
+    await view.works([told, ran(3, "cat notes.md"), step(4, "docs_shared_edit")]);
+    expect(view.node.querySelector(".mj_TurnCard_metaVisible")?.textContent).toBe(
+        "2 steps · Read 1 file, changed a document",
+    );
+});
+
+test.each([
+    ["perm:1:deny", "Denied"],
+    ["perm:1:allow", "Answered"],
+])("a question for leave says when it was denied: %s", async (choice, words) => {
+    const options = [
+        { label: "Allow once", value: "perm:1:allow" },
+        { label: "Deny", value: "perm:1:deny" },
+    ];
+    const view = await open([ask], {
+        events: [
+            told,
+            work(3, "prompt", { question: "Put it in the shared plan?", options }),
+            work(4, "prompt_reply", { target_seq: 3, choice }, "user:Sam"),
+        ],
+    });
+    expect(view.node.querySelector(".mj_Answered")?.textContent).toBe(words);
 });
 
 const own = (seq: number, payload: JournalEvent["payload"] = {}): JournalEvent =>
@@ -282,6 +332,25 @@ test("an answer shown on another device says so, and a failed one can be tried a
     await view.patch({ events: [ask, own(20), event(21, "user:Sam", "Rent is 900.", { to: "peer", work_shown: 20 })] });
     expect(view.button("Show Priya")).toBeUndefined();
     expect(view.timeline()).toContain("Shown to Priya");
+    // The message that took it there says nothing new, unless the answer itself isn't loaded.
+    expect(view.timeline().match(/Rent is 900\./g)).toHaveLength(1);
+    await view.patch({ events: [ask, event(21, "user:Sam", "Rent is 900.", { to: "peer", work_shown: 20 })] });
+    expect(view.timeline()).toContain("To Priya");
+});
+
+test("before its first request the session answers already, and the details say what each agent does", async () => {
+    const [mine, peer] = chat.agents;
+    const session = { convo_id: null, state: "none" as const, kind: "claude" };
+    const agents = [
+        { ...mine, state: "idle", session },
+        { ...peer, state: "active" },
+    ];
+    const view = await open([], { rows: [] }, {}, { agents });
+    expect(view.node.querySelector(".mj_PeopleRecipient [role=status]")?.textContent).toBe("To Claude");
+    expect(view.node.querySelector(".mj_ComposerAttach")).not.toBeNull();
+    expect(view.node.querySelector(".mj_PeoplePanel")?.textContent).toContain(
+        "Priya's agent does things for you only when Priya says yes.",
+    );
 });
 
 test("without the switch, or before the agent is set up, the chat stays as it was", async () => {

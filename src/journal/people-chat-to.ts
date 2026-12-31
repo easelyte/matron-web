@@ -16,20 +16,22 @@ import type { JournalEvent, PeopleChat } from "./types";
 /**
  * The agents known to work in this chat: the header counts them, the details list them, and the box is for the
  * reader's own when it is one. A journal can't say whether the other person's agent is set up, so that one counts
- * once it has worked here: its state says so on a shared journal, its messages (`events`) on another one.
+ * once it has worked here: its state says so on a shared journal, its messages (`events`) on another one. The
+ * reader's own is there from the start where a session would answer.
  */
 export function agentsHere(chat: PeopleChat, events: readonly JournalEvent[] = []): PeopleChat["agents"] {
     if (chat.state !== "open") return [];
     return chat.agents.filter(
-        ({ mine, ref, state }) =>
+        ({ mine, ref, state, session }) =>
             state === "active" ||
+            (mine && !!session) ||
             (!mine && events.some(({ payload }) => (payload.agent as { ref?: unknown } | undefined)?.ref === ref)),
     );
 }
 
 /** What the reader's own agent is called in a sentence. */
 export function ownAgentName(chat: PeopleChat): string {
-    const agent = chat.agents.find((row) => row.mine && row.state === "active");
+    const agent = agentsHere({ ...chat, state: "open" }).find((row) => row.mine);
     const name = agent && agentName(agent);
     return !name || name === "Your agent" ? "your agent" : name;
 }

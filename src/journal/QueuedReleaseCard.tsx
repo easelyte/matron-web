@@ -92,22 +92,24 @@ export function QueuedReleaseCard({
                 </time>
             }
         >
-            <div className="mj_PromptBody">
-                <span className="mj_PromptGlyph" aria-hidden="true">
-                    {mailGlyph}
-                </span>
-                {card?.items.length ? (
-                    <div>
-                        {card.items.map(({ id, text }) => (
-                            <span key={id} className="mj_PromptQuestion mj_QueuedRelease_preview">
-                                {text}
-                            </span>
-                        ))}
-                    </div>
-                ) : (
-                    <span className="mj_PromptQuestion">{asString(event.payload.body)}</span>
-                )}
-            </div>
+            {!(event.payload.in_chat === true && resolution !== "edited" && card?.items.length) && (
+                <div className="mj_PromptBody">
+                    <span className="mj_PromptGlyph" aria-hidden="true">
+                        {mailGlyph}
+                    </span>
+                    {card?.items.length ? (
+                        <div>
+                            {card.items.map(({ id, text }) => (
+                                <span key={id} className="mj_PromptQuestion mj_QueuedRelease_preview">
+                                    {text}
+                                </span>
+                            ))}
+                        </div>
+                    ) : (
+                        <span className="mj_PromptQuestion">{asString(event.payload.body)}</span>
+                    )}
+                </div>
+            )}
             {pending && !resolution && <QueuedReplyPending choice={pending} />}
             {failure && !pending && !resolution && <div role="status">Still queued. {failure}</div>}
             {Editor === "failed" && !resolution && <div role="status">Could not load the editor. Try Edit again.</div>}

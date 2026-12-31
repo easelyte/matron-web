@@ -7,8 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The documents of a people chat: one list for the cards under the messages, the header and the
- * lines that say one changed. Titles stay in memory, so a document that is no longer shared leaves
- * none behind.
+ * lines that say one changed. Titles are only in memory: a document that is no longer shared keeps
+ * its own until the app is closed.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -48,6 +48,8 @@ export interface PeopleDoc {
 export interface PeopleDocs {
     byId: ReadonlyMap<string, PeopleDoc>;
     status?: "loading" | "failed";
+    /** The list is older than the newest message with a document. */
+    behind?: boolean;
     retry: () => void;
     ui?: typeof import("./new/docs/entrances");
 }
@@ -82,6 +84,12 @@ function read(body: unknown): Map<string, PeopleDoc> {
                 ];
             }),
     );
+}
+
+/** A document that ended is listed without its title: it keeps the one this app knew it by. */
+function keepTitles(docs: Map<string, PeopleDoc>, known: PeopleDocs["byId"] | undefined): Map<string, PeopleDoc> {
+    for (const doc of docs.values()) if (doc.state === "ended") doc.summary ??= known?.get(doc.id)?.summary;
+    return docs;
 }
 
 /** The documents a message carries. */
@@ -131,7 +139,7 @@ export function usePeopleDocs(
     events: readonly JournalEvent[],
 ): PeopleDocs {
     // Another chat or account brings another `send`: nothing of the last one is drawn for it.
-    const [held, setHeld] = useState<{ of: Send; docs?: Map<string, PeopleDoc>; failed?: boolean }>();
+    const [held, setHeld] = useState<{ of: Send; docs?: Map<string, PeopleDoc>; failed?: boolean; upTo?: number }>();
     const [ui, setUi] = useState<PeopleDocs["ui"]>();
     const again = useRef<() => void>(undefined);
     const newest = useMemo(
@@ -142,6 +150,8 @@ export function usePeopleDocs(
             ),
         [events],
     );
+    const latest = useRef(newest);
+    latest.current = newest;
     useEffect(() => {
         // From the chunk that has them for every other chat.
         if (on)
@@ -165,9 +175,11 @@ export function usePeopleDocs(
             }
             running = true;
             last = Date.now();
+            const upTo = latest.current;
             try {
                 const docs = read(await send("GET", "/docs", undefined, abort.signal));
-                if (!abort.signal.aborted) setHeld({ of: send, docs });
+                if (!abort.signal.aborted)
+                    setHeld((now) => ({ of: send, docs: now?.of === send ? keepTitles(docs, now.docs) : docs, upTo }));
             } catch (error) {
                 if (abort.signal.aborted) return;
                 // Refused is not the same as unanswered: only then may the last list stay.
@@ -176,6 +188,7 @@ export function usePeopleDocs(
                     of: send,
                     docs: !refused && now?.of === send ? now.docs : undefined,
                     failed: true,
+                    upTo,
                 }));
             } finally {
                 running = false;
@@ -210,7 +223,7 @@ export function usePeopleDocs(
                                         [...now.docs].map(([id, doc]) => [
                                             id,
                                             doc.shareId === frame.share_id && !doc.docId
-                                                ? { id, shareId: doc.shareId, state: "ended" }
+                                                ? { id, shareId: doc.shareId, state: "ended", summary: doc.summary }
                                                 : doc,
                                         ]),
                                     ),
@@ -237,10 +250,11 @@ export function usePeopleDocs(
         () => ({
             byId: now?.docs ?? new Map(),
             status: now?.failed ? "failed" : now?.docs ? undefined : "loading",
+            behind: newest > (now?.upTo ?? 0),
             retry: () => again.current?.(),
             ui,
         }),
-        [now, ui],
+        [now, ui, newest],
     );
 }
 
@@ -270,14 +284,14 @@ export function PeopleDocCard({
     docs: PeopleDocs;
     words: DocWords;
 }): React.ReactElement | null {
-    const { ui, byId, status } = docs;
+    const { ui, byId, status, behind } = docs;
     if (!ui) return null;
     const doc = byId.get(id);
     const ready = opens(doc);
     return (
         <ui.DocRow
             card
-            doc={ready ? doc.summary : { title: "Document", version: 0, updated_at: 0 }}
+            doc={doc?.summary ?? { title: "Document", version: 0, updated_at: 0 }}
             agent={ready ? lastBy(doc, words.agent, words.peer) : undefined}
             more={ready && doc.commentOnly ? `${doc.docId ? words.peer : "You"}\u00a0can\u00a0comment` : undefined}
             note={
@@ -287,7 +301,7 @@ export function PeopleDocCard({
                       ? "No longer shared"
                       : doc?.state === "paused"
                         ? "Sharing is paused"
-                        : !doc && status === "loading"
+                        : !doc && (behind || status === "loading")
                           ? "Loading…"
                           : "Can't be reached right now"
             }
@@ -324,6 +338,8 @@ export function useDocWindow(
     client: MatronJournalClient,
     account: React.ComponentProps<typeof SharedDocument>["account"] | undefined,
     peer: string,
+    /** The reader's own agent, where it can be asked to change the document. */
+    ask: React.ComponentProps<typeof SharedDocument>["ask"],
 ): [open: (doc: PeopleDoc) => void, window: React.ReactNode] {
     const [opened, setOpened] = useState<PeopleDoc>();
     const open = useCallback((doc: PeopleDoc) => setOpened(doc), []);
@@ -340,6 +356,7 @@ export function useDocWindow(
                         docId: opened.docId,
                         ownerName: opened.docId ? undefined : peer,
                     }}
+                    ask={ask}
                     close={() => setOpened(undefined)}
                 />
             </React.Suspense>
@@ -372,11 +389,13 @@ export function DocumentSheet({
     send,
     to,
     chat,
+    posted,
     close,
 }: {
     send: Send;
     to: MessageTo;
     chat: PeopleChat;
+    posted: () => void;
     close: () => void;
 }): React.ReactElement {
     const peer = peerOf(chat).name;
@@ -427,6 +446,7 @@ export function DocumentSheet({
                                         if (!ids.has(doc.doc_id)) ids.set(doc.doc_id, crypto.randomUUID());
                                         const local_id = ids.get(doc.doc_id);
                                         await send("POST", "/docs", { doc_id: doc.doc_id, to, local_id });
+                                        posted();
                                         close();
                                     })
                                 }
