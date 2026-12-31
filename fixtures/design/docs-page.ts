@@ -13,7 +13,9 @@ import type { ClientState, Conversation, Session, TrackerItem } from "../../src/
 /*
  * The Docs page's sample account. `?view=docs|for-you` picks the page; `?docs-empty=1` has no
  * documents at all, `?docs-flag=off` is a journal that can't list them, and `?docs-share=off` one
- * where nothing can be shared.
+ * where nothing can be shared. Documents can be edited: `fixture-doc-save` saves one as somebody
+ * else, `fixture-doc-request` and `fixture-doc-kept` tell what was asked for and every text a
+ * document can go back to.
  */
 
 const MINUTE = 60_000;
@@ -140,6 +142,43 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
     const text = (title: string): string =>
         title === "Launch plan" ? launchPlan : title === "Opening day" ? openingDay : `# ${title}\n\nNothing here yet.`;
 
+    // Saves of one sitting (`sitting`) are one version, as in the journal.
+    type Text = { title: string; markdown: string; sitting?: string; version: number; updated_at: number };
+    const heads = new Map<string, Text>();
+    const kept = new Map<string, string[]>();
+    const head = (id: string, title: string, updated_at: number, version: number): Text => {
+        const now = heads.get(id) ?? { title, markdown: id === "new" ? "" : text(title), version, updated_at };
+        heads.set(id, now);
+        return now;
+    };
+    const save = (id: string, before: Text, next: Pick<Text, "title" | "markdown" | "sitting">): Text => {
+        const texts = kept.get(id) ?? [];
+        if (!next.sitting || next.sitting !== before.sitting) texts.push(before.markdown);
+        kept.set(id, texts);
+        const after = { ...next, version: before.version + 1, updated_at: Date.now() };
+        heads.set(id, after);
+        window.dispatchEvent(
+            new CustomEvent("fixture-doc-kept", { detail: { id, texts: [...texts, after.markdown] } }),
+        );
+        return after;
+    };
+    const frame = (next: object): void =>
+        void (client as unknown as { handleFrame: (next: object) => Promise<void> }).handleFrame(next);
+    const tell = (id: string): void =>
+        shares.some((share) => share.share_id === id)
+            ? frame({ kind: "docs_share", op: "changed", share_id: id, revision: heads.get(id)!.version })
+            : frame({ kind: "docs", op: "changed", doc_id: id });
+    window.addEventListener("fixture-doc-save", (event) => {
+        const { id, from, to, title, sitting } = (event as CustomEvent<Record<string, string>>).detail;
+        const before = heads.get(id)!;
+        save(id, before, {
+            title: title ?? before.title,
+            markdown: from ? before.markdown.replace(from, to) : before.markdown,
+            sitting,
+        });
+        tell(id);
+    });
+
     const item = (id: string, num: number, age: number, rest: Partial<TrackerItem>): TrackerItem =>
         ({
             id,
@@ -196,6 +235,11 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
         if (url.origin !== account.serverUrl) return fetch(input, init);
         const [, root, first, second, third] = url.pathname.split("/");
         if (root !== "docs") return json({});
+        const method = init?.method ?? "GET";
+        const sent = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+        window.dispatchEvent(
+            new CustomEvent("fixture-doc-request", { detail: { method, path: url.pathname, body: sent } }),
+        );
         if (!first && init?.method === "POST") {
             own.unshift({ doc_id: "new", title: "Untitled", updated_at: Date.now(), by_name: "You", convo_id: null });
             return json({ doc: { id: "new", title: "Untitled", version: 1 } }, 201);
@@ -212,22 +256,38 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             if (!second) return json({ shares: none ? [] : shares, next_cursor: null });
             const share = shares.find((entry) => entry.share_id === second);
             if (!share) return json({ error: "not_found" }, 404);
+            const now = head(second, share.title, share.updated_at, share.version);
+            if (method === "PUT") {
+                if (sent.base !== `shown-${now.version}`) return json({ error: "stale_version" }, 409);
+                const { version } = save(second, now, { ...sent, title: now.title });
+                Object.assign(share, { version, revision: version, last_by: "you", updated_at: Date.now() });
+                return json({ version, revision: version });
+            }
+            const { sitting: _, ...shown } = now;
             const full: Received = {
                 ...share,
-                markdown: text(share.title),
+                ...shown,
                 threads: [],
                 editable: true,
-                base: "shown-3",
+                base: `shown-${now.version}`,
+                joins_saves: true,
             };
             return json(full);
         }
         const doc = own.find((entry) => entry.doc_id === first);
         if (!doc) return json({ error: "not_found" }, 404);
-        const version = { title: doc.title, version: 4, updated_at: doc.updated_at };
+        const current = head(first, doc.title, doc.updated_at, 4);
+        if (method === "PUT") {
+            if (sent.base_version !== current.version) return json({ error: "stale_version" }, 409);
+            const { sitting: _, ...saved } = save(first, current, { title: current.title, ...sent });
+            Object.assign(doc, { title: saved.title, updated_at: saved.updated_at, by_name: "You" });
+            return json({ doc: { id: first, ...saved } });
+        }
+        const { sitting: _, markdown, ...version } = current;
         if (second === "sharing")
             return json({
                 ...version,
-                markdown: text(doc.title),
+                markdown,
                 share: doc.share
                     ? { ...doc.share, share_id: `share-${doc.doc_id}`, contact_id: "ct_1", revision: 1 }
                     : null,
@@ -236,9 +296,8 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
                 threads: [],
                 archives: [],
             });
-        if (second === "versions" && third)
-            return json({ ...version, by_name: doc.by_name, markdown: text(doc.title), private: false });
-        return json({ ...version, markdown: doc.doc_id === "new" ? "" : text(doc.title) });
+        if (second === "versions" && third) return json({ ...version, by_name: doc.by_name, markdown, private: false });
+        return json({ ...version, markdown });
     };
     const on = params.get("docs-flag") !== "off";
     return {
@@ -259,7 +318,7 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
                 agent_kind: "claude",
             } satisfies Conversation,
         ],
-        features: { ...(on && { docs_list_v1: true }) } as ClientState["features"],
+        features: { docs_join_saves: true, ...(on && { docs_list_v1: true }) } as ClientState["features"],
         inboxItems: inbox(),
         trackerView: { open: true, view: view === "for-you" ? "inbox" : "docs" },
     };

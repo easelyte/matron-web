@@ -88,7 +88,106 @@ async function sizes(page, phone, where, height = 28) {
     assert.deepEqual(wrong, []);
 }
 
+/** A document of the Docs page, whose sample server keeps versions as the journal does. */
+const fromList = async (page, name) => {
+    await page
+        .locator(".mn_DocsList .mn_ChatRow")
+        .filter({ hasText: name })
+        .getByRole("button")
+        .or(page.locator("button.mn_ChatRow").filter({ hasText: name }))
+        .first()
+        .click();
+    await page.locator(PAGE).waitFor();
+};
+const titleField = (page) => page.getByRole("textbox", { name: "Title", exact: true });
+const elsewhere = (page, detail) => tell(page, "fixture-doc-save", detail);
+const kept = (page) => page.evaluate(() => window.kept);
+
 const checks = [
+    ...[
+        ["opening-day", "Opening day", "another device of the same person"],
+        ["launch-plan", "Launch plan", "the other person"],
+    ].map(([id, name, who]) => ({
+        name: `both change one line, nothing stays on one screen: ${who}`,
+        screen: "docs",
+        async run(page) {
+            await fromList(page, name);
+            const line = id === "launch-plan" ? "Doors open at 8" : "The tables move inside";
+            await at(page, `${line}|`);
+            await page.keyboard.type(" on time");
+            await saved(page, 1);
+            await page.keyboard.type(" and dry");
+            const theirs = `${line}, whatever the weather`;
+            await elsewhere(page, { id, from: `${line} on time`, to: theirs, sitting: "another-screen" });
+            await page.keyboard.type(" at last");
+            await expect(page.locator(PAGE)).toContainText(`${line} on time and dry at last`);
+            await expect(page.locator(".mn_DocBoth")).toContainText("whatever the weather");
+            await expect
+                .poll(async () => (await kept(page)).at(-1), { timeout: 20_000 })
+                .toContain(`${line} on time and dry at last`);
+            const texts = await kept(page);
+            assert.ok(
+                texts.slice(0, -1).some((text) => text.includes(theirs)),
+                "their line is in a version one can go back to",
+            );
+            assert.ok(
+                texts.some((text) => text.includes(`${line} on time`) && !text.includes("and dry")),
+                "so is what was saved before it",
+            );
+            // More words of this sitting join its own version, never theirs.
+            await page.keyboard.type(", surely");
+            await expect.poll(async () => (await kept(page)).at(-1), { timeout: 20_000 }).toContain("surely");
+            assert.equal((await kept(page)).length, texts.length);
+        },
+    })),
+    {
+        name: "a new document is named at its top",
+        screen: "docs",
+        async run(page) {
+            await page.getByRole("button", { name: /^New/ }).first().click();
+            const field = titleField(page);
+            await expect(field).toBeFocused();
+            await expect(field).toHaveValue("");
+            await expect(field).toHaveAttribute("placeholder", "Title");
+            await page.keyboard.type("Guest list");
+            await page.keyboard.press("Enter");
+            await expect(page.locator(PAGE)).toBeFocused();
+            await page.keyboard.type("Sam and Priya");
+            await expect.poll(async () => (await saves(page)).at(-1)?.markdown).toBe("Sam and Priya");
+            assert.equal((await saves(page)).at(-1).title, "Guest list");
+            // Back up from the first line.
+            await page.keyboard.press("Home");
+            await page.keyboard.press("ArrowUp");
+            await expect(field).toBeFocused();
+        },
+    },
+    {
+        name: "a long title breaks and the heading follows",
+        screen: "docs",
+        async run(page, phone) {
+            await fromList(page, "Opening day");
+            const field = titleField(page);
+            const height = async () => (await field.boundingBox()).height;
+            const one = await height();
+            await field.fill("Opening day of the summer menu, with the photo wall and all of the posters");
+            if (phone) assert.ok((await height()) > one * 1.8, "the field grows with its text");
+            assert.equal(await field.evaluate((node) => node.scrollHeight - node.clientHeight), 0);
+            await expect.poll(async () => (await saves(page)).length).toBe(1);
+            const [save] = await saves(page);
+            assert.equal(save.title, "Opening day of the summer menu, with the photo wall and all of the posters");
+            assert.ok(save.markdown.startsWith(`# ${save.title}\n\nMonday 22 June.`));
+            assert.match(save.sitting, /^[\w-]{8,64}$/);
+        },
+    },
+    {
+        name: "a received document's title is fixed",
+        screen: "docs",
+        async run(page) {
+            await fromList(page, "Launch plan");
+            await expect(titleField(page)).toHaveCount(0);
+            await expect(page.locator("h1.mn_DocTitle")).toHaveText("Launch plan");
+        },
+    },
     {
         name: "the other person types and it is saved",
         async run(page, phone) {
@@ -404,7 +503,7 @@ try {
         const browser = await engine.launch();
         for (const check of checks.filter((check) => check.name.includes(only))) {
             total++;
-            const url = `${base}/?screen=chats&look.shell=new&look.chats=new&look.for-you=new&look.settings=new&theme=${theme}&docs-share=${check.mode ?? "edit-received-card"}&edit-page=${check.query ?? ""}`;
+            const url = `${base}/?screen=${check.screen ?? "chats"}&look.shell=new&look.chats=new&look.for-you=new&look.settings=new&theme=${theme}${check.screen ? "" : `&docs-share=${check.mode ?? "edit-received-card"}&edit-page=${check.query ?? ""}`}${phone && check.screen ? "&platform=iphone" : ""}`;
             const { page, context, errors, blocked } = await openPage(browser, {
                 viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
                 device: phone ? { ...devices["iPhone 13"], defaultBrowserType: undefined } : undefined,
@@ -414,6 +513,7 @@ try {
                     page.addInitScript(() => {
                         window.requests = [];
                         window.addEventListener("fixture-doc-request", ({ detail }) => window.requests.push(detail));
+                        window.addEventListener("fixture-doc-kept", ({ detail }) => (window.kept = detail.texts));
                     }),
             });
             try {
