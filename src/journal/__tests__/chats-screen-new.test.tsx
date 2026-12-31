@@ -1061,6 +1061,21 @@ describe("chat screen rules", () => {
         expect(eventAgentName(other[1], other, undefined)).toBe("box-a");
     });
 
+    it("names a room's work by its agent's last message once another agent has spoken", () => {
+        const events = [
+            said(1, "claude-opus-5-5"),
+            said(2, undefined, "user:alice"),
+            worked(3),
+            said(4, "claude-fable-5", "agent:box-b"),
+            said(5, "claude-opus-5-6"),
+        ];
+        expect(eventAgentName(events[2], events)).toBe("Opus 5.5");
+    });
+
+    it("streams under the name of the agent's last message, also when that one names no model", () => {
+        expect(streamAgentName([said(1, "claude-opus-5-5"), said(2)], "Opus 5.6")).toBe("box-a");
+    });
+
     it("goes on past an approval, which is an answer within the turn", () => {
         const events = [
             said(1, "claude-opus-5-5"),

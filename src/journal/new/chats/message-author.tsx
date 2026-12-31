@@ -27,22 +27,18 @@ import { chatHeaderModel, fromAgent, messageAgentName, ownAgentModel } from "./s
 const sameAuthor = (a: JournalEvent, b: JournalEvent): boolean =>
     a.sender === b.sender && stampedSession(a) === stampedSession(b);
 
-/** The name on the author's last message before `end` that says its model; the box name when its
- * messages say none, and undefined when it has written nothing yet. */
+/** The name on the author's last message before `end`; undefined when it has written nothing yet. */
 function nameBefore(events: readonly JournalEvent[], end: number, author: JournalEvent, structuredOnly: boolean) {
-    let wrote = false;
     for (let index = end - 1; index >= 0; index -= 1) {
         const event = events[index];
-        if (!sameAuthor(event, author)) continue;
-        if (ownAgentModel(event)) return messageAgentName(event);
-        wrote ||= isAgentMessage(event, structuredOnly);
+        if (sameAuthor(event, author) && (ownAgentModel(event) || isAgentMessage(event, structuredOnly)))
+            return messageAgentName(event);
     }
-    return wrote ? messageAgentName(author) : undefined;
 }
 
 /**
- * The name above an event. Work goes by the agent's message in the same turn, else by its last
- * one that says its model. `session`, the model of a chat at work, names only the open turn of an
+ * The name above an event. Work goes by the agent's message in the same turn, unless another agent
+ * of the room speaks first, else by its last one. `session`, the model of a chat at work, names only the open turn of an
  * agent that has written nothing yet: a later switch must not rename work that is over.
  */
 export function eventAgentName(
@@ -56,9 +52,11 @@ export function eventAgentName(
     const index = events.findIndex((other) => other.seq === event.seq && other.convo_id === event.convo_id);
     if (index < 0) return own;
     let next = index + 1;
-    for (; next < events.length && !isTurnBoundary(events[next]); next += 1)
-        if (sameAuthor(events[next], event) && isAgentMessage(events[next], structuredOnly))
-            return messageAgentName(events[next]);
+    for (; next < events.length && !isTurnBoundary(events[next]); next += 1) {
+        if (!isAgentMessage(events[next], structuredOnly)) continue;
+        if (sameAuthor(events[next], event)) return messageAgentName(events[next]);
+        if (events[next].sender !== event.sender) break;
+    }
     return nameBefore(events, index, event, structuredOnly) ?? ((next === events.length && session) || own);
 }
 
