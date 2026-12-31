@@ -185,7 +185,7 @@ describe("the pin dialog on a journal with chat names", () => {
         );
         expect(field().value).toBe("");
         await act(async () => button("Pin").click());
-        expect(jest.mocked(client.savePin).mock.calls).toEqual([["a", { label: "", emoji: "" }]]);
+        expect(jest.mocked(client.savePin).mock.calls).toEqual([["a", { label: "" }]]);
         expect(client.saveChatLabel).not.toHaveBeenCalled();
     });
 
@@ -205,7 +205,7 @@ describe("the pin dialog on a journal with chat names", () => {
         expect(button("Pin").disabled).toBe(true);
         type(field(), "Desk");
         await act(async () => button("Pin").click());
-        expect(client.savePin).toHaveBeenCalledWith("a", { label: "Desk", emoji: "" });
+        expect(client.savePin).toHaveBeenCalledWith("a", { label: "Desk" });
     });
 
     it("starts from the chat's own name and saves it with the pin", async () => {
@@ -215,11 +215,37 @@ describe("the pin dialog on a journal with chat names", () => {
         type(field(), "Desk");
         await act(async () => button("Pin").click());
         expect(jest.mocked(client.savePin).mock.calls).toEqual([
-            // Untouched, the name is the chat's own to keep.
+            // Untouched, the name is the chat's own to keep; a new pin needs one part.
             ["a", { emoji: "🛟" }],
-            ["a", { label: "Desk", emoji: "🛟" }],
+            ["a", { label: "Desk" }],
         ]);
         expect(client.saveChatLabel).not.toHaveBeenCalled();
+    });
+
+    it("pins with the icon the chat has by then, unless one was picked here", async () => {
+        const client = signedIn({ conversations: [convo("a", { own_name: "Desk", own_icon: "🛟" })], journalPins: [] });
+        client.savePin = jest.fn().mockResolvedValue("offline");
+        const show = async (own_icon: string): Promise<void> =>
+            act(async () =>
+                root.render(
+                    <PinDialogNew
+                        client={client}
+                        state={{
+                            ...client.getSnapshot(),
+                            conversations: [convo("a", { own_name: "Desk", own_icon })],
+                        }}
+                        target={{ kind: "edit", convoId: "a" }}
+                        onClose={jest.fn()}
+                    />,
+                ),
+            );
+        await show("🛟");
+        await show("🚀");
+        await act(async () => button("Pin").click());
+        expect(client.savePin).toHaveBeenLastCalledWith("a", { emoji: "🚀" });
+        act(() => button("Use first letter").click());
+        await act(async () => button("Pin").click());
+        expect(client.savePin).toHaveBeenLastCalledWith("a", { emoji: "" });
     });
 
     it("sends only what was changed on a pinned chat, over a name given elsewhere meanwhile", async () => {

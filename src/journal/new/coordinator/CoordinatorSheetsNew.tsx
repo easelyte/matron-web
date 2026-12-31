@@ -59,7 +59,7 @@ import {
     triggerWords,
 } from "../../routines";
 import { displayTitle } from "../../SessionTag";
-import type { ClientState, Conversation } from "../../types";
+import type { ChatLabel, ClientState, Conversation } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, SearchCapsule } from "../primitives/primitives";
@@ -1003,11 +1003,15 @@ function PinEditSheetNew({
         if (saving || (!trimmed && !optional)) return;
         // Only the parts changed here. A new pin needs a label, unless the chat has a name to keep.
         const renamed = trimmed !== was.label;
-        const pin = {
+        const pin: Partial<ChatLabel> = {
             ...((renamed || (!existing && !conversation?.own_name)) && { label: trimmed }),
-            ...((emoji !== was.emoji || !existing) && { emoji: emoji.trim() }),
+            ...(emoji !== was.emoji && { emoji: emoji.trim() }),
         };
-        if (Object.keys(pin).length === 0) return onClose();
+        if (Object.keys(pin).length === 0) {
+            if (existing) return onClose();
+            // The journal wants one part to pin a chat: the icon it has.
+            pin.emoji = conversation?.own_icon ?? "";
+        }
         setSaving(true);
         setError(undefined);
         const failure = await client.savePin(convoId, pin);

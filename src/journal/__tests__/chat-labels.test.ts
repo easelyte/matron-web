@@ -9,7 +9,7 @@ import "fake-indexeddb/auto";
 import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { JournalApi } from "../api";
-import { MatronJournalClient } from "../client";
+import { MatronJournalClient, pinnedStore } from "../client";
 import { JournalConnection } from "../connection";
 import { roomTitle } from "../conversation-rooms";
 import { decodeServerFrame } from "../frame-decode";
@@ -49,7 +49,7 @@ const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
 
 type Internals = {
     state: ClientState;
-    api: { putLabel: jest.Mock; labels: jest.Mock; snapshot?: jest.Mock };
+    api: { putLabel: jest.Mock; labels: jest.Mock; snapshot?: jest.Mock; putPin?: jest.Mock };
     database: { conversations: jest.Mock; [method: string]: jest.Mock } | undefined;
     replaceSnapshot(): Promise<void>;
     startSession(session: Session): Promise<void>;
@@ -205,6 +205,38 @@ describe("chat names and icons in the client", () => {
         await c.saveChatLabel("a", { label: "Desk" });
         expect(names(i)[0]).toBe("Later");
         expect(i.labelsAt).toBe(7);
+    });
+
+    it("does not go back to a frame older than what it has", async () => {
+        const { c, i } = client({ chatLabels: new Map() });
+        const frame = (label: string, at: number): never =>
+            ({ kind: "labels", changes: [{ convo_id: "a", label, emoji: "" }], at }) as never;
+        i.api.putLabel.mockImplementation(() => i.handleFrame(frame("Desk", 5)));
+        i.api.labels.mockResolvedValue({ changes: [{ convo_id: "a", label: "Later", emoji: "" }], at: 9 });
+        await c.saveChatLabel("a", { label: "Desk" });
+        await i.handleFrame(frame("Queued", 7));
+        expect(names(i)[0]).toBe("Later");
+        expect(readStoredLabels(SESSION)?.at).toBe(9);
+        await i.handleFrame(frame("Newest", 10));
+        expect(names(i)[0]).toBe("Newest");
+    });
+
+    it("carries this browser's pins over without touching the names and icons chats have", async () => {
+        const rows = ["a", "b", "c"].map((id) => convo(id));
+        const { i } = client({ conversations: rows, chatLabels: null });
+        pinnedStore.write(SESSION, new Set(["a", "b", "c"]));
+        i.api.putPin = jest.fn().mockResolvedValue({ pins: [], limit: 5 });
+        const changes = [
+            { convo_id: "a", label: "Help desk", emoji: "🛟" },
+            { convo_id: "b", label: "", emoji: "🚀" },
+        ];
+        await i.runReady({ ...(hello({ changes, at: 3 }) as object), pins: [], pin_limit: 5 } as never, 0);
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(i.api.putPin.mock.calls).toEqual([
+            ["a", { emoji: "🛟" }],
+            ["b", { label: "Chat b", emoji: "🚀" }],
+            ["c", { label: "Chat c", emoji: "" }],
+        ]);
     });
 
     it("takes a refusal without a message for a refusal", async () => {

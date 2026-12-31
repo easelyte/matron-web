@@ -2369,9 +2369,12 @@ export class MatronJournalClient {
             this.state.pinLimit,
         );
         for (const { convo_id, label } of plan) {
+            // A name or icon the chat already has stays.
+            const own = this.state.chatLabels?.get(convo_id);
+            const pin = { ...(!own?.label && { label }), emoji: own?.emoji ?? "" };
             let result: { pins: ConvoPin[]; limit: number };
             try {
-                result = parsePinsResponse(await api.putPin(convo_id, { label, emoji: "" }));
+                result = parsePinsResponse(await api.putPin(convo_id, pin));
             } catch (error) {
                 console.warn("matron: pin import stopped", pinErrorMessage(error));
                 if (this.api === api) this.pinImportStarted = false;
@@ -8754,9 +8757,8 @@ export class MatronJournalClient {
                 () => undefined,
             );
         if (hello) this.emitLive((listener) => listener.frame?.(hello));
-        // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) {
-            this.applyJournalPins(pinsFromContainer(hello));
+            // Names before pins: carrying local pins over reads them.
             if (flags.chat_labels_v1) this.adoptLabels(hello.labels, !this.labelsAt);
             else if (this.state.chatLabels) {
                 // A journal rolled back to before chat names.
@@ -8766,6 +8768,8 @@ export class MatronJournalClient {
                 this.showLabels();
                 if (this.state.session) writeStoredLabels(this.state.session);
             }
+            // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
+            this.applyJournalPins(pinsFromContainer(hello));
         }
         if (Array.isArray(hello?.agents)) {
             const agents = hello.agents.filter(
@@ -8933,7 +8937,8 @@ export class MatronJournalClient {
             return;
         }
         if (frame.kind === "labels") {
-            this.adoptLabels(frame);
+            // One that waited behind a newer answer of the journal's is out of date.
+            if (!(Number(frame.at) < this.labelsAt)) this.adoptLabels(frame);
             return;
         }
         if (frame.kind === "pins") {

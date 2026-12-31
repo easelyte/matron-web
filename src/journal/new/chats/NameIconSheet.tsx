@@ -6,8 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * "Name and icon": the user's own name and emoji for a chat. Only they see them; the chat keeps
- * the title its agent gave it, which comes back when the name is cleared.
+ * "Name and icon": the user's own name and emoji for a chat. Other people never see them; the
+ * user's own agents see those of a pinned chat. The chat keeps the title its agent gave it, which
+ * comes back when the name is cleared.
  */
 
 import React, { useState } from "react";
