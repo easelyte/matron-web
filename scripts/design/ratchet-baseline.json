@@ -19,13 +19,9 @@
         "colour": 0,
         "spacing": 26
     },
-    "src/journal/coordinator.pcss": {
-        "colour": 0,
-        "spacing": 3
-    },
     "src/journal/devices-settings.pcss": {
         "colour": 0,
-        "spacing": 13
+        "spacing": 16
     },
     "src/journal/event-source-sheet.pcss": {
         "colour": 0,
@@ -77,11 +73,19 @@
     },
     "src/journal/tracker.pcss": {
         "colour": 0,
-        "spacing": 42
+        "spacing": 33
+    },
+    "src/journal/tracker/briefing-card.pcss": {
+        "colour": 0,
+        "spacing": 11
     },
     "src/journal/tracker/item-detail-body.pcss": {
         "colour": 0,
         "spacing": 12
+    },
+    "src/journal/tracker/legacy-tracker.pcss": {
+        "colour": 0,
+        "spacing": 9
     },
     "src/journal/tracker/memories-list.pcss": {
         "colour": 1,
@@ -95,12 +99,16 @@
         "colour": 0,
         "spacing": 1
     },
+    "src/journal/tracker/project-filing.pcss": {
+        "colour": 1,
+        "spacing": 4
+    },
     "src/journal/tracker/project-page.pcss": {
         "colour": 2,
         "spacing": 35
     },
     "src/journal/tracker/projects.pcss": {
-        "colour": 6,
-        "spacing": 44
+        "colour": 5,
+        "spacing": 29
     }
 }

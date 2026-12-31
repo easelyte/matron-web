@@ -323,19 +323,21 @@ const NewRoutinesSheet = deferred<RoutinesSheetProps>(
     false,
 );
 
-const CurrentPinDialog = deferred<PinDialogProps>(
-    () => import("./PinDialogs").then((module) => module.PinDialog),
-    (props, failed, retry) => (
-        <SheetFrame
-            scrimClassName="mj_UploadConfirm_scrim"
-            sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
-            label={props.target.kind === "move" ? "Move pin" : "Pin"}
-            failed={failed}
-            retry={retry}
-            onClose={props.onClose}
-        />
-    ),
-);
+const CurrentPinDialog = legacyShell
+    ? deferred<PinDialogProps>(
+          () => import("./PinDialogs").then((module) => module.PinDialog),
+          (props, failed, retry) => (
+              <SheetFrame
+                  scrimClassName="mj_UploadConfirm_scrim"
+                  sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
+                  label={props.target.kind === "move" ? "Move pin" : "Pin"}
+                  failed={failed}
+                  retry={retry}
+                  onClose={props.onClose}
+              />
+          ),
+      )
+    : undefined;
 
 const NewPinDialog = deferred<PinDialogProps>(
     () => loadNewCoordinatorSheets().then((module) => module.PinDialogNew),
@@ -357,23 +359,25 @@ export function RoutinesSheet(props: RoutinesSheetProps): React.ReactElement {
 }
 
 export function PinDialog(props: PinDialogProps): React.ReactElement {
-    const Dialog = useLook("shell") === "new" ? NewPinDialog : CurrentPinDialog;
+    const Dialog = useLook("shell") !== "new" && CurrentPinDialog ? CurrentPinDialog : NewPinDialog;
     return <Dialog {...props} />;
 }
 
 type GoToNumberDialogProps = Pick<ComponentProps<typeof import("./GoToNumberDialog").GoToNumberDialog>, "client">;
 
-const CurrentGoToNumberDialog = deferred<GoToNumberDialogProps>(
-    () => import("./GoToNumberDialog").then((module) => module.GoToNumberDialog),
-    (props, failed, retry) => (
-        <NewSheetFrame
-            label="Go to number"
-            failed={failed}
-            retry={retry}
-            onClose={() => props.client.closeGoToNumber()}
-        />
-    ),
-);
+const CurrentGoToNumberDialog = legacyShell
+    ? deferred<GoToNumberDialogProps>(
+          () => import("./GoToNumberDialog").then((module) => module.GoToNumberDialog),
+          (props, failed, retry) => (
+              <NewSheetFrame
+                  label="Go to number"
+                  failed={failed}
+                  retry={retry}
+                  onClose={() => props.client.closeGoToNumber()}
+              />
+          ),
+      )
+    : undefined;
 
 const NewGoToNumberDialog = deferred<GoToNumberDialogProps>(
     () => loadNewCoordinatorSheets().then((module) => module.GoToNumberDialogNew),
@@ -389,7 +393,8 @@ const NewGoToNumberDialog = deferred<GoToNumberDialogProps>(
 );
 
 export function GoToNumberDialog(props: GoToNumberDialogProps): React.ReactElement {
-    const Dialog = useLook("shell") === "new" ? NewGoToNumberDialog : CurrentGoToNumberDialog;
+    const Dialog =
+        useLook("shell") !== "new" && CurrentGoToNumberDialog ? CurrentGoToNumberDialog : NewGoToNumberDialog;
     return <Dialog {...props} />;
 }
 

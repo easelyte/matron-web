@@ -225,11 +225,11 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 26,
                     },
-                    // How they read and write what is shared: one small chunk rather than four.
+                    // Share the document-sharing data helpers and picker entry across their deferred consumers.
                     docsShareData: {
                         name: "docs-share",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/]share-(?:api|list|read|view|write)\.ts$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:share-(?:api|list|read|view|write)|doc-asks|deferred-picker)\.ts$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 25,
@@ -329,6 +329,14 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
+                    // A shared item and every attachment preview must use the same scope registry.
+                    sharedAttachmentScope: {
+                        chunks: "async",
+                        test: /[\/]src[\/]journal[\/]new[\/]file-preview[\/]shared-scope\.ts$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // Both the full file viewer and the side panel use these renderers. Their
                     // adapter now lives in the lazy preview root rather than in the entry.
                     filePreviewShared: {
@@ -407,7 +415,7 @@ export default (_environment, arguments_) => {
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|legacy-palette\.pcss))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|page[\\/]segment\.pcss|legacy-palette\.pcss))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

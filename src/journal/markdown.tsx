@@ -37,6 +37,7 @@ export { exceedsMarkdownRenderLimit, MARKDOWN_MAX, MARKDOWN_MAX_LINES } from "./
 // Provided by the new-look surfaces, not by the global Chats preference (which
 // can be on even while an old-look item or memory is open).
 export const RichTextContext = createContext(false);
+export const OwnerLocalFilesContext = createContext(false);
 
 export const HIGHLIGHT_MAX = 30_000;
 
@@ -586,6 +587,7 @@ function documentComponentsFor(
     source: string,
     onTrackerLink?: TrackerLinkHandler,
     Drawing?: DocumentDrawing,
+    ownerLocalFiles?: boolean,
 ): Components {
     const shared = componentsFor(source);
     return {
@@ -598,6 +600,7 @@ function documentComponentsFor(
             },
         }),
         a({ node: _node, href, children }) {
+            if (ownerLocalFiles && viewerFilePath(href)) return <>{children}</>;
             if (onTrackerLink && href?.startsWith("matron://")) {
                 const route = parseMatronHref(href);
                 if (route)
@@ -684,6 +687,7 @@ function componentsFor(
     // Where the new look is on, a link to a numbered record is its pill in any prose, not only in chat messages.
     pillSkin: ChatsSkin | undefined = skin,
     consentQuote = false,
+    ownerLocalFiles = false,
 ) {
     // Keep short single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
@@ -733,6 +737,7 @@ function componentsFor(
             );
         },
         a({ node, href, children, ...props }) {
+            if (ownerLocalFiles && viewerFilePath(href)) return <>{children}</>;
             const tracker = href !== undefined ? parseMatronHref(href) : null;
             // An https link is a working web link where there is no in-app handler; only the
             // custom scheme has to render inert.
@@ -884,6 +889,7 @@ function MarkdownBodyComponent({
     const isDocument = variant === "document";
     const skin = useContext(ChatsLookContext);
     const richText = useContext(RichTextContext);
+    const ownerLocalFiles = useContext(OwnerLocalFilesContext);
     // Re-render once the highlighter arrives; the props-only memo below does not block this.
     useSyncExternalStore(subscribeHighlighter, highlighterReady, highlighterReady);
     if (exceedsMarkdownRenderLimit(text)) {
@@ -898,12 +904,15 @@ function MarkdownBodyComponent({
         richText && !isDocument,
         skin,
         consentQuote,
+        ownerLocalFiles,
     );
     const markdown =
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)
             : {
-                  components: isDocument ? documentComponentsFor(text, onTrackerLink, drawing) : components,
+                  components: isDocument
+                      ? documentComponentsFor(text, onTrackerLink, drawing, ownerLocalFiles)
+                      : components,
                   urlTransform,
               };
     return (

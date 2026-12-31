@@ -23,7 +23,10 @@ Please see LICENSE files in the repository root for full details.
  *   - anything shared wears a class the Owner page does not already use (bar `mn_PxRoles`, the
  *     switch's hook), or a font size the Owner page does not;
  *   - the page overflows sideways, or logs an error;
- *   - an older journal's shares show tiles, or lose their Editor/Viewer tags.
+ *   - an older journal's shares show tiles, or lose their Editor/Viewer tags;
+ *   - an item on a shared mission does not open, overflows sideways, gives a Viewer a message bar or
+ *     a menu, or (on a phone) has a control that takes taps on less than 44 by 44, in any of its
+ *     states: menu, loading, failed, ended, and with files that fail.
  * Writes screenshots to .design-out/shared-projects/.
  */
 
@@ -94,6 +97,60 @@ function inventory(page, selector) {
         }
         return { classes: [...classes], sizes: [...sizes] };
     }, selector);
+}
+
+/** The controls inside `selector` that do not take a tap 22 to every side of their middle (to the whole pixel). */
+function smallTargets(page, selector) {
+    return page.evaluate(async (sel) => {
+        const small = [];
+        for (const el of document.querySelectorAll(`${sel} button, ${sel} textarea`)) {
+            el.scrollIntoView({ block: "center" });
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+            const reach = 21;
+            const missed = [
+                [-reach, 0],
+                [reach, 0],
+                [0, -reach],
+                [0, reach],
+            ].filter(([dx, dy]) => {
+                const hit = document.elementFromPoint(x + dx, y + dy);
+                return !(hit && (el.contains(hit) || hit.closest("label")?.contains(el)));
+            });
+            if (missed.length)
+                small.push(
+                    `${el.getAttribute("aria-label") ?? el.textContent.trim()} ${Math.round(r.width)}x${Math.round(r.height)} (${missed.join(" / ")})`,
+                );
+        }
+        return small;
+    }, selector);
+}
+
+const ITEMS = {
+    editor: {
+        role: "Editor",
+        project: "Mobile app",
+        mission: "Onboarding redesign",
+        item: "Redraw the welcome screen",
+    },
+    viewer: { role: "Viewer", mission: "Brand colours", item: "Pick the accent colour" },
+};
+
+/** Opens an item on a shared mission, by the taps a person makes. */
+async function openItem(page, { role, project, mission, item }) {
+    await page.locator(".mn_PxRoles").waitFor();
+    await clickTab(page, role);
+    for (const name of [project, mission])
+        if (name)
+            await page
+                .locator("main button:visible, .mn_PxMain button:visible, .mn_PjBody button:visible", { hasText: name })
+                .first()
+                .click();
+    await clickTab(page, "Board");
+    await page.locator("button:visible", { hasText: item }).first().click();
+    await page.locator(".mn_SharedItem").waitFor();
+    await page.waitForTimeout(400);
 }
 
 async function clickTab(page, label) {
@@ -304,6 +361,62 @@ try {
             await context.close();
         }
     }
+
+    // An item on a shared mission, and each way it can read.
+    const states = [
+        ["editor", ITEMS.editor, "", ".mn_SharedItem textarea"],
+        ["viewer", ITEMS.viewer, "", ".mn_SharedItem >> text=Teal reads well"],
+        ["menu", ITEMS.editor, "", ".mn_SharedItem .mj_TrackerMenu_item"],
+        ["loading", ITEMS.editor, "&shareditem=slow", ".mn_SharedItem [role=status]"],
+        ["failed", ITEMS.editor, "&shareditem=error", ".mn_SharedItem button >> text=Retry"],
+        ["ended", ITEMS.editor, "&shareditem=gone", ".mn_SharedGone"],
+        [
+            "files-failed",
+            ITEMS.editor,
+            "&sharedfile=error",
+            ".mn_SharedItem .mj_TrackerImage_failed button >> text=Retry",
+        ],
+        ["files-gone", ITEMS.editor, "&sharedfile=gone", ".mn_SharedItem .mj_TrackerImage_failed"],
+    ];
+    for (const { width, platform, height } of WIDTHS)
+        for (const theme of ["light", "dark"])
+            for (const [state, where, extra, expected] of states) {
+                const key = `item-${state}-${width}-${theme}`;
+                const { context, page, errors } = await openPage(browser, {
+                    viewport: { width, height },
+                    now: NOW,
+                    theme,
+                    url: `${base}/?screen=projects&shared=1${extra}&theme=${theme}&platform=${platform}&look.shell=new&look.projects=new&look.mission=new&look.tasks=new`,
+                });
+                await openItem(page, where);
+                if (state === "menu") await page.getByLabel("Item actions").click();
+                check(await page.locator(expected).first().isVisible(), `${key}: missing ${expected}`);
+                if (state === "viewer")
+                    check(
+                        !(await page
+                            .locator(".mn_SharedItem textarea, .mn_SharedItem [aria-label='Item actions']")
+                            .count()),
+                        `${key}: a Viewer gets a message bar or a menu`,
+                    );
+                await page.screenshot({ path: path.join(output, `${key}.png`) });
+                if (width === 390) {
+                    check(
+                        !(await page.locator(".mn_SharedItem .mj_TrackerBack_text").isVisible()),
+                        `${key}: the round back button has words in it`,
+                    );
+                    const root = state === "menu" ? ".mn_SharedItem .mj_TrackerMenu" : ".mn_SharedItem";
+                    const small = await smallTargets(page, root);
+                    check(!small.length, `${key}: touch targets under 44: ${small.join("; ")}`);
+                }
+                check(
+                    !(await page.evaluate(
+                        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                    )),
+                    `${key}: the page overflows sideways`,
+                );
+                check(!errors?.length, `${key}: page errors ${errors?.join("; ")}`);
+                await context.close();
+            }
 
     // An older journal: no tiles, people and tags kept.
     const { context, page } = await openPage(browser, {

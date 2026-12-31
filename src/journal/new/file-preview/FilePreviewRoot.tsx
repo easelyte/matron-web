@@ -12,13 +12,23 @@ Please see LICENSE files in the repository root for full details.
  * a sheet instead.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import React, {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    type MutableRefObject,
+    type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 
 import type { MatronJournalClient } from "../../client";
 import { makeFilePreviewPanel } from "./FilePreviewPanel";
 import type { FileLinkIntercept, FilePreviewRequest } from "./open";
 import { previewParts, type PreviewParts } from "./parts";
+import { sharedAttachmentScope } from "./shared-scope";
 import { chipFor, opensDirectly, saveAttachment } from "./place";
 import { parseMatronHref } from "../../markdown";
 import { parseOwnTrackerUrl } from "../../link-path";
@@ -155,11 +165,14 @@ export function FilePreviewRoot({
     const requestFor = useCallback(
         (file: PreviewFile, chip?: HTMLElement): FilePreviewRequest => {
             const { blobRef, name, mime, size, download, card } = file;
+            const scope = sharedAttachmentScope(chip);
             return {
                 source: { kind: "blob", blobRef, name, mime, size },
+                scope,
                 openLabel: download || card ? "Download" : undefined,
                 narrow: card,
                 open: () => {
+                    if (scope && (scope.aborted || !chip?.isConnected)) return;
                     if (download || card) {
                         void saveAttachment(client, blobRef, name).catch(() => undefined);
                         return;
@@ -170,7 +183,7 @@ export function FilePreviewRoot({
                         // where the chip would have, the inspector or the lightbox, else save it.
                         const inspector = markdownRef.current;
                         if (inspector && isPreviewableMarkdown({ mime, name, size })) {
-                            inspector.openMarkdownPreview({ blobRef, name, size });
+                            inspector.openMarkdownPreview({ blobRef, name, size, scope });
                         } else if (isRenderableInViewer(mime, name)) {
                             const image = mime.startsWith("image/");
                             setLightbox([
@@ -351,6 +364,14 @@ export function FilePreviewRoot({
         if (tasks && !hadTasks.current) close();
         hadTasks.current = tasks;
     }, [tasks, close]);
+
+    const scope = open && !("num" in open) ? open.request.scope : undefined;
+    useLayoutEffect(() => {
+        if (!scope) return;
+        if (scope.aborted) close();
+        else scope.addEventListener("abort", close, { once: true });
+        return () => scope.removeEventListener("abort", close);
+    }, [scope, close]);
 
     // It belongs to the view it was opened from.
     const shownKey = useRef(viewKey);

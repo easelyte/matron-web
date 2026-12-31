@@ -25,7 +25,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, ProjectsIcon } from "../../icons";
 import { SearchField } from "../../search-field";
-import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/ProjectsDashboard";
+import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/project-summary";
 import { filterProjects, filterTerms, missionMatches } from "../../tracker/projectsFilter";
 import type {
     Mission,
@@ -148,6 +148,7 @@ export interface SharedProps {
     /** A person's key: their sidebar row is marked (an open shared project of theirs). */
     sharedSelected?: string | null;
     onOpenSharedProject?: (key: string) => void;
+    returnToSharedMission?: string;
     onOpenSharedMission?: (id: string) => void;
 }
 
@@ -265,15 +266,17 @@ function FlatRow({
     title,
     note,
     trailing,
+    sharedMission,
     onOpen,
 }: {
     title: string;
     note?: string | null;
     trailing?: React.ReactNode;
+    sharedMission?: string;
     onOpen: () => void;
 }): React.ReactElement {
     return (
-        <button type="button" className="mn_PxFlat" onClick={onOpen}>
+        <button type="button" className="mn_PxFlat" data-shared-mission={sharedMission} onClick={onOpen}>
             <span className="mn_PxFlat_title">{title}</span>
             {trailing}
             {note ? <span className="mn_PxFlat_note">{note}</span> : null}
@@ -511,6 +514,7 @@ function SharedRow({
     return (
         <FlatRow
             title={mission.title}
+            sharedMission={mission.id}
             note={note}
             trailing={
                 <>
@@ -545,7 +549,9 @@ function SharedLanding({
         <>
             {people.length === 0 && finished.length === 0 ? (
                 <div className="mn_PxStatus mn_PxEmpty">
-                    <b>Nothing shared</b>
+                    <b role="heading" aria-level={2}>
+                        Nothing shared
+                    </b>
                     <p>No one shares a mission with you here yet.</p>
                 </div>
             ) : null}
@@ -666,6 +672,22 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
     const narrow = layout !== "wide";
     // Stacked: the list of pages, until one is chosen, then that page with a Back link.
     const [mainShown, setMainShown] = useState(false);
+    const returning = props.returnToSharedMission;
+    useEffect(() => {
+        if (!returning || !host.current) return;
+        const row = [...host.current.querySelectorAll<HTMLElement>("[data-shared-mission]")].find(
+            (element) => element.dataset.sharedMission === returning,
+        );
+        const heading = host.current.querySelector<HTMLElement>(
+            '.mn_PjBody h1, .mn_PxMain .mn_PageTitle, .mn_PxMain [role="heading"], .mn_PxMain h3, .mn_PxBar_title',
+        );
+        const active = document.activeElement;
+        if (active !== document.body && !(row && active === heading)) return;
+        if (heading) heading.tabIndex = -1;
+        (row ?? heading ?? host.current.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus({
+            preventScroll: true,
+        });
+    }, [returning, props.shared]);
     const [picking, setPicking] = useState(false);
     useEffect(() => {
         if (!picking) return;

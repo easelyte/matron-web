@@ -1104,6 +1104,10 @@ export class MatronJournalClient {
         return this.sessionGen;
     }
 
+    public get canReadTimeline(): boolean {
+        return !!this.api && !this.loggingOut && this.state.phase === "signed-in";
+    }
+
     /**
      * Web push supplies a guard that returns true once a subscription is registered for the session.
      * Without a guard, the socket is never closed while hidden.
@@ -1375,13 +1379,14 @@ export class MatronJournalClient {
     }
 
     private async endSession(message?: string): Promise<void> {
+        this.beginLogout();
         const api = this.api;
         const deviceId = this.state.session?.deviceId;
         if (api && deviceId !== undefined) {
             const revoke = api.revokeDevice(deviceId).catch(() => undefined);
             await Promise.race([revoke, new Promise((resolve) => setTimeout(resolve, SIGN_OUT_REVOKE_TIMEOUT_MS))]);
         }
-        await this.logout(message);
+        if (this.api === api) await this.logout(message);
     }
 
     /**
@@ -1518,9 +1523,15 @@ export class MatronJournalClient {
         this.approvalSwitchSaves.set(key, save);
     }
 
-    public async logout(message?: string): Promise<void> {
+    private beginLogout(): void {
+        if (this.loggingOut) return;
         this.sessionGen += 1;
         this.loggingOut = true;
+        this.emit();
+    }
+
+    public async logout(message?: string): Promise<void> {
+        this.beginLogout();
         this.globalSearchAbort?.abort();
         this.globalSearchAbort = undefined;
         this.waitingAnswers?.clear();
@@ -7407,9 +7418,9 @@ export class MatronJournalClient {
         return this.timelineApi().mission(id);
     }
 
-    private timelineApi(): JournalApi {
+    public timelineApi(): JournalApi {
         const api = this.api;
-        if (!api) throw new Error("Not signed in.");
+        if (!api || !this.canReadTimeline) throw new Error("Not signed in.");
         return api;
     }
 
