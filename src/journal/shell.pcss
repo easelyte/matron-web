@@ -1407,16 +1407,8 @@ button {
 
 .mj_ComposerInput_input {
     field-sizing: content;
-    /* Borderless and transparent inside the shadowed field; 13px like the Mac composer. */
     width: 100%;
-    min-height: 30px;
     max-height: 144px;
-    box-sizing: border-box;
-    margin: 0;
-    padding: 6px 0;
-    border: 0;
-    background: transparent;
-    font: 400 13px/18px var(--mj-font-family-ui);
 }
 
 /* A long hint must not make an empty box taller. */
@@ -1995,9 +1987,6 @@ label.mj_SettingsSheet_row {
     justify-content: center;
     padding: 0;
     border: 0;
-    border-radius: var(--mj-radius-md);
-    background: transparent;
-    color: var(--mj-color-icon-tertiary);
     transition:
         background var(--mj-dur-fast) var(--mj-ease),
         color var(--mj-dur-fast) var(--mj-ease);
@@ -2063,10 +2052,6 @@ label.mj_SettingsSheet_row {
 .mj_ConversationListCollapsedSubs_unread {
     color: var(--mj-color-text-action-accent);
     font-weight: 600;
-}
-
-.mj_ComposerInput_input::placeholder {
-    color: var(--mj-color-text-tertiary);
 }
 
 /* The exact match for a number query sits at the top of the list, so it needs no divider above. */
