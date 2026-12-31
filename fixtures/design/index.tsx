@@ -70,6 +70,7 @@ import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
 import { homeDocs, homeDocsChat, proposalEditMarkdown, proposalTitle } from "./docs";
+import { docsPageState } from "./docs-page";
 import { installDocsShare } from "./docs-share";
 import { googleVersion, installGoogleShare } from "./google-share-install";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
@@ -1776,7 +1777,12 @@ function mountChats(): void {
                 auto_approve_coordinator_spawns: false,
             }),
         },
-        ...(integrations && { features: { integrations_v1: true } }),
+        ...(integrations && {
+            features: {
+                integrations_v1: true,
+                integrations_settings_v1: ["switch", "saving", "waiting", "save-error"].includes(integrations),
+            },
+        }),
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }
@@ -3080,6 +3086,34 @@ function mountChats(): void {
             },
             { ...message(3109, "alice: Results recorded."), sender: "agent:box-a" },
         );
+        // `&laneRoom`: a room of the user's own agents, two of them on the same model.
+        // `&laneWork`: an agent at work and writing, before the turn's first message has landed.
+        if (params.has("laneRoom") || params.has("laneWork")) {
+            const model = "claude-opus-5-6";
+            const longBox = "agent:build-box-for-the-nightly-release-checks-and-reports";
+            state.events = params.has("laneRoom")
+                ? [
+                      message(1, "The notes are ready for review.", model),
+                      { ...message(2, "Thanks. I’ll check them now.", model), sender: "agent:bob" },
+                      { ...message(3, "The nightly checks pass.", model), sender: longBox },
+                      { ...message(4, "Then the release can go out.", "gpt-5.6-sol"), sender: "agent:bob" },
+                  ]
+                : [
+                      message(1, "The notes are ready for review.", model),
+                      { ...message(2, "Please run the checks."), sender: "user:alice" },
+                      {
+                          ...message(3, ""),
+                          type: "tool_output",
+                          payload: { command: "Check example", exit_code: 0, snippet: "Passed" },
+                      },
+                  ];
+            if (params.has("laneRoom")) {
+                state.textStreams = {};
+                state.conversations = state.conversations.map((convo) =>
+                    convo.id === selected ? { ...convo, participant_convos: [selected, "room-bob"] } : convo,
+                );
+            } else state.textStreams = { lane: "The checks pass so far." };
+        }
     }
     if (composerState !== null) {
         const session_state = composerState === "working" ? "running" : "idle";
@@ -3760,11 +3794,31 @@ Please include the device and browser with each note. That will help us group re
 
 Once we agree on the dates, I can put together a sample schedule for the reviewers.`;
 
+function mountDocs(): void {
+    const client = designClient();
+    stubClient(client);
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [],
+        agents: [],
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+        ...docsPageState(client, SESSION, params.get("view") ?? "docs"),
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    createRoot(document.getElementById("matron")!).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     if (screen === "memories") return mountMemories();
+    if (screen === "docs") return mountDocs();
     const stateName = params.get("state") ?? "list";
     const queueState = queuedReplyStates.find((state) => stateName === `detail-queue-${state}`);
     const [data, st] = await Promise.all([

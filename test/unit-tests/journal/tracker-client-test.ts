@@ -929,9 +929,9 @@ describe("MatronJournalClient tracker mutations", () => {
     });
 
     it.each([
-        ["saveMissionEdits", (client: MatronJournalClient) => client.saveMissionEdits("ms_1", { title: "t" })],
+        ["setMissionFacts", (client: MatronJournalClient) => client.setMissionFacts("ms_1", { health: "risk" })],
         ["closeTrackerMission", (client: MatronJournalClient) => client.closeTrackerMission("ms_1", "done")],
-    ])("%s does not supersede the load of a mission selected while the write was in flight", async (name, run) => {
+    ])("%s does not supersede the load of a mission selected while the write was in flight", async (_name, run) => {
         const { client, state } = makeClient({
             trackerView: { open: true, view: "missions", selectedMissionId: 5 },
             trackerMission: missionDetail(),
@@ -953,7 +953,7 @@ describe("MatronJournalClient tracker mutations", () => {
         const nine = client.loadMission(9);
         landWrite();
 
-        await expect(pending).resolves.toBe(name === "closeTrackerMission" ? null : true);
+        await expect(pending).resolves.toBeNull();
         await nine;
         expect(state.api.mission).toHaveBeenCalledTimes(1);
         expect(state.api.mission).toHaveBeenCalledWith(9);

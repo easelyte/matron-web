@@ -18,6 +18,8 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { previewLine } from "../../activity-text";
+import { workerKind } from "../../client";
 import { isMacPlatform, modalDialogOpen } from "../../jump-to-message";
 import { snippetText } from "../../plain-text";
 import { dispatchShortcutCommand, isFindInChatShortcut } from "../../shortcuts";
@@ -49,14 +51,12 @@ export interface ChatListWindowProps {
     /** Draws one row, keyed by its conversation. */
     renderRow: (conversation: Conversation) => React.ReactElement;
     // The rest decides which lines a row has.
-    previewOf: (conversation: Conversation, developerView: boolean) => string;
     developerView: boolean;
     pins: ReadonlyMap<string, ConvoPin>;
     agents: ClientState["agents"];
-    coordinatorId: string | null | undefined;
     subagents: ReadonlyMap<string, { count: number }> | undefined;
-    /** Nothing is open beside the list: no chat, tracker page or Ops page. */
-    alone: boolean;
+    /** Names the Coordinator's chat, and tells whether anything is open beside the list. */
+    state: Pick<ClientState, "coordinatorConvoId" | "selectedConversationId" | "trackerView" | "opsView">;
 }
 
 interface Drawn {
@@ -71,14 +71,13 @@ interface Drawn {
 export function ChatListWindow({
     groups,
     renderRow,
-    previewOf,
     developerView,
     pins,
     agents,
-    coordinatorId,
     subagents,
-    alone,
+    state,
 }: ChatListWindowProps): React.ReactElement {
+    const coordinatorId = state.coordinatorConvoId;
     const firstSection = useRef<HTMLElement>(null);
     const [spans, setSpans] = useState(NO_SPANS);
     // Measured heights: by kind of row, and by kind and row for the odd row that differs.
@@ -104,13 +103,16 @@ export function ChatListWindow({
             // Only whether there is a preview matters here, and a message with any text has one, so
             // hardly a row needs the preview itself worked out.
             const snippet = conversation.snippet ?? "";
-            const text = PLAIN_START.exec(snippet)?.[0] ?? snippetText(snippet);
+            let preview = PLAIN_START.exec(snippet)?.[0] ?? snippetText(snippet);
+            // As the row does (ConversationRow), for a message with nothing but markup.
+            if (!preview && !developerView)
+                preview = previewLine({ ...conversation, worker: workerKind(conversation) });
             const { hasMeta, hasPreview } = chatRowLines({
                 conversation,
                 pin: pin?.missing ? undefined : pin,
                 coordinator: conversation.id === coordinatorId,
                 agents,
-                preview: text || previewOf(conversation, developerView),
+                preview,
                 subagentCount: subagents?.get(conversation.id)?.count ?? 0,
             });
             kind = `${hasMeta} ${hasPreview} `;
@@ -287,7 +289,7 @@ export function ChatListWindow({
 
     // Ctrl/⌘F with no chat to find in: the browser's own Find would miss the rows left out, so the
     // key goes to the search over all chats. A list drawn whole leaves the key to the browser.
-    const findsHere = windowed && alone;
+    const findsHere = windowed && !state.selectedConversationId && !state.trackerView?.open && !state.opsView?.open;
     useEffect(() => {
         if (!findsHere) return;
         const onKeyDown = (event: KeyboardEvent): void => {

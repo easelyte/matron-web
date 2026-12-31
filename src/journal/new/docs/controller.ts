@@ -28,6 +28,7 @@ import * as ui from "./entrances";
 import Panel from "./panel";
 import { JournalDocs } from "./journal";
 import type { DocsSource } from "./source";
+import { agentKindName, YOUR_AGENT } from "../../agent-name";
 
 export { ui };
 
@@ -55,11 +56,9 @@ export default function DocsController({
     const state = client.getSnapshot();
     const kind = client.selectedConversation()?.agent_kind;
     const agent =
-        kind === "claude"
-            ? "Claude"
-            : kind === "codex"
-              ? "Codex"
-              : streamAgentName(state.events).replace(/^agent$/i, "Agent");
+        kind === "claude" || kind === "codex"
+            ? agentKindName(kind)
+            : streamAgentName(state.events).replace(/^agent$/i, YOUR_AGENT);
     const mission =
         state.conversationMissions?.convoId === conversationId
             ? state.conversationMissions.links.find((link) => link.current)?.id

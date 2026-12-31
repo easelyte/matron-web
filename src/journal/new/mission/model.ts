@@ -104,9 +104,11 @@ export function missionActivity(
     return "idle";
 }
 
-/** The "Claude now" meta line under the lead: what it is doing, since when, and the status's age. */
+/** The "Your agent now" meta line under the lead: what it is doing, since when, and the status's age. */
 export interface ClaudeNow {
     activity: MissionActivity;
+    /** The running conversation the line is about; absent when it is about the whole mission. */
+    convoId?: string;
     /** "working in Hidden-tab trace", "waiting on you", "idle", "quiet". */
     doing: string;
     /** "last active 10:20": when anything last happened on the mission; null without a time. */
@@ -120,9 +122,11 @@ export function claudeNow(detail: MissionDetail, now: number): ClaudeNow | null 
     const activity = missionActivity(mission, detail.conversations);
     if (!activity) return null;
     let doing: string;
+    let convoId: string | undefined;
     if (activity === "running") {
         const convo = detail.conversations.find((entry) => convoDot(entry) === "running");
         const title = convo ? conversationTitle(convo) : "";
+        convoId = convo?.id;
         doing = title ? `working in ${title}` : "working";
     } else if (activity === "waiting") {
         doing = mission.needs_you > 0 ? "waiting on you" : "waiting for a reply";
@@ -131,6 +135,7 @@ export function claudeNow(detail: MissionDetail, now: number): ClaudeNow | null 
     const age = shortAge(mission.status?.trim() ? mission.status_updated_at : null, now);
     return {
         activity,
+        convoId,
         doing,
         // The journal's last activity covers status edits too, so it is named for what it is.
         since: when ? `last active ${when}` : null,

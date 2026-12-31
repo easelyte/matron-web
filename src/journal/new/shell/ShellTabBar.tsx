@@ -29,6 +29,7 @@ import {
     MemoryMarkIcon,
     BoxesIcon,
     CoordinatorIcon,
+    DocsIcon,
 } from "./rail-icons";
 import { registerMorePage, type ShellTab } from "./shell-layout";
 import { MoreNavigationContext } from "./routes";
@@ -55,6 +56,8 @@ export interface ShellTabBarProps {
     onSettings: () => void;
     onIntegrations?: () => void;
     onMore?: () => void;
+    /** The journal can list the person's documents, so More leads to the Docs page. */
+    docs?: boolean;
 }
 
 function Badge({ count, tone }: { count: number; tone: "needs-you" | "unread" }): React.ReactElement | null {
@@ -70,10 +73,17 @@ function named(label: string, count: number, noun: string): string {
     return count > 0 ? `${label}, ${count} ${noun}` : label;
 }
 
-type MoreRow = { key: keyof NavCounts; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
+type MoreRow = {
+    key: keyof NavCounts | "docs";
+    label: string;
+    Icon: IconComponent;
+    noun: string;
+    tone: "needs-you" | "unread";
+};
 
 const MORE_ROWS: ReadonlyArray<MoreRow> = [
     { key: "projects", label: "Projects", Icon: LayersIcon, noun: "need you", tone: "needs-you" },
+    { key: "docs", label: "Docs", Icon: DocsIcon, noun: "", tone: "needs-you" },
     { key: "memories", label: "Memories", Icon: MemoryMarkIcon, noun: "need you", tone: "needs-you" },
     { key: "ops", label: "Boxes", Icon: BoxesIcon, noun: "", tone: "needs-you" },
 ];
@@ -131,6 +141,7 @@ export function ShellTabBar({
     onSettings,
     onIntegrations,
     onMore,
+    docs = false,
 }: ShellTabBarProps): React.ReactElement {
     const navigation = useContext(MoreNavigationContext);
     const [localMoreOpen, setLocalMoreOpen] = useState(false);
@@ -208,8 +219,8 @@ export function ShellTabBar({
         <>
             {pageOpen && (
                 <MorePage restoreFocus={restoreFocus}>
-                    {MORE_ROWS.map(({ key, label, Icon, noun, tone }) => {
-                        const count = counts[key] ?? 0;
+                    {MORE_ROWS.filter(({ key }) => docs || key !== "docs").map(({ key, label, Icon, noun, tone }) => {
+                        const count = key === "docs" ? 0 : (counts[key] ?? 0);
                         return (
                             <button
                                 key={key}

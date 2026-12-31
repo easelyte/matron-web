@@ -96,7 +96,7 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
           age &&
           (project.status_by === "user"
               ? `Edited by you ${ago}`
-              : `Updated ${ago}${project.status_by === "agent" ? " by Claude" : ""}`)
+              : `Updated ${ago}${project.status_by === "agent" ? " by your agent" : ""}`)
         : `Closed ${formatShortDate(project.updated_at)}`;
     const waits = props.allWaiting ? detail.needs_you : detail.needs_you.slice(0, 3);
     const waitingRegion = useRef<HTMLDivElement>(null);
