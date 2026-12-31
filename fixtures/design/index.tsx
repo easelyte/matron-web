@@ -36,6 +36,8 @@ Please see LICENSE files in the repository root for full details.
  *   &pins=N                                                N journal pins on the fixture's conversations
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
+ *   &chatsUnread=N                                         N people chats with something new (the Chats badge)
+ *   &forYou=N                                              N items awaiting the user (the For you badge)
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *   ?screen=chats&coordinatorQuiet=answers                a room-triggered answer in Coordinator Quiet
  *   ?screen=chats&coordinatorSpawns=1|waiting               the Coordinator with two auto-approved spawns (+ one waiting)
@@ -3144,6 +3146,18 @@ function mountChats(): void {
     const requestsCase = params.get("quietreq");
     if (requestsCase) coordinatorRequestsFixture(client, state, selected, requestsCase);
     if (params.has("harmony")) (params.get("harmony") === "work" ? harmonyWork : harmonyChat)(state, selected);
+    // The Chats entry's number, and a For you count of any size to measure it against.
+    const chatsUnread = params.get("chatsUnread");
+    if (chatsUnread) state.peopleChatUnread = Number(chatsUnread);
+    const forYou = params.get("forYou");
+    if (forYou) {
+        state.inboxItems = Array.from({ length: Number(forYou) }, (_, index) => ({
+            ...taskItems[0],
+            id: `fixture-for-you-${index}`,
+            state: "open" as const,
+            awaiting: "user" as const,
+        }));
+    }
     const peopleChat = params.get("peopleChat");
     if (peopleChat) {
         if (peopleChat.startsWith("session-")) peopleSessionFixture(client, state, peopleChat);
