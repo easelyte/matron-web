@@ -106,7 +106,7 @@ function ServiceBoxes({ boxes, id }: { boxes: Box[]; id: string }) {
         <>
             {boxes.map((box) => {
                 const reports = box.services.filter((row) => row.id === id);
-                const newest = Math.max(0, ...reports.map((row) => row.checked_at ?? 0)) || box.reported_at;
+                const newest = Math.max(0, ...reports.map((row) => row.checked_at ?? 0));
                 return (
                     <Group
                         key={box.device_id}

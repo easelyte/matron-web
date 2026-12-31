@@ -111,6 +111,7 @@ export function serviceSentence(service?: Service): string {
 
 export function checkedLabel(checked: number | null, now = Date.now()): string {
     if (typeof checked !== "number" || !Number.isFinite(checked)) return "This box hasn't reported yet.";
+    if (checked <= 0) return "Not checked yet";
     const minutes = Math.max(0, Math.floor((now - checked) / 60_000));
     if (minutes === 0) return "Checked just now";
     if (minutes < 60) return `Checked ${minutes} min ago`;

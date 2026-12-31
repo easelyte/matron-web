@@ -77,6 +77,10 @@ test("describes access, blocked checks and check times", () => {
     expect(serviceSentence({ ...service, blocked: "hooks_off" })).toBe("Off because the safety check isn't running.");
     expect(checkedLabel(300_000, 600_000)).toBe("Checked 5 min ago");
     expect(checkedLabel(null)).toBe("This box hasn't reported yet.");
+    // A report without any check time says so; the time of the report is not a check.
+    expect(checkedLabel(0)).toBe("Not checked yet");
+    // No row for an agent is not the same as off.
+    expect(serviceSentence(undefined)).toBe("We can't tell what it may do yet.");
 });
 
 test("a live frame replaces only the named box's lists, including when a list becomes empty", () => {
