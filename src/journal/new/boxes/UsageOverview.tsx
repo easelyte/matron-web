@@ -321,7 +321,7 @@ export function UsageOverview({
                         <small role="status">No usage recorded in this range</small>
                     )}
                     {incomplete && <small>Only available token history is included.</small>}
-                    {data.unpriced && <small>Some usage has no known price and is not in the estimate.</small>}
+                    {data.unpriced && <small>Usage with an unknown price or token split is not in the estimate.</small>}
                     <div className="mn_UoRows">
                         {data.rows.map((row) => (
                             <div className="mn_UoRow" key={row.name}>
@@ -331,7 +331,7 @@ export function UsageOverview({
                                 </div>
                                 <strong>{Math.round(row.share)}%</strong>
                                 <strong className="mn_UoMoney">
-                                    {row.cost === null ? "No price" : money(row.cost) + (row.unpriced ? "+" : "")}
+                                    {row.cost === null ? "Unknown" : money(row.cost) + (row.unpriced ? "+" : "")}
                                 </strong>
                             </div>
                         ))}

@@ -66,16 +66,16 @@ it("filters the actual endpoint response by range and grouping, sums only priced
     await act(async () => click("Usage"));
     expect(loadTokens).toHaveBeenCalledTimes(1);
     expect(money()).toContain("≈ $49 at API prices · Nov 30 – Dec 6");
-    expect(rows()).toEqual(["GPT-533%≈ $13", "Opus33%≈ $37", "unpriced-model33%No price"]);
+    expect(rows()).toEqual(["GPT-533%≈ $13", "Opus33%≈ $37", "unpriced-model33%Unknown"]);
     expect(container.querySelector(".mn_UoEstimate")!.getAttribute("title")).toContain("Some usage isn't priced");
-    expect(container.querySelector(".mn_UoBreak")!.textContent).toContain("Some usage has no known price");
+    expect(container.querySelector(".mn_UoBreak")!.textContent).toContain("unknown price or token split");
     click("By account");
     expect(rows()).toEqual(["north67%≈ $37+", "harbor33%≈ $13"]);
     click("By machine");
     expect(rows()).toEqual(["box-b67%≈ $13+", "box-a33%≈ $37"]);
     click("Day");
     expect(money()).toContain("≈ $37 at API prices · Dec 6");
-    expect(rows()).toEqual(["box-a50%≈ $37", "box-b50%No price"]);
+    expect(rows()).toEqual(["box-a50%≈ $37", "box-b50%Unknown"]);
     click("Month");
     expect(money()).toContain("≈ $71 at API prices · Nov 7 – Dec 6");
     click("Custom");
@@ -104,9 +104,9 @@ it("does not invent costs or account attribution from old machine/day aggregate 
         ),
     );
     expect(money()).toContain("Estimate unavailable");
-    expect(rows()).toEqual(["GPT-5100%No price"]);
+    expect(rows()).toEqual(["GPT-5100%Unknown"]);
     click("By account");
-    expect(rows()).toEqual(["Unknown account100%No price"]);
+    expect(rows()).toEqual(["Unknown account100%Unknown"]);
 });
 
 it("dates a stale current allowance reading at its actual sample date, not today", async () => {
@@ -192,11 +192,31 @@ it("counts every release of a family on one line, also one with no price yet", a
         ["GPT Astra", null, true],
         ["GPT Sol", null, true],
     ]);
+    expect(line(["claude-opus-5-6[other]"])).toEqual([["Opus", null, true]]);
     expect(line(["gpt-5.5", "gpt-5.5-2026-04-01"])).toEqual([["GPT-5.5", 81, false]]);
     expect(line(["gpt-5-codex", "gpt-5-mini"])).toEqual([
         ["GPT-5", 12.625, false],
         ["GPT-5 mini", 2.525, false],
     ]);
+});
+
+it("prices input, output, cache reads and cache writes each at their own rate", async () => {
+    const { tokenDays } = await import("../new/boxes/usage-overview");
+    const types = ["input_tokens", "output_tokens", "cache_read", "cache_create"];
+    const rates = (model: string) =>
+        tokenDays({
+            by_day_account_machine_model: types.map((type) => ({
+                ...day(model, "2026-12-06", "a", "m"),
+                ...Object.fromEntries(types.map((other) => [other, other === type ? 1_000_000 : 0])),
+                tokens: 1_000_000,
+            })),
+        }).map((row) => row.cost);
+    expect(rates("claude-opus-5-6")).toEqual([4, 20, 0.2, 5]);
+    expect(rates("claude-sonnet-5-6")).toEqual([2, 10, 0.1, 2.5]);
+    expect(rates("claude-fable-5-2")).toEqual([8, 40, 0.2, 10]);
+    expect(rates("claude-haiku-5-5")).toEqual([0.1, 0.5, 0.01, 0.125]);
+    expect(rates("gpt-6.2-sol")).toEqual([2, 10, 0.1, 2.5]);
+    expect(rates("gpt-6.3-astra")).toEqual([8, 40, 0.4, 10]);
 });
 
 const at = (date: string) => Date.parse(date);

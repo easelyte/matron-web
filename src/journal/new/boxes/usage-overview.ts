@@ -58,7 +58,7 @@ const PRICES: [RegExp, readonly [number, number, number, number]][] = [
 const modelId = (model: string): string =>
     model
         .toLowerCase()
-        .replace(/\[[^\]]*\]$/, "")
+        .replace(/\[1m\]$/, "")
         .replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, "");
 
 /** The line a model is counted under. It goes by the family's name, not by the price table, so
