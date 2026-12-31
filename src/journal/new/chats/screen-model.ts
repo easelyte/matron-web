@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { isSystemNoticeEvent } from "../../system-notice";
 import { displaySender, type ConnectionState, type JournalEvent, type SessionStatus } from "../../types";
-import { changedFiles, classify, isShellStep, stepsOf, type TurnItem } from "../../turn-grouping";
+import { changedFiles, classify, isShellStep, stepsOf, type Step, type TurnItem } from "../../turn-grouping";
 
 /** "Sent" marks the reader's own messages that this page sent and the server has echoed back,
  * as the prototype draws it: earlier history carries no status, and neither an outbox entry
@@ -82,6 +82,20 @@ function plural(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`;
 }
 
+/** How work ended that did not end well, for where it is folded: by its last step, so one the agent got past is no end. */
+export function workEnded(steps: readonly Step[]): string | undefined {
+    const last = steps.at(-1)?.status;
+    return last === "stopped" ? "Stopped" : last === "failed" ? "Failed" : undefined;
+}
+
+/** Whether a step made or changed a Matron document. */
+export const isDocStep = (step: Step): boolean => /__docs_(create|edit|shared_edit)$/.test(step.tool);
+
+/** What it did; its description is the document's title. */
+export function docSentence({ tool, input }: Step): string {
+    return `${tool.endsWith("create") ? "Wrote" : "Changed"} ${input.description ? `“${input.description}”` : "a document"}`;
+}
+
 /**
  * The words after "N steps" on a folded run of tool calls: what the run did, in the
  * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps.
@@ -102,10 +116,13 @@ export function stepsSummary(items: readonly TurnItem[]): string {
         else if (key !== "change" && isShellStep(step)) commands += 1;
     }
     const changed = changedFiles(items).length;
+    const docs = steps.filter(isDocStep);
+    const titles = new Set(docs.map((step) => step.input.description)).size;
     const parts = [
         searches && (searches === 1 ? "Searched code" : `Searched code ${searches} times`),
         reads && `Read ${plural(reads, "file", "files")}`,
         changed && `Changed ${plural(changed, "file", "files")}`,
+        titles && (titles === 1 ? docSentence(docs[0]) : `Changed ${titles} documents`),
         commands && (commands === 1 ? "Ran a command" : `Ran ${commands} commands`),
         web && `Looked up ${plural(web, "page", "pages")}`,
         helpers && `Started ${plural(helpers, "helper", "helpers")}`,

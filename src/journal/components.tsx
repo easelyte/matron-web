@@ -5309,6 +5309,7 @@ function PromptCard({
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
     const questionId = useId();
     const [locallyAnswered, setLocallyAnswered] = useState(false);
+    const [localChoice, setLocalChoice] = useState<string>();
     const [confirmationTimedOut, setConfirmationTimedOut] = useState(false);
     const [nowMs, setNowMs] = useState(() => Date.now());
     const question = permission
@@ -5347,11 +5348,14 @@ function PromptCard({
         if (disabled) return;
         if (client.sendPromptReply(event.seq, choice, text, event.convo_id)) {
             setLocallyAnswered(true);
+            setLocalChoice(choice);
             setConfirmationTimedOut(false);
         }
     };
-    const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
-    const durablyDenied = permission && resolved && normalizedAnsweredChoice === "deny";
+    // A bridge can ask for leave with an ordinary question, whose options have values of their own.
+    const denial = permission ? "deny" : options.find(({ label }) => DENIES.test(label))?.value;
+    const chosen = (answeredChoice ?? localChoice)?.trim().toLowerCase();
+    const durablyDenied = resolved && !!denial && chosen === denial.toLowerCase();
     const durablyAllowed = permission && resolved && !durablyDenied;
     const resolutionStyle = durablyDenied
         ? { color: "var(--mj-color-text-critical-primary)" }
@@ -5529,6 +5533,7 @@ function PromptCard({
 
 // §10.2 alignment grid: SVG glyphs in the 24px prompt-card gutter (never inline emoji,
 // which make the text's left edge a function of glyph width). Stroke inherits currentColor.
+const DENIES = /^(deny|don[’']t allow)$/i;
 const PROMPT_AFFIRMATIVE = /^(send|yes|continue|confirm|ok|okay|approve|proceed|accept)\b/i;
 
 function PromptMailGlyph(): React.ReactElement {
