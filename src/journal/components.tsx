@@ -6934,17 +6934,7 @@ function EventRow({
                     continuation blocks do NOT — the section shows one timestamp on the profile
                     row (§10.2 one-per-section), so continuation blocks fill to the shared right
                     edge with no reserved timestamp gutter (kills the first-block spill). */}
-                {own && event.type !== "tool_output" && (
-                    <a href={`#event-${event.seq}`} onClick={(clickEvent) => clickEvent.preventDefault()}>
-                        <time
-                            className="mj_MessageTimestamp"
-                            dateTime={new Date(event.ts).toISOString()}
-                            title={formatFullTime(event.ts)}
-                        >
-                            {formatMessageTime(event.ts)}
-                        </time>
-                    </a>
-                )}
+                {own && event.type !== "tool_output" && <MessageTime seq={event.seq} ts={event.ts} />}
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body">
                         {actions && senderHeader}
@@ -7510,6 +7500,17 @@ function TurnNoticeRow({
 // every row in a long transcript.
 const MemoEventRow = React.memo(EventRow);
 
+/** A message's own time stamp. `now` is the day it is read against, today unless given. */
+export function MessageTime({ seq, ts, now }: { seq: number; ts: number; now?: number }): React.ReactElement {
+    return (
+        <a href={`#event-${seq}`} onClick={(clickEvent) => clickEvent.preventDefault()}>
+            <time className="mj_MessageTimestamp" dateTime={new Date(ts).toISOString()} title={formatFullTime(ts)}>
+                {formatMessageTime(ts, now)}
+            </time>
+        </a>
+    );
+}
+
 /**
  * The header above a message section: who wrote it and when. In a room with another person in it
  * it says which side wrote it (ours, the other person's, or the bridge itself) with names that carry the journal
@@ -7568,17 +7569,7 @@ function SenderHeader({
             <span className="mj_SenderName_displayName">{name}</span>
             {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
-            {showTime && label?.side !== "system" && (
-                <a href={`#event-${event.seq}`} onClick={(clickEvent) => clickEvent.preventDefault()}>
-                    <time
-                        className="mj_MessageTimestamp"
-                        dateTime={new Date(event.ts).toISOString()}
-                        title={formatFullTime(event.ts)}
-                    >
-                        {formatMessageTime(event.ts)}
-                    </time>
-                </a>
-            )}
+            {showTime && label?.side !== "system" && <MessageTime seq={event.seq} ts={event.ts} />}
             {actions}
         </span>
     );
@@ -8327,7 +8318,10 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation: previous?.kind === "event" && sameSection(previous.event, item.event) && !newDay,
+                    continuation:
+                        previous?.kind === "event" &&
+                        (people?.continues ?? sameSection)(previous.event, item.event) &&
+                        !newDay,
                     lastInSection: next?.kind !== "event" || !sameSection(item.event, next.event),
                 });
             } else {
@@ -9155,7 +9149,7 @@ function Timeline({
         scrollToBottom();
     };
     const timelineMain = (
-        <main className="mj_ChatView_timeline" data-testid="timeline" data-people-chat={people ? "" : undefined}>
+        <main className="mj_ChatView_timeline" data-testid="timeline">
             <div className="mj_ScreenReaderOnly" aria-live="polite" aria-atomic="true">
                 {arrival}
             </div>
@@ -9275,7 +9269,7 @@ function Timeline({
                             );
                         }
                         if (row.kind === "event") {
-                            if (people) return people.row(row.event, row.key);
+                            if (people) return people.row(row.event, row.key, row.continuation);
                             return (
                                 <MemoEventRow
                                     key={row.key}

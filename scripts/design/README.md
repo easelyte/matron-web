@@ -24,12 +24,22 @@ pnpm design:header-sharp   # installed phone headers, including native status-ed
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:timeline-type   # history pill, attachment and Settings field typography, both themes at 390 and 1440
 pnpm design:chat-lane --strict # full-width lane, prose measure and narrow-layout regression
+pnpm design:harmony        # a screen modelled on another has its type, spacing and controls
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
 pnpm design:icons         # every mapped icon on the new look's screens vs the prototype's drawing (needs build:design, the design checkout and --proto <proposal.html>)
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:type-roles     # text sizes per screen and sheet vs the type roles, phone and desktop (report-only)
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
+
+- **Harmony.** `design:harmony` opens a screen and the screen it is modelled on, finds the same
+  piece in both and compares what the browser computed: text size, line height, weight, family,
+  letter spacing, colour, padding, gap, radius, control height and the space above, at 390 and
+  1440, for web and for iPhone with touch. Any difference fails unless the table gives a reason for
+  that piece and property; so does a reason nothing needs any more, and a selector that finds
+  nothing. A reason can also carry the one value allowed here. A new pair is a name, two harness
+  addresses and a list of pieces in `scripts/design/harmony.mjs`. `--only <pair>` runs one pair,
+  `--show` prints every value.
 
 - **Header sharpness.** The WebKit iPhone profiles exercise both phone sizes and themes with
   the installed safe-area insets, plus zero top inset for item detail routes. The status-edge

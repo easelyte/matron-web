@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 import { useEffect, useRef, useState } from "react";
 import type { MatronJournalClient } from "./client";
-import { PillButton } from "./new/primitives/primitives";
+import { promptCardHeader, promptStatus } from "./agent-spawn-card";
+import { PromptPeopleGlyph } from "./icons";
 import { ASK_COORDINATOR, PeopleChatQuote } from "./people-chat-quotes";
 import type { JournalEvent, TrackerItem } from "./types";
 
@@ -71,46 +72,64 @@ export function PeopleChatCard({
 
     const actions = item?.kind === "question" ? [ASK_COORDINATOR, "Dismiss"] : ["Seen"];
     return (
-        <li className="mj_PeopleAgentCard">
-            <strong dir="auto">{item?.title ?? (typeof title === "string" ? title : "From your chat")}</strong>
-            {item ? (
-                <PeopleChatQuote body={item.body} />
-            ) : (
-                <p role={loadFailed ? "alert" : "status"}>
-                    {loadFailed ? "Couldn’t load the card." : online ? "Loading card…" : "Connect to load this card."}
-                </p>
-            )}
+        <div className="mj_PromptCard mj_AskCard mj_PeopleAgentCard">
+            {promptCardHeader(event.ts, item?.title ?? (typeof title === "string" ? title : "From your chat"))}
+            <div className="mj_PromptBody">
+                <span className="mj_PromptGlyph" aria-hidden="true">
+                    <PromptPeopleGlyph />
+                </span>
+                <div className="mj_PromptQuestion">
+                    {item ? (
+                        <PeopleChatQuote body={item.body} />
+                    ) : (
+                        <span role={loadFailed ? "alert" : "status"}>
+                            {loadFailed
+                                ? "Couldn’t load the card."
+                                : online
+                                  ? "Loading card…"
+                                  : "Connect to load this card."}
+                        </span>
+                    )}
+                </div>
+            </div>
             {loadFailed && online && (
-                <PillButton variant="outline" onClick={() => setAttempt(attempt + 1)}>
-                    Retry
-                </PillButton>
+                <div className="mj_PromptOptions">
+                    <button type="button" onClick={() => setAttempt(attempt + 1)}>
+                        Retry
+                    </button>
+                </div>
             )}
             {item?.state === "open" && !closed && !answered && (
-                <div className="mj_PeopleBanner_actions">
+                <div className="mj_PromptOptions">
                     {actions
                         .filter((label) => item.actions?.includes(label))
                         .map((label, index) => (
-                            <PillButton
+                            <button
                                 key={label}
-                                variant={index ? "outline" : "filled"}
+                                type="button"
+                                className={index ? undefined : "mj_PromptOption_affirmative"}
                                 disabled={!online || busy}
                                 onClick={() => void answer(label)}
                             >
                                 {label}
-                            </PillButton>
+                            </button>
                         ))}
                 </div>
             )}
             {answered && (
-                <small role="status">
-                    {answered === ASK_COORDINATOR
-                        ? "Asked your Coordinator."
-                        : answered === "Seen"
-                          ? "Seen"
-                          : "Dismissed"}
-                </small>
+                <div role="status">
+                    {promptStatus(
+                        "answered",
+                        answered === ASK_COORDINATOR
+                            ? "Asked your Coordinator."
+                            : answered === "Seen"
+                              ? "Seen"
+                              : "Dismissed",
+                        "mj_Answered",
+                    )}
+                </div>
             )}
-            {error && !closed && <p role="alert">{error}</p>}
-        </li>
+            {error && !closed && promptStatus("failed", error)}
+        </div>
     );
 }

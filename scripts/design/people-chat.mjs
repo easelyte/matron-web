@@ -81,7 +81,7 @@ async function checkActions(banner, phone, filled) {
             "border-top-color",
             "background-color",
             "border-top-left-radius",
-            "--matron-radius-full",
+            "--matron-radius-button",
         );
         assert.ok(parseFloat(width) > 0);
         assert.notEqual(border, surface);
@@ -148,11 +148,12 @@ async function checkRecipient(width) {
             if (variant === "to-priya") {
                 await page.getByText("Sam gets a notification", { exact: true }).waitFor();
             } else {
-                const summary = page.locator(".mj_PeopleFold summary");
-                assert.equal((await summary.innerText()).trim(), "Priya and their agent · 3 messages");
-                await page.locator(".mj_PeopleAgentBadge", { hasText: "For you" }).waitFor();
+                const fold = page.locator(".mj_SystemGroup", { hasText: "Priya and their agent" });
+                const summary = fold.locator("summary");
+                assert.equal((await summary.locator("span").innerText()).trim(), "Priya and their agent · 3 messages");
+                await page.locator(".mj_SenderName_side", { hasText: "For you" }).waitFor();
                 await summary.click();
-                const inside = page.locator(".mj_PeopleFold .mj_PeopleMessage");
+                const inside = fold.locator(".mj_PeopleMessage");
                 await inside.first().waitFor();
                 assert.equal(await inside.count(), 3);
                 // Opened, its messages are the same rows as the others.
@@ -160,8 +161,8 @@ async function checkRecipient(width) {
                 assert.equal((await inside.first().boundingBox()).x, (await outside.boundingBox()).x);
                 const look = ["font-size", "line-height", "color", "background-color"];
                 assert.deepEqual(
-                    await styles(inside.first().locator(".mj_EventTile_content"), ...look),
-                    await styles(outside.locator(".mj_EventTile_content"), ...look),
+                    await styles(inside.first().locator(".mj_Markdown"), ...look),
+                    await styles(outside.locator(".mj_Markdown"), ...look),
                 );
                 await screenshot(page, "to-fold-open");
                 await summary.click();
@@ -182,19 +183,6 @@ async function checkRecipient(width) {
     try {
         await sent.page.getByText("Waiting for Claude…", { exact: true }).waitFor();
         await sent.page.locator('.mj_PeopleMessage[data-self="true"]').getByText("To Priya", { exact: true }).waitFor();
-        // The time ends its bubble, on the last line or on one of its own.
-        const gaps = await sent.page.locator(".mj_PeopleStamp").evaluateAll((stamps) =>
-            stamps.map((stamp) => {
-                const bubble = stamp.closest(".mj_EventTile_line");
-                const inner = bubble.getBoundingClientRect().right - parseFloat(getComputedStyle(bubble).paddingRight);
-                return inner - stamp.getBoundingClientRect().right;
-            }),
-        );
-        assert.equal(gaps.length, 2);
-        assert.ok(
-            gaps.every((gap) => gap >= 0 && gap <= 2),
-            `time ${gaps}px from the end`,
-        );
         await screenshot(sent.page, "to-sent");
     } finally {
         await sent.context.close();
@@ -254,7 +242,7 @@ async function checkNewSurfaces(width) {
         );
         if (!phone) {
             const bubble = await page
-                .locator('.mj_PeopleMessage[data-self="true"] .mj_EventTile_content')
+                .locator('.mj_PeopleMessage[data-self="true"] .mj_EventTile_line')
                 .first()
                 .boundingBox();
             assert.ok(bubble.x + bubble.width < (await panel.boundingBox()).x);
@@ -521,11 +509,10 @@ async function checkNewSurfaces(width) {
             await styles(seen, "height", "font-size", "border-radius"),
         );
         const chatCards = page.locator(".mj_PeopleAgentCard");
-        const rows = page.locator(".mj_ChatView_messageList > li");
         const firstCard = await chatCards.first().boundingBox();
         const secondCard = await chatCards.last().boundingBox();
-        const prior = await rows
-            .locator("xpath=./following-sibling::li[1][contains(@class, 'mj_PeopleAgentCard')]")
+        const prior = await page
+            .locator(".mj_ChatView_messageList > li:has(.mj_PeopleAgentCard)")
             .first()
             .locator("xpath=./preceding-sibling::li[1]")
             .boundingBox();
@@ -598,29 +585,21 @@ try {
 
                 if (variant === "open") {
                     assert.match(await chat.innerText(), /Priya's agent/);
-                    const own = chat.locator('.mj_PeopleMessage[data-self="true"] .mj_EventTile_content').first();
-                    const other = chat.locator('.mj_PeopleMessage[data-self="false"] .mj_EventTile_content').first();
+                    const own = chat.locator('.mj_PeopleMessage[data-self="true"] .mj_Markdown').first();
+                    const other = chat.locator('.mj_PeopleMessage[data-self="false"] .mj_Markdown').first();
                     assert.deepEqual(
                         await styles(own, "font-size", "line-height"),
                         await styles(other, "font-size", "line-height"),
                     );
-                    assert.equal(await chat.locator(".mj_PeopleAgentBadge").innerText(), "your agent");
-                    assert.equal(await chat.locator(".mj_PeoplePeerServer").innerText(), "harbor.test");
-                    const summary = chat.locator(".mj_PeopleUpdates summary");
+                    assert.equal(await chat.locator(".mj_SenderName_side").innerText(), "your agent");
+                    assert.equal(await chat.locator(".mj_SenderName_detail").innerText(), "harbor.test");
+                    const summary = chat.locator(".mj_SystemGroup summary");
                     assert.equal(await summary.count(), 1);
                     assert.match(await summary.innerText(), /2 updates/);
                     assert.equal(
                         await chat.getByText("Queued messages delivered.", { exact: true }).isVisible(),
                         false,
                     );
-                    if (width === 390) {
-                        const plain = chat.locator(".mj_PeopleLine[data-event-id]").first();
-                        const fold = chat.locator(".mj_PeopleLine:has(summary)");
-                        assert.deepEqual(
-                            await styles(plain, "padding", "line-height"),
-                            await styles(fold, "padding", "line-height"),
-                        );
-                    }
                     await summary.focus();
                     await page.keyboard.press("Enter");
                     assert.equal(await chat.getByText("Queued messages delivered.", { exact: true }).isVisible(), true);
@@ -765,7 +744,7 @@ try {
 
     const developer = await visit(1440, "light", "open", "&mode=developer");
     try {
-        await developer.page.locator(".mj_PeopleUpdates[open]").waitFor();
+        await developer.page.locator(".mj_SystemGroup[open]").waitFor();
         assert.equal(await developer.page.getByText("Queued messages delivered.", { exact: true }).isVisible(), true);
     } finally {
         await developer.context.close();
@@ -774,14 +753,13 @@ try {
     const dates = await visit(390, "light", "dates");
     try {
         const transcript = dates.page.locator(".mj_ChatView_messageList");
-        await transcript.locator(".mj_PeopleUpdates").first().waitFor();
+        await transcript.locator(".mj_SystemGroup").first().waitFor();
         assert.equal(await transcript.locator(".mj_DateDivider").count(), 2);
-        assert.equal(await transcript.locator(".mj_PeopleUpdates").count(), 2);
+        assert.equal(await transcript.locator(".mj_SystemGroup").count(), 2);
         assert.equal(
             await transcript.locator("[data-event-id='3'] time").getAttribute("datetime"),
             "2026-06-09T10:42:00.000Z",
         );
-        assert.ok(await transcript.locator(".mj_PeopleMessage[data-self='true'] time").isVisible());
     } finally {
         await dates.context.close();
     }
