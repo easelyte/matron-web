@@ -194,8 +194,9 @@ Please see LICENSE files in the repository root for full details.
         font-weight: var(--matron-weight-semibold);
     }
 
-    .mj_ChatView_body:has(> .mn_DocsPhoneSwitch[data-reading="true"])
-        > :not(.mj_ChatHeader, .mn_ConnectionStrip, .mn_DocsPhoneSwitch, .mn_DocsPanel) {
+    .mj_ChatView_body
+        > .mn_DocsPhoneSwitch[data-reading="true"]
+        ~ :not(.mj_ChatHeader, .mn_ConnectionStrip, .mn_DocsPhoneSwitch, .mn_DocsPanel) {
         display: none;
     }
 }

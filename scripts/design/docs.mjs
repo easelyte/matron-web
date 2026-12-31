@@ -29,6 +29,11 @@ async function checkCount(trigger) {
     const icon = await trigger.locator("svg").boundingBox();
     const count = await trigger.locator(".mn_DocsCount").boundingBox();
     assert.ok(icon.x + icon.width <= count.x, "the count clears the document icon");
+    const fitted = await trigger.evaluate((el) => {
+        const header = el.closest(".mj_ChatHeader");
+        return header.matches("[data-fitted]") === !!header.querySelector("[data-header-item]");
+    });
+    assert.ok(fitted, "data-fitted says whether the header holds fit items");
     await expect(trigger.locator(".mn_DocsCount")).toBeInViewport({ ratio: 1 });
     await expect(trigger.locator("svg")).toBeInViewport({ ratio: 1 });
 }

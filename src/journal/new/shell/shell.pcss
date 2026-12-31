@@ -824,11 +824,11 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* More occupies the content area while the previous destination is hidden. */
-    [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) > .mj_Sidebar_outerWrapper {
+    [data-shell="new"] .mj_App > .mj_Sidebar_outerWrapper:has(.mn_ShellMore[data-look="new"]) {
         display: contents;
     }
 
-    [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) > :not(.mj_Sidebar_outerWrapper),
+    [data-shell="new"] .mj_App > .mj_Sidebar_outerWrapper:has(.mn_ShellMore[data-look="new"]) ~ *,
     [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) .mj_ConversationListPanel {
         display: none;
     }
@@ -1037,8 +1037,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"]
-    .mj_ChatHeader:has(> .mn_ShellHistory)
-    > :not(.mn_ShellHistory):not(.mj_BackButton):not(.mn_ChatAvatar):not(.mj_HeaderControls) {
+    .mj_ChatHeader
+    > .mn_ShellHistory
+    ~ :not(.mn_ShellHistory):not(.mj_BackButton):not(.mn_ChatAvatar):not(.mj_HeaderControls) {
     flex: 1 1 0;
     min-width: 0;
 }
