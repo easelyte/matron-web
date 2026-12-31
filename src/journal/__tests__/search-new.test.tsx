@@ -594,11 +594,13 @@ describe("one search field", () => {
     const primitives = (): string => sheet("src/journal/new/primitives/primitives.pcss");
 
     it("gives every field one surface and one height", () => {
-        const rule = primitives().match(/input\.mn_SearchInput\.mn_SearchInput\s*\) \{([^}]*)\}/)?.[1];
-        expect(rule).toMatch(/height: var\(--matron-height-field\)/);
-        expect(rule).toMatch(/border-radius: var\(--matron-radius-field\)/);
-        expect(rule).toMatch(/border: var\(--matron-border-hair\) solid var\(--mn-search-line\)/);
-        expect(rule).toMatch(/background: var\(--mn-search-fill\)/);
+        const css = primitives();
+        const surface = css.match(/input\.mj_FindInChat_input\.mj_FindInChat_input\s*\) \{([^}]*)\}/)?.[1];
+        expect(surface).toMatch(/--mn-search-fill: var\(--matron-surface-card\)/);
+        expect(surface).toMatch(/border: var\(--matron-border-hair\) solid var\(--mn-search-line\)/);
+        expect(surface).toMatch(/border-radius: var\(--matron-radius-field\)/);
+        const size = css.match(/input\.mn_SearchInput\.mn_SearchInput\s*\) \{([^}]*)\}/)?.[1];
+        expect(size).toMatch(/height: var\(--matron-height-field\)/);
     });
 
     it("is the 44 touch target under 600, inside the frame and outside it, and never glass", () => {

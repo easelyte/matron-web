@@ -98,8 +98,5 @@
     ],
     "src/journal/tracker/project-filing.pcss": [
         [".mj_UploadConfirm_actions button.mj_UploadConfirm_send.mj_ProjectSheet_danger / color", "#fff", "This submit button belongs to the current project filing sheet."]
-    ],
-    "src/journal/new/primitives/primitives.pcss": [
-        ["[data-look=\"new\"][data-look=\"new\"] :is( .mn_SearchCapsule_field .mn_SearchCapsule_box, .mj_ConversationSearch_field, .mn_PxFilter_field, input.mn_SearchInput.mn_SearchInput ) / --mn-search-fill", "black", "The search field is the sunken surface a shade darker, in both themes. The design has no token for it yet."]
     ]
 }

@@ -519,14 +519,9 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-/* A field is body size only where focusing it cannot zoom the page (ios-field-zoom.ts). */
 @media (max-width: 700px), (pointer: coarse) {
     :root:not([data-field-zoom="safe"]) [data-look="new"] .mn_Settings .mj_SettingsSheet_input {
         font-size: var(--matron-type-bar);
-    }
-
-    :root[data-field-zoom="safe"] [data-look="new"] .mn_Settings .mn_SetSearch input {
-        font-size: var(--matron-type-body);
     }
 }
 

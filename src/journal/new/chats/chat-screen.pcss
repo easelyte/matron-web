@@ -1787,9 +1787,6 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     height: var(--matron-height-button);
     padding: 0 var(--matron-space-compact-inline);
-    border-radius: var(--matron-radius-inset);
-    background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--matron-height-button);
@@ -1884,13 +1881,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_FindInChat_input {
         height: var(--matron-height-glass);
         padding: 0 var(--matron-space-6);
-        border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow:
-            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
-            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow);
-        backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
     [data-look="new"] .mj_FindInChat_button {

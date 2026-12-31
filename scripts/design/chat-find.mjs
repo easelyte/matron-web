@@ -167,17 +167,18 @@ function verify(label, m, phone, theme) {
         y: phone ? 6 : 5,
         w: phone ? 152 : lane - 170,
         h: phone ? 44 : 28,
-        radius: phone ? 22 : 7,
+        radius: 11,
         pad: phone ? "0px 12px" : "0px 9px",
-        borderWidth: 0,
-        fill: phone ? c.glass : c.surface,
-        shadow: phone ? c.rim : ring,
+        // The one search field's surface and hairline (design:search-field), not the header's glass.
+        borderWidth: 1,
+        fill: c.surface,
+        shadow: "none",
         color: c.ink,
         font: 13,
         line: 28,
         placeholder: "Search in chat",
         placeholderColor: c.tertiary,
-        filter: phone ? "blur(14px) saturate(1.8)" : "none",
+        filter: "none",
     });
     if (phone) eq("search glyph hidden", m.icon, { w: 0, h: 0 });
     else
