@@ -29,14 +29,16 @@ export function mockIntegrations(client: MatronJournalClient, mode: string) {
             services: [
                 service("gmail", "Gmail"),
                 service("gmail", "Gmail", { agent: "codex", when: "off", connected: false, access: null }),
-                service("gcal", "Google Calendar"),
-                service("gdrive", "Google Drive"),
+                service("google_calendar", "Google Calendar"),
+                service("google_drive", "Google Drive"),
+                service("google_contacts", "Google Contacts"),
+                service("claude_docs", "Claude Docs", { when: "off", access: null }),
             ],
             tools: [
                 {
                     id: "browser",
                     name: "Browser",
-                    description: "Open pages, take screenshots",
+                    description: "",
                     when: "per_chat",
                     needs_key: false,
                 },
@@ -56,8 +58,8 @@ export function mockIntegrations(client: MatronJournalClient, mode: string) {
             services: [
                 service("gmail", "Gmail", { when: "per_chat", access: "write" }),
                 service("gmail", "Gmail", { agent: "codex", when: "unknown", connected: null }),
-                service("gcal", "Google Calendar"),
-                service("gdrive", "Google Drive"),
+                service("google_calendar", "Google Calendar"),
+                service("google_drive", "Google Drive"),
             ],
             tools: [],
         },

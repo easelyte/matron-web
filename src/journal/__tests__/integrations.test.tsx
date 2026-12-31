@@ -23,6 +23,8 @@ import type { BoxIntegrationsFrame, ServerFrame } from "../types";
 
 jest.mock("../new/integrations/logos/browser.svg", () => "browser.svg");
 jest.mock("../new/integrations/logos/calendar.svg", () => "calendar.svg");
+jest.mock("../new/integrations/logos/claude.svg", () => "claude.svg");
+jest.mock("../new/integrations/logos/contacts.svg", () => "contacts.svg");
 jest.mock("../new/integrations/logos/drive.svg", () => "drive.svg");
 jest.mock("../new/integrations/logos/gmail.svg", () => "gmail.svg");
 
@@ -144,4 +146,50 @@ test("an open page reconciles live reports with its GET and refreshes on hello",
         environment.IS_REACT_ACT_ENVIRONMENT = previous;
     }
     expect(listen).toBeUndefined();
+});
+
+test("a service has its logo and its text by the id the box sends, and a tool without a text gets the page's", async () => {
+    const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const show = async (value: unknown) => {
+        const client = {
+            subscribe: () => () => {},
+            getSnapshot: () => ({ features: { integrations_v1: true }, agents: [] }),
+            addLiveListener: () => () => {},
+            readIntegrations: async () => ({ boxes: value }),
+        } as unknown as MatronJournalClient;
+        await act(async () => root.render(<IntegrationsPage key={Math.random()} client={client} />));
+    };
+    const rows = () =>
+        [...container.querySelectorAll(".mn_IntegrationLogo")].map((logo) => [
+            logo.querySelector("img")?.getAttribute("src"),
+            logo.parentElement?.querySelector(".mj_SettingsSheet_help")?.textContent,
+        ]);
+    try {
+        const ids = ["gmail", "google_calendar", "google-drive", "google_contacts", "claude_docs"];
+        const reported = {
+            ...boxes[0],
+            services: ids.map((id) => ({ ...service, id, name: id })),
+            tools: [{ id: "browser", name: "Browser", description: "", when: "off", needs_key: false }],
+        };
+        await show([reported]);
+        expect(rows()).toEqual([
+            ["gmail.svg", "Find and read your email"],
+            ["calendar.svg", "See your events and free times"],
+            ["drive.svg", "Docs, Sheets, Slides and other files"],
+            ["contacts.svg", "Find people and their details"],
+            ["claude.svg", "Write and edit documents on claude.ai"],
+            ["browser.svg", "Open pages, take screenshots"],
+        ]);
+        await show([{ ...reported, services: [], tools: [] }]);
+        expect(container.textContent).toContain("Nothing is connected yet.");
+        await show([{ ...reported, reported_at: null, services: [], tools: [] }]);
+        expect(container.textContent).toContain("No box has reported yet.");
+    } finally {
+        await act(async () => root.unmount());
+        environment.IS_REACT_ACT_ENVIRONMENT = previous;
+    }
 });
