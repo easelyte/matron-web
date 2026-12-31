@@ -195,6 +195,7 @@ export function DocumentEditor({
                 method: "PUT",
                 body: {
                     ...(typeof base === "number" ? { base_version: base } : { base }),
+                    ...(draft.title !== undefined && { title: draft.title }),
                     markdown,
                     mutation_key: mutation,
                 },
@@ -314,6 +315,7 @@ export function DocumentEditor({
                                 update({
                                     base: draft?.base ?? head.base,
                                     markdown: event.target.value,
+                                    title: draft?.title,
                                     share,
                                     previous,
                                     at: Date.now(),

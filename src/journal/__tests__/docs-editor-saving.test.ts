@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApiError } from "../api";
 import type { EditDraft } from "../new/docs/edit-drafts";
 import type { PageState } from "../new/docs/editor/save-state";
+import type { Titled } from "../new/docs/title";
 import { LONGEST_MS, REST_MS, Sitting, type Head, type SittingOptions } from "../new/docs/editor/sitting";
 
 const plan = "# Launch plan\n\nDoors open at 8.\n\nPriya looks after the photo wall.\n";
@@ -17,11 +18,13 @@ const flushed = () => jest.advanceTimersByTimeAsync(0);
 function setup(options: Partial<SittingOptions> = {}, head: Head = { base: 3, markdown: plan }) {
     const page = {
         text: head.markdown,
+        title: head.title,
         exact: true,
         clashes: 0,
-        saved: () => ({ markdown: page.text, exact: page.exact, rounds: 0 }),
-        take: jest.fn((text: string, clashes: unknown[]) => {
-            page.text = text;
+        saved: () => ({ markdown: page.text, title: page.title, exact: page.exact }),
+        take: jest.fn((doc: Titled, clashes: unknown[]) => {
+            page.text = doc.markdown;
+            page.title = doc.title;
             page.clashes += clashes.length;
         }),
         quiet: (run: () => void) => run(),
@@ -32,13 +35,14 @@ function setup(options: Partial<SittingOptions> = {}, head: Head = { base: 3, ma
     const put = jest.fn(async (body: Parameters<SittingOptions["put"]>[0]): Promise<number | undefined> => {
         if (body.base !== server.base) throw new JournalApiError("", 409, "stale_version");
         server.markdown = body.markdown;
+        server.title = body.title;
         server.base = typeof body.base === "number" ? body.base + 1 : `${body.base}+`;
         return typeof server.base === "number" ? server.base : 9;
     });
     const refused = jest.fn();
     const sitting = new Sitting({
         head,
-        page: page as unknown as SittingOptions["page"],
+        page,
         put,
         read: async () => ({ ...server }),
         who: async () => "Priya",
@@ -172,7 +176,7 @@ it("keeps the typed line and offers the other one where both changed it", async 
     expect(page.text).toContain("at 8:30");
     expect(page.clashes).toBe(1);
     expect(page.take.mock.calls[0]).toEqual([
-        page.text,
+        { markdown: page.text },
         [expect.objectContaining({ theirs: ["Doors open at 9."] })],
         "Priya",
     ]);
@@ -222,6 +226,56 @@ it("never sends a page it can't write down exactly, and keeps it on the device",
     expect(await sitting.close()).toBe(false);
     expect(put).not.toHaveBeenCalled();
     expect(device.draft?.markdown).toContain("8:30");
+});
+
+describe("the title", () => {
+    const budget: Head = { base: 3, title: "Budget", markdown: "# Budget\n\nCake\n" };
+    const name = ({ page, sitting }: ReturnType<typeof setup>, title: string) => {
+        page.text = page.text.replace(`# ${page.title}`, `# ${title}`);
+        page.title = title;
+        sitting.typed();
+    };
+
+    it("is saved by itself, and once", async () => {
+        const one = setup({}, { base: 3, title: "Untitled", markdown: "" });
+        name(one, "Party");
+        await jest.advanceTimersByTimeAsync(REST_MS);
+        expect(one.put.mock.calls[0][0]).toMatchObject({ base: 3, title: "Party", markdown: "" });
+        one.sitting.head({ ...one.server });
+        await jest.advanceTimersByTimeAsync(LONGEST_MS);
+        expect(one.put).toHaveBeenCalledTimes(1);
+        expect(one.page.take).not.toHaveBeenCalled();
+    });
+
+    it("changes with a newer version, beside the words being typed", async () => {
+        const { page, type, sitting } = setup({}, budget);
+        type("Cake", "Cake and tea");
+        sitting.head({ base: 4, title: "Costs", markdown: "# Costs\n\nCake\n" });
+        await flushed();
+        expect([page.title, page.text, page.clashes]).toEqual(["Costs", "# Costs\n\nCake and tea\n", 0]);
+    });
+
+    it("stays as typed where somebody else gave the document another one", async () => {
+        const one = setup({}, budget);
+        name(one, "Party");
+        Object.assign(one.server, { base: 4, title: "Costs", markdown: "# Costs\n\nCake and tea\n" });
+        one.sitting.head({ ...one.server });
+        await flushed();
+        expect([one.page.title, one.page.text, one.page.clashes]).toEqual(["Party", "# Party\n\nCake and tea\n", 0]);
+        await one.sitting.flush();
+        expect(one.server).toMatchObject({ title: "Party", markdown: "# Party\n\nCake and tea\n" });
+    });
+
+    it("waits on the device when it could not be saved", async () => {
+        const first = setup({}, budget);
+        first.put.mockRejectedValue(new TypeError("Failed to fetch"));
+        name(first, "Party");
+        expect(await first.sitting.close()).toBe(false);
+        const again = setup({}, { base: 5, title: "Budget", markdown: "# Budget\n\nCake and tea\n" });
+        again.sitting.resume(first.device.draft!);
+        await jest.advanceTimersByTimeAsync(1500);
+        expect(again.server).toMatchObject({ title: "Party", markdown: "# Party\n\nCake and tea\n" });
+    });
 });
 
 it("tries the same save again after a lost connection", async () => {

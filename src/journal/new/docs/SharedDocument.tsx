@@ -69,6 +69,7 @@ export default function SharedDocument({
     const path = docId ? docPath(docId) + (sharing ? "/sharing" : "") : receivedPath(asked);
     const [editOpen, setEditOpen] = useState(false);
     const [noPage, setNoPage] = useState(false);
+    const [started] = useState(typing);
     const [titleShown, setTitleShown] = useState(false);
     const [archive, setArchive] = useState(false);
     const [message, setMessage] = useState("");
@@ -166,9 +167,9 @@ export default function SharedDocument({
     const editPath = docId ? docPath(docId) : path;
     const { save, flush } = usePage(editPath);
     const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
-    function headOf({ base, editable, role, markdown, last_by }: Received) {
+    function headOf({ base, editable, role, markdown, title, last_by }: Received) {
         if (role !== "edit" || !editable || base === undefined) return;
-        return { base, markdown, by: last_by ? lastBy(last_by) : undefined };
+        return { base, markdown, title, by: last_by ? lastBy(last_by) : undefined };
     }
     const lastBy = (who: NonNullable<Received["last_by"]>) =>
         ({
@@ -192,6 +193,7 @@ export default function SharedDocument({
             },
             head: headOf(received)!,
             joins: received.joins_saves === true,
+            named: false,
             paused: editOpen,
             markdown: () => setEditOpen(true),
             saved: (revision) => (revision ? view.changed(revision) : view.restart()),
@@ -334,6 +336,7 @@ export default function SharedDocument({
                         onChat={onChat ?? close}
                         editing={editing}
                         edit={edit}
+                        started={started}
                         onTitle={setTitleShown}
                         agent={
                             ask && editing

@@ -25,12 +25,9 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-relaxed-ratio);
 }
 
-/* The title typed as the text's first line looks as it does above the text. */
-[data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown > :is(h1, h2)[data-unquoted] {
-    margin: 0 0 var(--matron-space-3);
-    font-size: var(--matron-type-page);
-    font-weight: var(--matron-weight-semibold);
-    line-height: var(--matron-line-compact-ratio);
+/* A title nobody has given yet is as high as one that is there. */
+[data-look="new"] .mn_DocsPanel_paper h1.mn_DocTitle:empty::before {
+    content: "\200b";
 }
 
 [data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown h3 {
@@ -220,10 +217,6 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_DocPage {
         --mn-doc-check: var(--matron-size-glyph);
-    }
-
-    [data-look="new"] .mn_DocsPanel_paper .mn_DocPage .mj_Markdown > :is(h1, h2)[data-unquoted] {
-        font-size: var(--matron-type-root-title);
     }
 
     /* The page is the screen: no card, and its text starts where the header does. */

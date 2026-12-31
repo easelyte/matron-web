@@ -27,7 +27,8 @@ import type { Session, TrackerLinkHandler } from "../../../types";
 import { ChatBubbleIcon } from "../../shell/rail-icons";
 import { passageIn } from "../Ask";
 import type { DocVersion } from "../source";
-import { DocumentPaper, isTitle } from "../version-body";
+import { UNTITLED } from "../title";
+import { DocumentPaper } from "../version-body";
 import { BLOCKS, BlockMenu, Control, LinkField, STYLES } from "./controls";
 import type { Box, Place } from "./engine";
 import { AskIcon, BoldIcon, BulletsIcon, ChecksIcon, ItalicIcon, PlusIcon, StyleIcon, UndoIcon } from "./icons";
@@ -47,6 +48,8 @@ export interface PageEdit {
     head: Head;
     /** Its server joins one person's saves into one version. */
     joins: boolean;
+    /** The reader may change the title too: the document is theirs, and its server takes one. */
+    named: boolean;
     /** The Markdown window is open: it has the text now. */
     paused: boolean;
     markdown(): void;
@@ -59,7 +62,8 @@ export interface PageEdit {
 
 const Paper = memo(
     DocumentPaper,
-    (a, b) => a.version.markdown === b.version.markdown && a.version.title === b.version.title,
+    (a, b) =>
+        a.version.markdown === b.version.markdown && a.version.title === b.version.title && a.unnamed === b.unnamed,
 );
 const phoneQuery = "(max-width: 599px)";
 const watchPhone = (change: () => void) => {
@@ -103,6 +107,7 @@ export default function EditorPage({
     version,
     body,
     edit,
+    started,
     agent,
     onComment,
     askable,
@@ -114,6 +119,8 @@ export default function EditorPage({
     /** The box around the page, which stays the same when the page is opened for typing. */
     body: RefObject<HTMLDivElement | null>;
     edit?: PageEdit;
+    /** The reader just made this document: it opens with the caret in its title. */
+    started?: boolean;
     agent: string;
     /** `saved` gives the version that holds the words, once it is there. */
     onComment?: (range: Range, saved?: Promise<number | undefined>) => void;
@@ -136,6 +143,10 @@ export default function EditorPage({
     const linking = useRef(false);
     /** The page's last words, while the Markdown window takes them over. */
     const [handed, setHanded] = useState<string>();
+    const [title, setTitle] = useState(version.title);
+    const [titling, setTitling] = useState(false);
+    const titleField = useRef<HTMLTextAreaElement>(null);
+    const named = !!edit?.named;
     const wasTyping = useRef(false);
 
     const editable = !!edit;
@@ -194,7 +205,14 @@ export default function EditorPage({
             received: received?.head,
             joins: () => !!edit?.joins,
             label: version.title,
-            isTitle: (text) => isTitle(text, version.title),
+            named: !!edit!.named,
+            renamed: setTitle,
+            above() {
+                const field = titleField.current;
+                field?.focus();
+                field?.setSelectionRange(field.value.length, field.value.length);
+                return !!field;
+            },
             scroller,
             changed,
             openLink,
@@ -208,11 +226,16 @@ export default function EditorPage({
             refused: () => edit?.refused(),
         });
     });
+    const startTitle = useEffectEvent(() => {
+        setTitle(edit!.head.title ?? version.title);
+        if (started && !title.replace(UNTITLED, "")) titleField.current?.focus();
+    });
     useLayoutEffect(() => {
         const node = typable && path ? host.current : null;
         if (!node) return;
         const page = start(node);
         live.current = page;
+        startTitle();
         return () => {
             live.current = undefined;
             linking.current = false;
@@ -230,22 +253,13 @@ export default function EditorPage({
 
     // Its own title on the screen makes the one around it a repetition.
     const titleShown = useEffectEvent((shown: boolean) => onTitle?.(shown));
-    const [title, setTitle] = useState<Element>();
-    useLayoutEffect(() => {
-        const node = body.current;
-        if (!node) return;
-        const find = () => setTitle(node.querySelector(":is(h1, h2)[data-unquoted]") ?? undefined);
-        find();
-        const observer = new MutationObserver(find);
-        observer.observe(node, { childList: true, subtree: true, attributeFilter: ["data-unquoted"] });
-        return () => observer.disconnect();
-    }, [body]);
     useEffect(() => {
-        if (!title || typeof IntersectionObserver === "undefined") return titleShown(false);
+        const line = body.current?.querySelector(".mn_DocTitle");
+        if (!line || typeof IntersectionObserver === "undefined") return titleShown(false);
         const observer = new IntersectionObserver(([entry]) => titleShown(entry.isIntersecting), { root: scroller() });
-        observer.observe(title);
+        observer.observe(line);
         return () => observer.disconnect();
-    }, [title, scroller]);
+    }, [body, typable, named, scroller]);
 
     // Where the caret or the words are: told by the page while one types, by the selection while one reads.
     const read = useEffectEvent(() => {
@@ -299,7 +313,7 @@ export default function EditorPage({
         if (!menu) page.engine.run("/" + (id === "markdown" ? "" : id));
         else if (id !== "markdown") page.engine.run(id);
         if (id !== "markdown") return;
-        setHanded(page.engine.saved().markdown);
+        setHanded(page.markdown());
         void page.hand().then(() => edit?.markdown());
     };
     const closeLink = (address?: string) => {
@@ -411,7 +425,7 @@ export default function EditorPage({
     };
     const shown = !!link || (phone && typable ? !!place : words && (typable || !!commentTool || !!askTool));
     useLayoutEffect(() => {
-        body.current?.toggleAttribute("data-typing", typable && shown);
+        body.current?.toggleAttribute("data-typing", typable && (shown || titling));
     });
     const toolbar = shown && (
         <div
@@ -457,12 +471,51 @@ export default function EditorPage({
                         live.current?.left();
                     }}
                 >
+                    {named ? (
+                        <div
+                            className="mn_DocTitle"
+                            data-unquoted=""
+                            data-text={title}
+                            onFocus={() => setTitling(true)}
+                            onBlur={() => setTitling(false)}
+                        >
+                            <textarea
+                                ref={titleField}
+                                rows={1}
+                                aria-label="Title"
+                                placeholder="Title"
+                                maxLength={120}
+                                autoCapitalize="sentences"
+                                enterKeyHint="next"
+                                value={title === UNTITLED ? "" : title}
+                                onChange={({ target }) => {
+                                    // A pasted title is one line, like a typed one.
+                                    const next = target.value.replace(/[\r\n]+/g, " ");
+                                    setTitle(next);
+                                    live.current?.title(next);
+                                }}
+                                onKeyDown={(event) => {
+                                    if (event.nativeEvent.isComposing) return;
+                                    const { selectionStart, selectionEnd, value } = event.currentTarget;
+                                    const last = selectionStart === value.length && selectionEnd === value.length;
+                                    if (event.key !== "Enter" && !(last && /^Arrow(Down|Right)$/.test(event.key)))
+                                        return;
+                                    event.preventDefault();
+                                    live.current?.engine.start();
+                                }}
+                            />
+                        </div>
+                    ) : (
+                        <h1 className="mn_DocTitle" data-unquoted="">
+                            {version.title}
+                        </h1>
+                    )}
                     <div ref={host} />
                 </div>
             ) : (
                 <Paper
-                    version={handed === undefined ? version : { ...version, markdown: handed }}
-                    titled={false}
+                    version={handed === undefined ? version : { title, markdown: handed }}
+                    unnamed={named}
                     onTrackerLink={onTrackerLink}
                 />
             )}

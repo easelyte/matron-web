@@ -13,6 +13,45 @@ Please see LICENSE files in the repository root for full details.
     font-variant-ligatures: none;
 }
 
+/* The field is as high as its text, which stands behind it unseen. */
+[data-look="new"] .mn_DocPage div.mn_DocTitle {
+    display: grid;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle::after {
+    content: attr(data-text) " ";
+    visibility: hidden;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle > textarea,
+[data-look="new"] .mn_DocPage div.mn_DocTitle::after {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle > textarea {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    resize: none;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle > textarea::placeholder {
+    color: var(--matron-text-secondary);
+    opacity: 1;
+}
+
 /* An empty cell keeps the spaces typed into it. */
 [data-look="new"] .mn_DocPage .ProseMirror :is(th, td) {
     white-space: break-spaces;

@@ -18,12 +18,6 @@ import { MoreNavigationContext, type ShellHistoryControls } from "../new/shell/r
 import type { ClientState, Conversation, JournalControlFrame, ServerFrame } from "../types";
 
 // "New" is behind one constant; its tests turn it on.
-let mockNew: boolean | undefined;
-jest.mock("../new/docs/page/new-documents", () => ({
-    get NEW_DOCUMENTS() {
-        return mockNew ?? jest.requireActual("../new/docs/page/new-documents").NEW_DOCUMENTS;
-    },
-}));
 
 const MINUTE = 60_000;
 const NOW = Date.now();
@@ -58,12 +52,12 @@ let container: HTMLDivElement;
 let docs: OwnDocument[];
 let shares: SharedSummary[];
 let fail: Partial<Record<"docs" | "shares" | "create", Error>>;
+let version: number;
 let requests: { path: string; method?: string; body?: Record<string, unknown> }[];
 
 const all = { docs: true, docs_share_v1: true, docs_edit_v1: true, docs_list_v1: true };
 
 beforeEach(() => {
-    mockNew = undefined;
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     localStorage.clear();
     docs = [
@@ -79,6 +73,7 @@ beforeEach(() => {
     ];
     shares = [shared("plan", "Launch plan", 12), shared("photos", "Photo day", 100, { last_by: null })];
     fail = {};
+    version = 1;
     requests = [];
     client = new MatronJournalClient();
     internals().patch({
@@ -133,7 +128,7 @@ beforeEach(() => {
                     ? {
                           title: doc.title,
                           markdown,
-                          version: 1,
+                          version,
                           updated_at: doc.updated_at,
                           share: null,
                           thread_share_id: null,
@@ -143,7 +138,7 @@ beforeEach(() => {
                       }
                     : part === "versions"
                       ? { versions: [] }
-                      : { doc_id: id, title: doc.title, markdown, version: 1, updated_at: doc.updated_at };
+                      : { doc_id: id, title: doc.title, markdown, version, updated_at: doc.updated_at };
         }
         return {
             status: 200,
@@ -287,7 +282,6 @@ describe("the list", () => {
     });
 
     it("has no tabs, received documents or New where the journal shares and edits nothing", async () => {
-        mockNew = true;
         await show({ docs: true, docs_list_v1: true });
         expect(rows()).toHaveLength(3);
         expect(button("All")).toBeUndefined();
@@ -380,9 +374,14 @@ describe("the open document", () => {
             act(async () =>
                 internals().handleFrame({ kind: "docs", op: "changed", home: { kind: "none", id: "" }, ...rest }),
             );
-        const read = () => container.querySelector(".mn_DocShare_paper")?.textContent;
-        const rename = (title: string) =>
-            (docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title } : doc)));
+        const read = () => {
+            const title = container.querySelector(".mn_DocShare_paper .mn_DocTitle");
+            return title?.querySelector("textarea")?.value ?? title?.textContent;
+        };
+        const rename = (title: string) => {
+            version++;
+            docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title } : doc));
+        };
         rename("Costs");
         await changed({ doc_id: "budget", version: 2 });
         expect(read()).toContain("Costs");
@@ -438,13 +437,6 @@ describe("the open document", () => {
 
 describe("New", () => {
     const creates = () => requests.filter(({ method }) => method === "POST");
-    beforeEach(() => (mockNew = true));
-
-    it("is hidden until a new document can be given a name", async () => {
-        mockNew = undefined;
-        await show();
-        expect(button("New document")).toBeUndefined();
-    });
 
     it("makes an empty document and opens it to be typed in, once", async () => {
         await show();
@@ -452,12 +444,13 @@ describe("New", () => {
         expect(creates()).toHaveLength(1);
         expect(client.getSnapshot().trackerView?.selectedDoc).toEqual({ id: "new" });
         expect(rows()[0]).toBe("Untitled | You · now");
-        const text = document.querySelector<HTMLTextAreaElement>('.mn_DocEditor [aria-label="Markdown source"]');
-        expect(text?.value).toBe("");
-        expect(document.activeElement).toBe(text);
+        const title = () => document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]');
+        expect([title()?.value, title()?.placeholder]).toEqual(["", "Title"]);
+        expect(document.activeElement).toBe(title());
         await openRow("Budget");
+        expect(title()?.value).toBe("Budget");
         await openRow("Untitled");
-        expect(document.querySelector(".mn_DocEditor")).toBeNull();
+        expect(document.activeElement).not.toBe(title());
     });
 
     it("sends the same request again after a failure", async () => {

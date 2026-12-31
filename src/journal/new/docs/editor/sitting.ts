@@ -7,24 +7,27 @@ Please see LICENSE files in the repository root for full details.
 
 import { editFailure } from "../edit-failure";
 import type { EditDraft } from "../edit-drafts";
+import type { Saved } from "./bridge";
 import type { Engine } from "./engine";
-import { merge } from "./merge";
+import { mergeTitled, type Titled } from "../title";
+import type { Clash } from "./merge";
 import type { PageState } from "./save-state";
 
 /** The document as the server has it. */
-export interface Head {
+export interface Head extends Titled {
     base: string | number;
-    markdown: string;
     /** Who wrote it, where the server says so with it. */
     by?: string;
 }
+/** What one types in: the text, and its title where the reader may change that. */
+export interface Page extends Pick<Engine, "quiet"> {
+    saved(): Titled & Pick<Saved, "exact">;
+    take(doc: Titled, clashes: Clash[], who: string): void;
+}
 export interface SittingOptions {
     head: Head;
-    page: Pick<Engine, "saved" | "take" | "quiet">;
-    put(
-        body: { base: Head["base"]; markdown: string; mutation: string },
-        signal: AbortSignal,
-    ): Promise<number | undefined>;
+    page: Page;
+    put(body: Titled & { base: Head["base"]; mutation: string }, signal: AbortSignal): Promise<number | undefined>;
     read(signal: AbortSignal): Promise<Head>;
     /** Who wrote a version, as the reader knows them. Empty where nobody can tell. */
     who(head: Head): Promise<string>;
@@ -50,15 +53,17 @@ const DRAFT_MS = 500;
 const RETRY_MS = 30_000;
 const unwritable = "The page holds something it can’t write down. Choose “Edit as Markdown” to finish it there.";
 const lines = (text: string) => text.replace(/\r\n?/g, "\n");
-const same = (a: string, b?: string) => b !== undefined && lines(a) === lines(b);
+const even = ({ title, markdown }: Titled): Titled => ({ title, markdown: lines(markdown) });
+const same = (a: Titled, b?: Titled) => !!b && a.title === b.title && lines(a.markdown) === lines(b.markdown);
+const merged = (base: Titled, mine: Titled, next: Titled) => mergeTitled(even(base), even(mine), even(next));
 
 /** Keeps an open page and the server's document together: saves by itself and takes in what others change. */
 export class Sitting {
     private base: Head["base"];
     /** What the server has, as last known here. */
-    private text: string;
+    private text: Titled;
     private page: SittingOptions["page"];
-    private attempt?: { markdown: string; mutation: string };
+    private attempt?: Titled & { mutation: string };
     /** After a save of somebody else's document its next base has to be read. */
     private unread = false;
     private request = new AbortController();
@@ -75,7 +80,7 @@ export class Sitting {
 
     public constructor(private options: SittingOptions) {
         this.base = options.head.base;
-        this.text = options.head.markdown;
+        this.text = options.head;
         this.page = options.page;
         window.addEventListener("online", this.again);
         document.addEventListener("visibilitychange", this.hidden);
@@ -130,20 +135,24 @@ export class Sitting {
     private keep = () => {
         clearTimeout(this.timers.draft);
         if (this.stopped || !this.dirty) return;
-        const { markdown } = this.page.saved();
-        const mutation = same(markdown, this.attempt?.markdown) ? this.attempt!.mutation : undefined;
-        this.options.draft({ base: this.base, from: this.text, markdown, mutation, share: this.options.share });
+        const now = this.page.saved();
+        const mutation = same(now, this.attempt) ? this.attempt!.mutation : undefined;
+        const { markdown, title } = now;
+        const from = { from: this.text.markdown, fromTitle: this.text.title };
+        this.options.draft({ base: this.base, ...from, markdown, title, mutation, share: this.options.share });
     };
 
     /** Takes up words an earlier page could not save. */
-    public resume(draft: Pick<EditDraft, "markdown" | "mutation" | "from">) {
-        if (draft.from === undefined || same(draft.markdown, this.text)) return this.options.draft();
+    public resume({ from, mutation, ...draft }: Omit<EditDraft, "base" | "at">) {
+        // A page from before titles could be typed left none.
+        const title = draft.title ?? this.text.title;
+        const kept = { markdown: draft.markdown, title };
+        if (from === undefined || same(kept, this.text)) return this.options.draft();
         // The reader may have begun to type before the draft was found.
-        const now = this.dirty ? this.page.saved().markdown : this.text;
-        const { text, clashes } = merge(lines(draft.from), lines(draft.markdown), lines(now));
-        if (draft.mutation && same(text, draft.markdown))
-            this.attempt = { markdown: draft.markdown, mutation: draft.mutation };
-        this.page.take(text, clashes, "");
+        const now = this.dirty ? this.page.saved() : this.text;
+        const { doc, clashes } = merged({ markdown: from, title: draft.fromTitle ?? title }, kept, now);
+        if (mutation && same(doc, kept)) this.attempt = { ...kept, mutation };
+        this.page.take(doc, clashes, "");
         this.typed();
         this.left();
     }
@@ -159,21 +168,21 @@ export class Sitting {
 
     private async take(next: Head, who?: string): Promise<void> {
         const mine = this.page.saved();
-        const known = [this.text, this.attempt?.markdown].some((text) => same(next.markdown, text));
+        const known = same(next, this.text) || same(next, this.attempt);
         if (!known) {
             // What cannot be written down cannot be merged either: the reader sorts that out in the Markdown window.
             if (!mine.exact) return;
-            const { text, clashes } = merge(lines(this.text), lines(mine.markdown), lines(next.markdown));
+            const { doc, clashes } = merged(this.text, mine, next);
             if (clashes.length && who === undefined)
                 return this.take(next, await this.options.who(next).catch(() => ""));
-            this.page.take(text, clashes, who ?? "");
+            this.page.take(doc, clashes, who ?? "");
         }
         this.base = next.base;
-        this.text = next.markdown;
+        this.text = next;
         this.attempt = undefined;
         this.unread = false;
         const was = this.dirty;
-        this.dirty = !same(this.page.saved().markdown, this.text);
+        this.dirty = !same(this.page.saved(), this.text);
         if (this.dirty) this.keep();
         else {
             this.settled();
@@ -212,8 +221,9 @@ export class Sitting {
             for (let tries = 0; tries < 5; tries++) {
                 if (this.unread || tries) await this.settle(await this.options.read(signal));
                 if (signal.aborted) return false;
-                const { markdown, exact } = this.page.saved();
-                if (same(markdown, this.text)) {
+                const { markdown, title, exact } = this.page.saved();
+                const now = { markdown, title };
+                if (same(now, this.text)) {
                     this.settled();
                     this.rested();
                     return true;
@@ -223,13 +233,13 @@ export class Sitting {
                     this.options.show({ save: "markdown", error: unwritable });
                     return false;
                 }
-                if (!same(markdown, this.attempt?.markdown)) this.attempt = { markdown, mutation: crypto.randomUUID() };
+                if (!same(now, this.attempt)) this.attempt = { ...now, mutation: crypto.randomUUID() };
                 const { base, attempt } = this;
                 this.keep();
                 try {
                     const version = await this.options.put({ base, ...attempt! }, signal);
                     if (signal.aborted) return false;
-                    this.text = attempt!.markdown;
+                    this.text = attempt!;
                     this.attempt = undefined;
                     if (typeof base === "number" && version) this.base = version;
                     else this.unread = true;
@@ -239,7 +249,7 @@ export class Sitting {
                     if (!editFailure(failure).stale) throw failure;
                     continue;
                 }
-                this.dirty = !same(this.page.saved().markdown, this.text);
+                this.dirty = !same(this.page.saved(), this.text);
                 if (!this.dirty) {
                     this.settled();
                     this.rested();
@@ -276,7 +286,7 @@ export class Sitting {
         let last = this.page.saved();
         this.page = {
             saved: () => last,
-            take: (markdown) => (last = { ...last, markdown }),
+            take: (doc) => (last = { ...last, ...doc }),
             quiet: (run) => run(),
         };
         this.closing = true;

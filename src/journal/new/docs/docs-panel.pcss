@@ -160,7 +160,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mn_DocsPanel_paper h1 {
+[data-look="new"] .mn_DocsPanel_paper :is(h1, .mn_DocTitle) {
     margin: 0 0 var(--matron-space-3);
     font-size: var(--matron-type-page);
     font-weight: var(--matron-weight-semibold);
@@ -179,7 +179,7 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-bar);
     }
 
-    [data-look="new"] .mn_DocsPanel_paper h1 {
+    [data-look="new"] .mn_DocsPanel_paper :is(h1, .mn_DocTitle) {
         font-size: var(--matron-type-root-title);
     }
 
@@ -188,13 +188,13 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mn_DocsPanel_paper .mj_Markdown :is(p:first-child, [data-unquoted] + p):has(> em:only-child) {
+[data-look="new"] .mn_DocsPanel_paper .mj_Markdown p:first-child:has(> em:only-child) {
     margin-bottom: var(--matron-space-7);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_DocsPanel_paper .mj_Markdown :is(p:first-child, [data-unquoted] + p) > em:only-child {
+[data-look="new"] .mn_DocsPanel_paper .mj_Markdown p:first-child > em:only-child {
     font-style: normal;
 }
 

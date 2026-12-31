@@ -14,6 +14,7 @@ import { createEngine } from "../new/docs/editor/engine";
 import SharedDocument, { type SharedTarget } from "../new/docs/SharedDocument";
 import { anchorFor, anchorRanges } from "../new/docs/share-anchor";
 import type { Received, Thread } from "../new/docs/share-api";
+import { splitTitle } from "../new/docs/title";
 import { DocumentPaper } from "../new/docs/version-body";
 import type { ClientState, JournalControlFrame, ServerFrame, Session } from "../types";
 import { samples } from "./doc-editor-samples";
@@ -100,12 +101,12 @@ afterEach(async () => {
 });
 
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 20)));
-async function open(target: SharedTarget = { shareId: "share" }) {
+async function open(target: SharedTarget = { shareId: "share" }, features = {}) {
     await act(async () =>
         internals(app).handleReady({
             kind: "control",
             op: "hello_ok",
-            features: { docs: true, docs_share_v1: true, docs_edit_v1: true },
+            features: { docs: true, docs_share_v1: true, docs_edit_v1: true, ...features },
         }),
     );
     await act(async () =>
@@ -152,7 +153,7 @@ it("opens somebody's shared document for typing and saves it by itself", async (
             path: "/docs/shared-with-me/share",
             body: {
                 base: "shown-3",
-                markdown: plan.replace("# Launch", "# Summer: Launch"),
+                markdown: plan.replace("Doors", "Summer: Doors"),
                 mutation_key: expect.any(String),
             },
         },
@@ -168,7 +169,7 @@ it("saves the reader's own document with its private links", async () => {
     await leave();
     await settle();
     expect(writes[0]).toMatchObject({ path: "/docs/plan", body: { base_version: 3 } });
-    expect(writes[0].body.markdown).toBe((plan + note).replace("# Launch", "# Summer: Launch"));
+    expect(writes[0].body.markdown).toBe((plan + note).replace("Doors", "Summer: Doors"));
 });
 
 it("takes in what the other person saved while the page is open", async () => {
@@ -180,7 +181,7 @@ it("takes in what the other person saved while the page is open", async () => {
         internals(app).handleFrame({ kind: "docs_share", op: "changed", share_id: "share", revision: 4 }),
     );
     await settle();
-    expect(page()?.textContent).toContain("Summer: Launch plan");
+    expect(page()?.textContent).toContain("Summer: Doors open");
     expect(page()?.textContent).toContain("Priya looks after the music.");
 });
 
@@ -191,16 +192,16 @@ it("saves the last words when the document closes, and keeps them here where tha
     await act(async () => root.render(null));
     await settle();
     expect(writes).toHaveLength(1);
-    expect(localStorage.getItem(store)).toContain("Summer: Launch plan");
+    expect(localStorage.getItem(store)).toContain("Summer: Doors open");
     failure = undefined;
-    markdown = markdown.replace("at 8", "at 9");
+    markdown = markdown.replace("photo wall", "music");
     version = 4;
     await open();
-    expect(page()?.textContent).toContain("Summer: Launch plan");
-    expect(page()?.textContent).toContain("Doors open at 9.");
+    expect(page()?.textContent).toContain("Summer: Doors open");
+    expect(page()?.textContent).toContain("looks after the music.");
     await act(async () => root.render(null));
     await settle();
-    expect(markdown).toBe(plan.replace("# Launch", "# Summer: Launch").replace("at 8", "at 9"));
+    expect(markdown).toBe(plan.replace("Doors", "Summer: Doors").replace("photo wall", "music"));
     expect(localStorage.getItem(store)).toBeNull();
 });
 
@@ -230,7 +231,7 @@ it("is only read where the reader can comment, and stops being typed in when tha
     expect(page()).toBeNull();
     expect(document.querySelector(".mn_DocPage")?.textContent).toContain("Doors open at 8.");
     expect(button("View unsent text")).toBeDefined();
-    expect(localStorage.getItem(store)).toContain("Summer: Launch plan");
+    expect(localStorage.getItem(store)).toContain("Summer: Doors open");
 });
 
 describe("comments", () => {
@@ -240,7 +241,7 @@ describe("comments", () => {
             root.render(
                 <RichTextContext.Provider value>
                     <div ref={body}>
-                        <DocumentPaper version={{ title: "Launch plan", markdown: text }} titled={false} />
+                        <DocumentPaper version={{ title: "Launch plan", markdown: text }} />
                     </div>
                 </RichTextContext.Provider>,
             ),
@@ -250,9 +251,9 @@ describe("comments", () => {
     function typed(text: string) {
         const host = container.appendChild(document.createElement("div"));
         const engine = createEngine(host.appendChild(document.createElement("div")), {
-            markdown: text,
+            markdown: splitTitle({ title: "Launch plan", markdown: text }).body,
             label: "Launch plan",
-            isTitle: (line) => line.trim().toLowerCase() === "launch plan",
+            above: () => false,
             scroller: () => null,
             changed: () => undefined,
             openLink: () => undefined,
@@ -283,5 +284,53 @@ describe("comments", () => {
         }
         engine.destroy();
         host.remove();
+    });
+});
+
+describe("the title", () => {
+    const field = () => document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]');
+    const type = (text: string) =>
+        act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), text);
+            field()!.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+
+    it("of the reader's own document is typed above the page, and its heading follows", async () => {
+        await open({ shareId: null, docId: "plan" }, { docs_list_v1: true, docs_join_saves: true });
+        expect(field()?.value).toBe("Launch plan");
+        expect(page()?.textContent).not.toContain("Launch plan");
+        await type("The big\nday");
+        expect(field()?.value).toBe("The big day");
+        await leave();
+        await settle();
+        expect(writes).toHaveLength(1);
+        expect(writes[0].body).toMatchObject({
+            title: "The big day",
+            markdown: (plan + note).replace("Launch plan", "The big day"),
+            sitting: expect.stringMatching(/^[\w-]{8,64}$/),
+        });
+        await put("Summer: ");
+        await leave();
+        await settle();
+        expect(writes[1].body.sitting).toBe(writes[0].body.sitting);
+    });
+
+    it("of somebody else's stays, and older journals are sent no new fields", async () => {
+        await open(undefined, { docs_list_v1: true });
+        expect(field()).toBeNull();
+        expect(document.querySelector(".mn_DocPage h1")?.textContent).toBe("Launch plan");
+        await put("Summer: ");
+        await leave();
+        await settle();
+        expect(Object.keys(writes[0].body).sort()).toEqual(["base", "markdown", "mutation_key"]);
+    });
+
+    it("stays where the journal takes none", async () => {
+        await open({ shareId: null, docId: "plan" });
+        expect(field()).toBeNull();
+        await put("Summer: ");
+        await leave();
+        await settle();
+        expect(Object.keys(writes[0].body).sort()).toEqual(["base_version", "markdown", "mutation_key"]);
     });
 });

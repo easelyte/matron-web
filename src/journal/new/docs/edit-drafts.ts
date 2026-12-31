@@ -20,6 +20,9 @@ export interface EditDraft {
     clean?: boolean;
     /** The text it started from, where it was typed into the page itself. The page takes it up again. */
     from?: string;
+    /** The title typed with it, and the one it had. */
+    title?: string;
+    fromTitle?: string;
     at: number;
 }
 

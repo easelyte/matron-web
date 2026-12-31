@@ -17,7 +17,6 @@ import { shareRevision } from "../share-view";
 import { useShareWrites } from "../share-write";
 import { DocsScreen } from "./DocsScreen";
 import { docsRows, type OwnDocument } from "./model";
-import { NEW_DOCUMENTS } from "./new-documents";
 import { OpenDocument } from "./OpenDocument";
 import { useOwnDocuments } from "./own-documents";
 
@@ -116,7 +115,7 @@ export default function DocsMount({
             sharing={sharing}
             selected={row?.key}
             onOpen={({ doc }) => client.openTrackerView({ view: "docs", doc })}
-            onNew={NEW_DOCUMENTS && state.docsEditEnabled && list.api ? start : undefined}
+            onNew={state.docsEditEnabled && list.api ? start : undefined}
             document={
                 open && account
                     ? (stacked) => (

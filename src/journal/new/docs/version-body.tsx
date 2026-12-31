@@ -18,6 +18,7 @@ import { downloadDocument } from "./document";
 import type { PageEdit } from "./editor/EditorPage";
 import { SaveError } from "./editor/SaveLine";
 import type { DocSummary, DocsSource, DocVersion } from "./source";
+import { splitTitle, UNTITLED } from "./title";
 import "./doc-page.pcss";
 
 export default function VersionBody({
@@ -140,7 +141,9 @@ export default function VersionBody({
 
 const EditorPage = deferred<ComponentProps<typeof import("./editor/EditorPage").default>>(
     () => import(/* webpackChunkName: "docs-page" */ "./editor/EditorPage").then((ui) => ui.default),
-    ({ version, onTrackerLink }) => <DocumentPaper version={version} titled={false} onTrackerLink={onTrackerLink} />,
+    ({ version, edit, onTrackerLink }) => (
+        <DocumentPaper version={version} unnamed={edit?.named} onTrackerLink={onTrackerLink} />
+    ),
     false,
 );
 
@@ -155,39 +158,26 @@ export function DocPage(props: ComponentProps<typeof import("./editor/EditorPage
     );
 }
 
-const plain = (text: string): string =>
-    text
-        .replace(/[*_`\s]+/g, " ")
-        .trim()
-        .toLowerCase();
-
-export const isTitle = (text: string, title: string) => plain(text) === plain(title);
-
-/** The first heading, where it only repeats the document's title. */
-function ownTitle({ title, markdown }: Pick<DocVersion, "title" | "markdown">): string {
-    const heading = /^\s*#{1,2}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(markdown);
-    return heading && isTitle(heading[1], title) ? heading[0] : "";
-}
-
 export function DocumentPaper({
     version,
     body,
     onTrackerLink,
-    titled = true,
+    unnamed,
 }: {
     version: Pick<DocVersion, "title" | "markdown">;
     body?: RefObject<HTMLDivElement | null>;
-    /** False where a title the text itself doesn't hold is shown around the page. */
-    titled?: boolean;
+    /** A title nobody has given yet stays an empty line, soon to be typed in. */
+    unnamed?: boolean;
     onTrackerLink?: TrackerLinkHandler;
 }) {
-    const own = ownTitle(version);
     return (
         <>
-            {(titled || own) && <h1 data-unquoted="">{version.title}</h1>}
+            <h1 className="mn_DocTitle" data-unquoted="">
+                {unnamed && version.title === UNTITLED ? "" : version.title}
+            </h1>
             <div ref={body} className="mj_Markdown">
                 <MarkdownBody
-                    text={version.markdown.slice(own.length)}
+                    text={splitTitle(version).body}
                     label="document"
                     variant="document"
                     drawing={Drawing}

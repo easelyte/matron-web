@@ -135,6 +135,7 @@ export function ShareComments({
     onChat,
     editing = false,
     edit,
+    started,
     onTitle,
 }: {
     api: ShareApi;
@@ -161,6 +162,7 @@ export function ShareComments({
     /** Documents can be edited here; `edit` where the reader may change this one. */
     editing?: boolean;
     edit?: PageEdit;
+    started?: boolean;
     onTitle?: (shown: boolean) => void;
 }) {
     const feedback = useFeedback();
@@ -548,6 +550,7 @@ export function ShareComments({
                                 version={doc}
                                 body={body}
                                 edit={edit}
+                                started={started}
                                 agent={agent?.name ?? ask?.agent ?? "Claude"}
                                 onComment={writable ? comment : undefined}
                                 askable={() => !!askText || canAskChat(ask, host)}

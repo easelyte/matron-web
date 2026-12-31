@@ -9,7 +9,7 @@ import { baseKeymap, chainCommands, exitCode } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import type { Mark, MarkType } from "prosemirror-model";
-import { EditorState, Plugin, PluginKey } from "prosemirror-state";
+import { EditorState, Plugin, PluginKey, Selection, type Command } from "prosemirror-state";
 import { tableEditing } from "prosemirror-tables";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { markdownParser } from "../../../markdown-parser";
@@ -45,6 +45,8 @@ export interface Engine {
     dom: HTMLElement;
     focused(): boolean;
     focus(): void;
+    /** The caret before the first word. */
+    start(): void;
     place(): Place;
     run(id: string): void;
     link(address: string): void;
@@ -62,8 +64,8 @@ export interface Engine {
 export interface EngineOptions {
     markdown: string;
     label: string;
-    /** The first line, where it is the document's own title. A comment is never about it. */
-    isTitle(text: string): boolean;
+    /** The caret goes up from the first line, to what stands above the page. False where nothing does. */
+    above(): boolean;
     scroller(): HTMLElement | null;
     changed(place: Place, typed: boolean): void;
     openLink(): void;
@@ -133,6 +135,15 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
         if (add.length) view.dispatch(change(view.state, { add }));
         taking = false;
     };
+    const top =
+        (way: "up" | "left"): Command =>
+        (state, _dispatch, view) =>
+            state.selection.empty &&
+            state.selection.from ===
+                Selection.atStart(state.doc).$from.start() +
+                    (way === "left" ? 0 : state.selection.$from.parentOffset) &&
+            !!view?.endOfTextblock(way) &&
+            options.above();
     const opened = { focused: false };
     const view: EditorView = new EditorView(
         { mount: host },
@@ -159,6 +170,8 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
                     keymap(listKeys),
                     ...listPlugins(),
                     keymap(baseKeymap),
+                    // Last: only where the page has no use for them.
+                    keymap({ ArrowUp: top("up"), ArrowLeft: top("left"), Backspace: top("left") }),
                     tableEditing(),
                     codeColours(),
                     offers(parse, (offer, theirs) => {
@@ -180,13 +193,6 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
                                 const { from, to, empty } = state.selection;
                                 if (held.getState(state) && !empty)
                                     marks.push(Decoration.inline(from, to, { class: "mn_DocHeld" }));
-                                const first = state.doc.firstChild!;
-                                if (
-                                    first.type === n.heading &&
-                                    first.attrs.level < 3 &&
-                                    options.isTitle(first.textContent)
-                                )
-                                    marks.push(Decoration.node(0, first.nodeSize, { "data-unquoted": "" }));
                                 return DecorationSet.create(state.doc, marks);
                             },
                         },
@@ -245,6 +251,11 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
         dom: view.dom,
         focused: () => view.hasFocus(),
         focus: () => view.focus(),
+        start() {
+            view.dispatch(view.state.tr.setSelection(Selection.atStart(view.state.doc)));
+            view.focus();
+            show();
+        },
         place,
         run(id) {
             const { $from, empty } = view.state.selection;

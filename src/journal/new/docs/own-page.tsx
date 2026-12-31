@@ -38,6 +38,8 @@ export function useOwnPage({
     const [failed, setFailed] = useState(false);
     const path = docPath(id ?? "");
     const joins = useSyncExternalStore(client.subscribe, () => client.getSnapshot().features?.docs_join_saves === true);
+    // Journals that take a title from their owner's app came with the list of all documents.
+    const named = useSyncExternalStore(client.subscribe, () => client.getSnapshot().features?.docs_list_v1 === true);
     // The text with its private links, which what the other person reads and every shared answer leave out.
     const view = useShareView<DocVersion>(client, account, editing && id ? path : undefined, {
         docId: id,
@@ -55,8 +57,9 @@ export function useOwnPage({
               client,
               account,
               path,
-              head: { base: doc.version, markdown: doc.markdown },
+              head: { base: doc.version, markdown: doc.markdown, title: doc.title },
               joins,
+              named,
               paused: open,
               markdown: () => setOpen(true),
               saved: changed,

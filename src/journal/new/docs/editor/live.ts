@@ -10,6 +10,7 @@ import type { MatronJournalClient } from "../../../client";
 import type { Session } from "../../../types";
 import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "../edit-drafts";
 import type { DocVersion } from "../source";
+import { cleanTitle, joinTitle, splitTitle } from "../title";
 import { shareApi } from "../share-api";
 import { watchSharing } from "../share-view";
 import { createEngine, type Engine, type EngineOptions } from "./engine";
@@ -22,6 +23,10 @@ export interface LiveOptions extends Omit<EngineOptions, "markdown"> {
     /** The document's address on the server. */
     path: string;
     head: Head;
+    /** Whether the reader may give it another title. */
+    named: boolean;
+    /** It has another title now, from elsewhere. */
+    renamed(title: string): void;
     /** Set for somebody else's document. */
     share?: string;
     owner?: string;
@@ -36,6 +41,10 @@ export interface LiveOptions extends Omit<EngineOptions, "markdown"> {
 export interface Live {
     engine: Engine;
     head(next: Head): void;
+    /** The whole text as it stands. */
+    markdown(): string;
+    /** What the reader typed as the title. */
+    title(text: string): void;
     left(): void;
     back(): void;
     /** The version that holds every word typed so far; nothing where they could not be saved. */
@@ -58,9 +67,15 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
     const show = holdPage(path);
     const write = () => (place ? writeEditDraft(client, account, path, place.id, kept) : Promise.resolve());
 
+    // Saves of one stay in the page count as one version: the server knows them by this.
+    const stay = crypto.randomUUID();
+    let title = options.head.title;
+    // The title stands above the page. A text that begins with it goes on doing so.
+    let { line, body } = splitTitle(options.head);
+
     const engine = createEngine(host, {
         ...options,
-        markdown: options.head.markdown,
+        markdown: body,
         changed(now, typed) {
             options.changed(now, typed);
             if (!typed) return;
@@ -71,17 +86,31 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
     });
     const sitting = new Sitting({
         head: options.head,
-        page: engine,
+        page: {
+            quiet: engine.quiet,
+            saved() {
+                const { markdown, exact } = engine.saved();
+                return { markdown: joinTitle(line, markdown, title), title, exact };
+            },
+            take(doc, clashes, who) {
+                if (doc.title !== undefined && doc.title !== title) options.renamed(doc.title);
+                title = doc.title;
+                ({ line, body } = splitTitle(doc));
+                engine.take(body, clashes, who);
+            },
+        },
         owner,
         share,
         joins: options.joins,
-        async put({ base, markdown, mutation }, signal) {
+        async put({ base, markdown, title, mutation }, signal) {
             const answer = await api<{ version?: number; revision?: number; doc?: { version: number } }>(path, {
                 method: "PUT",
                 body: {
                     ...(typeof base === "number" ? { base_version: base } : { base }),
+                    ...(options.named && { title }),
                     markdown,
                     mutation_key: mutation,
+                    ...(options.joins() && { sitting: stay }),
                 },
                 signal,
             });
@@ -90,7 +119,7 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         },
         async read(signal) {
             const value = await api<DocVersion>(path, { signal });
-            const head = options.received ? options.received(value) : { base: value.version, markdown: value.markdown };
+            const head = options.received ? options.received(value) : { ...value, base: value.version };
             if (!head) throw new JournalApiError("The document can't be edited here", 403, "edit_not_allowed");
             return head;
         },
@@ -160,13 +189,24 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             if (typeof next.base === "number") version = Math.max(version ?? 0, next.base);
             engine.quiet(() => sitting.head(next));
         },
+        markdown: () => joinTitle(line, engine.saved().markdown, title),
+        title(text) {
+            const next = cleanTitle(text);
+            if (next === title) return;
+            title = next;
+            sitting.typed();
+        },
         left: sitting.left,
         back: sitting.back,
         flush,
         close: () => close(),
         async hand() {
             // Without its starting text it is a draft of the Markdown window.
-            await close(() => kept && (kept = { ...kept, from: undefined }));
+            await close(() => {
+                if (!kept) return;
+                const { from: _, fromTitle, ...draft } = kept;
+                kept = { ...draft, title: draft.title === fromTitle ? undefined : draft.title };
+            });
         },
     };
 }
