@@ -589,27 +589,30 @@ describe("SearchCapsule autocomplete", () => {
     });
 });
 
-describe("one phone search field", () => {
+describe("one search field", () => {
     const sheet = (path: string): string => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const primitives = (): string => sheet("src/journal/new/primitives/primitives.pcss");
 
-    it("makes the shared capsule the 44 glass field under 600, inside the frame and outside it", () => {
-        const css = sheet("src/journal/new/primitives/primitives.pcss");
-        const block = (condition: string): string => {
+    it("gives every field one surface and one height", () => {
+        const css = primitives();
+        const surface = css.match(/input\.mj_FindInChat_input\.mj_FindInChat_input\s*\) \{([^}]*)\}/)?.[1];
+        expect(surface).toMatch(/--mn-search-fill: var\(--matron-surface-card\)/);
+        expect(surface).toMatch(/border: var\(--matron-border-hair\) solid var\(--mn-search-line\)/);
+        expect(surface).toMatch(/border-radius: var\(--matron-radius-field\)/);
+        const size = css.match(/\.mn_PxFilter_field\s*\) \{([^}]*)\}/)?.[1];
+        expect(size).toMatch(/height: var\(--matron-height-field\)/);
+    });
+
+    it("is the 44 touch target under 600, inside the frame and outside it, and never glass", () => {
+        const css = primitives();
+        for (const condition of ["@container shell (max-width: 599px)", "@media (max-width: 599px) {"]) {
             const at = css.indexOf(condition);
             expect(at).toBeGreaterThanOrEqual(0);
-            return css.slice(at, css.indexOf("\n}\n", at));
-        };
-        for (const condition of ["@container shell (max-width: 599px)", "@media (max-width: 599px) {"]) {
-            const rules = block(condition);
-            expect(rules).toMatch(
-                /\.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--matron-height-glass\)/,
+            expect(css.slice(at, css.indexOf("\n}\n", at))).toMatch(
+                /\.mn_PxFilter_field\s*\) \{\s*height: var\(--matron-height-glass\)/,
             );
-            expect(rules).toMatch(/border-radius: var\(--matron-radius-glass\)/);
         }
-        // From 600 up, the compact control height, unless a screen asks for its own (For you: 40).
-        expect(css).toMatch(
-            /\n\[data-look="new"\] \.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--mn-search-field-height, var\(--matron-height-control\)\)/,
-        );
+        expect(css).not.toMatch(/\.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*(?:glass-blur|shadow-glass)/);
     });
 
     it("leaves the capsule's size and surface to the primitive on every screen", () => {

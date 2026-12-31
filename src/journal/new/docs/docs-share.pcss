@@ -539,3 +539,11 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_DocHistory .mn_DocHistory_preview h1 {
     font-size: var(--matron-type-bar);
 }
+
+/* The picker's label, field and box chips stand apart as the other conversation pickers' do. */
+[data-look="new"] .mn_DocShare_chooser,
+[data-look="new"] .mn_DocShare_chooser > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+}
