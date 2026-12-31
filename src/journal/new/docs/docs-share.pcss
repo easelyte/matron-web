@@ -539,3 +539,37 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_DocHistory .mn_DocHistory_preview h1 {
     font-size: var(--matron-type-bar);
 }
+
+/* Whom it is shared with, in the header: the line's own height, taking taps across a finger's. */
+[data-look="new"].mn_DocShare_page .mn_DocShare_from .mn_DocShare_access {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    gap: var(--matron-space-2);
+    height: auto;
+    min-height: 0;
+    padding: 0;
+}
+
+[data-look="new"] .mn_DocShare_from .mn_DocShare_access::after {
+    content: "";
+    position: absolute;
+    inset-block: 50% auto;
+    inset-inline: 0;
+    height: var(--matron-height-glass);
+    translate: 0 -50%;
+}
+
+[data-look="new"] .mn_DocShare_from svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+/* The page's actions stand together at the end of its bar. */
+[data-look="new"] .mn_DocShare_chat {
+    margin-inline-start: auto;
+}
+
+[data-look="new"] .mn_DocShare_chat ~ .mn_DocShare_download {
+    margin-inline-start: 0;
+}

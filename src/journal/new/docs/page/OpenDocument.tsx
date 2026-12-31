@@ -43,6 +43,7 @@ export function OpenDocument({
             account={account}
             target={doc.shared ? { shareId: doc.id, ownerName } : { shareId: null, docId: doc.id }}
             ask={chat && { name: agentKindName(chat.agent_kind), convoId: chat.id }}
+            homeChat={chatId ? () => void client.selectConversation(chatId) : undefined}
             place={beside ? "beside" : undefined}
             typing={typing}
             close={close}

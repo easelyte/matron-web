@@ -14,6 +14,7 @@ import { quoteExcerpt, WHOLE_MESSAGE_CHARS } from "../../quote-lists";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
 import { exceedsMarkdownRenderLimit } from "../../markdown";
+import { DocSharePicker } from "./deferred-picker";
 import { DocumentEditor } from "./DocumentEditor";
 import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
@@ -47,6 +48,7 @@ export default function SharedDocument({
     ask,
     close,
     onChat,
+    homeChat,
     place,
     typing = false,
 }: {
@@ -57,6 +59,8 @@ export default function SharedDocument({
     ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
+    /** Goes to the chat a document of the reader's own came from. */
+    homeChat?: () => void;
     /** Drawn in the room it is given, beside a list, not over the whole screen. */
     place?: "beside";
     /** Opens with its text ready to be written: a document that was just started. */
@@ -73,6 +77,7 @@ export default function SharedDocument({
     const [started] = useState(typing);
     const [titleShown, setTitleShown] = useState(false);
     const [archive, setArchive] = useState(false);
+    const [inviting, invite] = useState(false);
     const [message, setMessage] = useState("");
     const messageBox = useRef<HTMLTextAreaElement>(null);
     const view = useShareView<Received | OwnerSharing>(
@@ -213,20 +218,37 @@ export default function SharedDocument({
             other: "Edited earlier",
         }[received.last_by];
     const Frame = place ? DocPane : Sheet;
-    const whose = received ? (
-        <>
+    // Who else has it, which is also where a document only the reader has is shared.
+    const whose = !authorized ? undefined : received ? (
+        <span>
             From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
-        </>
-    ) : (
-        owner?.share && !editing && <>Shared with {owner.share.recipient_label} · can comment</>
-    );
+        </span>
+    ) : editing && docId && owner?.share?.share_id === shareId ? (
+        <ShareAccess
+            key={shareId}
+            account={account}
+            id={docId}
+            live={owner.share}
+            api={view.api}
+            refresh={view.restart}
+            editing
+        />
+    ) : owner?.share ? (
+        <span>
+            Shared with <strong>{owner.share.recipient_label}</strong> · can {owner.share.role ?? "comment"}
+        </span>
+    ) : editing && sharing && owner && !archive ? (
+        <button type="button" className="mn_DocsAction mn_DocShare_access" onClick={() => invite(true)}>
+            Share
+        </button>
+    ) : undefined;
     return (
         <Frame
             className={"mn_DocShare_page" + (titleShown ? " mn_DocShare_titleInPage" : "")}
             title={title}
             onClose={close}
             back
-            subtitle={authorized && whose && <p className="mn_DocShare_from">{whose}</p>}
+            subtitle={whose && <div className="mn_DocShare_from">{whose}</div>}
         >
             {view.state.ended || !(docId || sharing) ? (
                 <p className="mn_DocsLoading" role="status">
@@ -296,7 +318,13 @@ export default function SharedDocument({
                                         </time>
                                     </SaveLine>
                                 )}
-                                {place && whose && <span>{whose}</span>}
+                                {place && whose && <div className="mn_DocShare_from">{whose}</div>}
+                                {view.state.stale && <span role="status">Not up to date</span>}
+                                {homeChat && (
+                                    <button type="button" className="mn_DocsAction mn_DocShare_chat" onClick={homeChat}>
+                                        Open chat
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"
@@ -318,18 +346,6 @@ export default function SharedDocument({
                                     <button type="button" className="mn_DocsAction" onClick={() => setEditOpen(true)}>
                                         {base === undefined || typable ? "View unsent text" : "Edit"}
                                     </button>
-                                )}
-                                {view.state.stale && <span role="status">Not up to date</span>}
-                                {editing && docId && owner?.share?.share_id === shareId && (
-                                    <ShareAccess
-                                        key={shareId}
-                                        account={account}
-                                        id={docId}
-                                        live={owner.share}
-                                        api={view.api}
-                                        refresh={view.restart}
-                                        editing
-                                    />
                                 )}
                             </>
                         }
@@ -384,6 +400,20 @@ export default function SharedDocument({
                 </>
             )}
             {editing && docId && own.window}
+            {inviting && docId && value && (
+                <DocSharePicker
+                    client={client}
+                    api={view.api}
+                    id={docId}
+                    title={value.title}
+                    version={value.version}
+                    close={() => invite(false)}
+                    done={() => {
+                        invite(false);
+                        view.restart();
+                    }}
+                />
+            )}
         </Frame>
     );
 }

@@ -332,6 +332,23 @@ describe("the open document", () => {
         expect(paper()).toContain("From Priya · can edit");
     });
 
+    it("goes to the chat a document came from, and shares one that only the reader has", async () => {
+        await show();
+        await openRow("Opening day");
+        const select = jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        await press("Open chat");
+        expect(select).toHaveBeenCalledWith("chat");
+        await openRow("Budget");
+        expect(button("Open chat")).toBeUndefined();
+        expect(container.querySelector(".mn_DocMessage")).toBeNull();
+        await press("Share");
+        await act(async () => new Promise((done) => setTimeout(done, 20)));
+        expect(document.querySelector(".mn_DocShare_sharePicker")?.textContent).toContain("Share “Budget”");
+        await openRow("Launch plan");
+        expect(button("Open chat")).toBeUndefined();
+        expect(button("Share")).toBeUndefined();
+    });
+
     it("says that a share ended while it was open, and takes its row away", async () => {
         await show();
         await openRow("Launch plan");
@@ -355,6 +372,7 @@ describe("the open document", () => {
         await openRow("Budget");
         expect(container.querySelector(".mn_DocShare_paper")?.textContent).toContain("Budget");
         expect(requests.some(({ path }) => path.endsWith("/sharing"))).toBe(false);
+        expect(button("Share")).toBeUndefined();
     });
 
     it("asks for no shared document where the journal shares nothing", async () => {
