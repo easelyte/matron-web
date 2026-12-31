@@ -439,6 +439,7 @@ import {
     CHATS_FIELD_MAX_PX,
     ChatsLookContext,
     LatestAgentReply,
+    TranscriptEvents,
     StructuredChatEvents,
     useChatsLook,
     type ChatsSkin,
@@ -8086,13 +8087,6 @@ function Timeline({
                 : undefined,
         [search],
     );
-    // The new look names a streaming reply as its agent's last message was named, so the name
-    // does not change when the reply lands; "agent" before the agent has written anything.
-    const coordinatorStream = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
-    const streamName = useMemo(
-        () => (coordinatorStream && chatsSkin ? "Coordinator" : (chatsSkin?.streamName(state) ?? "agent")),
-        [coordinatorStream, chatsSkin, state.events, state.sessionStatus, state.conversations],
-    );
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -8168,6 +8162,14 @@ function Timeline({
         agentChatResolutions,
         coordinatorDecisions,
     } = useMemo(() => foldTranscript(state.events, voiceLookups), [state.events, voiceLookups, voiceLookupsVersion]);
+    // The new look names a streaming reply as its agent's last message was named, so the name
+    // does not change when the reply lands; "agent" before the agent has written anything.
+    const coordinatorStream = !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const streamName = useMemo(
+        () =>
+            coordinatorStream && chatsSkin ? "Coordinator" : (chatsSkin?.streamName(state, unfoldedEvents) ?? "agent"),
+        [coordinatorStream, chatsSkin, unfoldedEvents, state.sessionStatus, state.conversations],
+    );
     const [allCoordinatorEvents, setAllCoordinatorEvents] = useCoordinatorEvents(client);
     // Side labels distinguish another person's messages from those of our own agents.
     const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
@@ -9467,7 +9469,9 @@ function Timeline({
                     <StructuredChatEvents.Provider value={batchQuiet}>
                         <QuietFolds.Provider value={quietMode && quietCoordinator}>
                             <LatestAgentReply.Provider value={latestAgentReply}>
-                                {timelineMain}
+                                <TranscriptEvents.Provider value={unfoldedEvents}>
+                                    {timelineMain}
+                                </TranscriptEvents.Provider>
                             </LatestAgentReply.Provider>
                         </QuietFolds.Provider>
                     </StructuredChatEvents.Provider>

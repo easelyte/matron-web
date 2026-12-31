@@ -17,17 +17,11 @@ import { MatronApp, resetCoordinatorEventsForTests } from "../components";
 import { formatClockTime } from "../date-format";
 import { reloadLooks, setLook } from "../look";
 import { notificationsFor } from "../notifications";
-import {
-    agentName,
-    eventAgentName,
-    hasSentReceipt,
-    messageAgentName,
-    modelEffortLine,
-    stepsSummary,
-    streamAgentName,
-} from "../new/chats/screen-model";
+import { eventAgentName, streamAgentName } from "../new/chats/message-author";
+import { mergeSessionStatus } from "../status";
+import { agentName, hasSentReceipt, messageAgentName, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
 import type { Step } from "../turn-grouping";
-import type { ClientState, Conversation, JournalEvent, Session } from "../types";
+import type { ClientState, Conversation, JournalEvent, Session, SessionStatus } from "../types";
 
 import { trackerComment, trackerItem } from "./tracker-fixtures";
 
@@ -1065,6 +1059,24 @@ describe("chat screen rules", () => {
         expect(streamAgentName([], undefined)).toBe("agent");
         const other = [said(1, "claude-fable-5", "agent:box-b"), worked(2)];
         expect(eventAgentName(other[1], other, undefined)).toBe("box-a");
+    });
+
+    it("goes on past an approval, which is an answer within the turn", () => {
+        const events = [
+            said(1, "claude-opus-5-5"),
+            said(2, undefined, "user:alice"),
+            worked(3),
+            { ...said(4, undefined, "user:alice"), type: "prompt_reply" as const, payload: { target_seq: 3 } },
+            said(5, "claude-opus-5-6"),
+        ];
+        expect(eventAgentName(events[2], events)).toBe("Opus 5.6");
+    });
+
+    it("never names work of a closed turn by the session", () => {
+        const events = [worked(1), said(2, undefined, "user:alice"), worked(3)];
+        expect(eventAgentName(events[0], events, "Opus 5.6")).toBe("box-a");
+        expect(eventAgentName(events[2], events, "Opus 5.6")).toBe("Opus 5.6");
+        expect(streamAgentName([worked(1), said(2, undefined, "user:alice")], "Opus 5.6")).toBe("Opus 5.6");
     });
 
     it("keeps the box name on messages from before models were sent, and on their work", () => {
@@ -3780,6 +3792,94 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             ["Opus 5.6", "box-a"],
             ["Opus 5.6", "box-b"],
         ]);
+    });
+
+    const transcript = (...entries: [string, JournalEvent["type"], JournalEvent["payload"]][]): JournalEvent[] =>
+        entries.map(([sender, type, payload], index) => ({
+            seq: index + 1,
+            convo_id: "c1",
+            ts: T + index * 1000,
+            sender,
+            type,
+            payload,
+        }));
+    const senderNames = () =>
+        [...container.querySelectorAll(".mj_SenderName_displayName")].map((name) => name.textContent);
+
+    it("names a turn by its reply's model across an approval in Developer view", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, last_seq: 6, read_up_to_seq: 6 }],
+            userSettings: { notices: true, display_mode: "developer" },
+            events: transcript(
+                ["agent:box-a", "text", { body: "Ready.", model: "claude-opus-5-5" }],
+                ["user:alice", "text", { body: "Run the checks." }],
+                ["agent:box-a", "tool_output", { command: "make", exit_code: 0 }],
+                ["agent:box-a", "permission_request", { description: "Run make test?", request_id: "r1" }],
+                ["user:alice", "prompt_reply", { target_seq: 4, choice: "Allow" }],
+                ["agent:box-a", "text", { body: "The checks pass.", model: "claude-opus-5-6" }],
+            ),
+        });
+        await lookOn();
+        expect(senderNames()).toEqual(["Opus 5.5", "Opus 5.6"]);
+    });
+
+    it("never names a turn by a message the transcript leaves out", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, last_seq: 4, read_up_to_seq: 4 }],
+            userSettings: { notices: true, display_mode: "developer" },
+            events: transcript(
+                ["user:alice", "text", { body: "Run the checks." }],
+                ["agent:box-a", "tool_output", { command: "make", exit_code: 0 }],
+                ["agent:box-a", "text", { body: "Filed a task.", fallback_for: "item" }],
+                ["agent:box-a", "text", { body: "The checks pass.", model: "claude-opus-5-6" }],
+            ),
+        });
+        await lookOn();
+        expect(container.textContent).not.toContain("Filed a task.");
+        expect(senderNames()).toEqual(["Opus 5.6"]);
+    });
+
+    it("keeps the name of work that is over when the session's model changes", async () => {
+        const client = await render({
+            conversations: [{ ...CONVERSATION, session_state: "running", last_seq: 2, read_up_to_seq: 2 }],
+            userSettings: { notices: true, display_mode: "developer" },
+            sessionStatus: { model: "claude-opus-5-5" },
+            events: transcript(
+                ["user:alice", "text", { body: "Run the checks." }],
+                ["agent:box-a", "tool_output", { command: "make", exit_code: 0 }],
+            ),
+        });
+        await lookOn();
+        expect(senderNames()).toEqual(["Opus 5.5"]);
+        const idle = [{ ...CONVERSATION, session_state: "waiting", last_seq: 2, read_up_to_seq: 2 }];
+        await act(async () => patchState(client, { conversations: idle }));
+        expect(senderNames()).toEqual(["box-a"]);
+        await act(async () => patchState(client, { sessionStatus: { model: "claude-opus-5-6" } }));
+        expect(senderNames()).toEqual(["box-a"]);
+    });
+
+    it("draws a phone transcript after a status frame with malformed options", async () => {
+        const width = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", { value: 390, configurable: true, writable: true });
+        try {
+            const options = [{ value: "example-model", label: 5 }, null];
+            await render({
+                sessionStatus: mergeSessionStatus(undefined, {
+                    model: "example-model",
+                    model_options: options,
+                } as unknown as SessionStatus),
+                conversations: [{ ...CONVERSATION, session_state: "running" }],
+                events: transcript(
+                    ["user:alice", "text", { body: "Run the checks." }],
+                    ["agent:box-a", "tool_output", { command: "make", exit_code: 0 }],
+                ),
+                textStreams: { s1: "Looking at the notes" },
+            });
+            await lookOn();
+            expect(senderNames().at(-1)).toBe("example-model");
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: width, configurable: true, writable: true });
+        }
     });
 
     it("names a stream before the agent's first message by the session's model", async () => {

@@ -751,6 +751,13 @@ function turnHeaderEvent(turn: Turn): JournalEvent | undefined {
         : first;
 }
 
+/** What an agent said, as opposed to a card, a step or the bridge's own line. */
+export const isAgentMessage = (event: JournalEvent, structuredOnly: boolean): boolean =>
+    event.type === "text" &&
+    !isOperatorEvent(event) &&
+    !quietSystemEvent(event, structuredOnly) &&
+    !eventToStep(event, undefined, structuredOnly);
+
 /** Only actual messages advance the author run. Cards may introduce a run before
  * its first message (e.g. a steps card), but cannot interrupt an established run. */
 export function authorRun(structuredOnly = false) {
@@ -767,10 +774,9 @@ export function authorRun(structuredOnly = false) {
             (own && systemNotice(event) !== null) ||
             (event.type === "permission_request" &&
                 ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)));
-        const isMessage =
-            (event.type === "text" || (own && ["image", "file"].includes(event.type))) &&
-            !notice &&
-            !eventToStep(event, undefined, structuredOnly);
+        const isMessage = own
+            ? ["text", "image", "file"].includes(event.type) && !notice
+            : isAgentMessage(event, structuredOnly);
         if (isMessage) {
             const previous = intro ?? message;
             const continuation =
