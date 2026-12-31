@@ -19,7 +19,7 @@ import React, {
     type CSSProperties,
     type ReactNode,
 } from "react";
-import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps, type Options } from "react-markdown";
 
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText, stripTrailingLineBreaks } from "./clipboard";
@@ -291,6 +291,8 @@ interface MarkdownBodyProps {
     /** Shows an `svg` block of a document as a picture. Must be a stable component. */
     drawing?: DocumentDrawing;
     skipHtml?: boolean;
+    /** Run after the shared ones. Must be a stable array. */
+    remarkPlugins?: Options["remarkPlugins"];
 }
 
 /**
@@ -885,6 +887,7 @@ function MarkdownBodyComponent({
     skipHtml,
     chatMessage = false,
     consentQuote = false,
+    remarkPlugins,
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
     const skin = useContext(ChatsLookContext);
@@ -919,7 +922,11 @@ function MarkdownBodyComponent({
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
                 skipHtml={skipHtml ?? (isDocument && onTrackerLink !== undefined)}
-                remarkPlugins={onTrackerLink && !isDocument ? [renderGfm, remarkBareItemLinks] : [renderGfm]}
+                remarkPlugins={[
+                    renderGfm,
+                    ...(onTrackerLink && !isDocument ? [remarkBareItemLinks] : []),
+                    ...(remarkPlugins ?? []),
+                ]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
                     ...((richText || (skin && chatMessage)) && onTrackerLink && !isDocument
@@ -945,5 +952,6 @@ export const MarkdownBody = memo(
         previous.drawing === next.drawing &&
         previous.chatMessage === next.chatMessage &&
         previous.consentQuote === next.consentQuote &&
+        previous.remarkPlugins === next.remarkPlugins &&
         (previous.variant !== "document" || previous.onTrackerLink === next.onTrackerLink),
 );

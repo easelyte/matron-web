@@ -9,18 +9,18 @@ import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PeopleActivity, PeopleChatPanel } from "./PeopleChatPanel";
-import { Portrait } from "./people-portrait";
+import { Portrait, PortraitFace } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
 import { rememberedTo } from "./people-mention-drafts";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
 import type { MatronJournalClient } from "./client";
-import { HeaderShell } from "./components";
-import { dateTimeFormat } from "./date-format";
-import { formatFullTime, formatMessageTime } from "./room-sender";
+import { HeaderShell, MessageTime } from "./components";
+import { dateTimeFormat, formatClockTime } from "./date-format";
+import { MarkdownBody, RichTextContext } from "./markdown";
 import { DeviceSheet } from "./DevicesSettings";
-import { ChevronRightIcon, PromptPeopleGlyph } from "./icons";
+import { PromptPeopleGlyph } from "./icons";
 import { relativeAge } from "./new/chats/model";
 import { PillButton } from "./new/primitives/primitives";
 import { rowPreviewText } from "./plain-text";
@@ -54,7 +54,9 @@ export interface PeopleTimeline {
     visible: (event: JournalEvent) => boolean;
     folds: typeof foldKind;
     announce: (event: JournalEvent) => string | undefined;
-    row(event: JournalEvent, key: string): React.ReactNode;
+    /** Whether `event` goes under the name line of `previous`. */
+    continues: (previous: JournalEvent, event: JournalEvent) => boolean;
+    row(event: JournalEvent, key: string, continuation: boolean): React.ReactNode;
     pending(message: PendingMessage, key: string): React.ReactNode;
     /** `open` is whether the row shows its messages, or the one message that opens it. */
     fold(row: { events: JournalEvent[]; key: string }, open: boolean | number | undefined): React.ReactNode;
@@ -161,22 +163,77 @@ export function PeopleSection({
     );
 }
 
-function MentionedText({ body, mentions }: { body: string; mentions: unknown }) {
-    let cursor = 0;
+interface TextNode {
+    type: string;
+    value?: string;
+    position?: { start: { offset?: number }; end: { offset?: number } };
+    children?: TextNode[];
+    data?: object;
+}
+
+/** Marks the people and agents a message names. */
+function markMentions(body: string, mentions: ReturnType<typeof messageMentions>) {
+    const walk = (node: TextNode): void => {
+        node.children = node.children?.flatMap((child) => {
+            if (child.children) walk(child);
+            const { type, value = "", position } = child;
+            const from = position?.start.offset;
+            // Text the parser changed (an escape, an entity) no longer sits where the mention says.
+            if (type !== "text" || from === undefined || body.slice(from, position?.end.offset) !== value) return child;
+            let cursor = 0;
+            const text = (end?: number): TextNode => ({ type, value: value.slice(cursor, end) });
+            const marked = mentions.flatMap(({ start, len }) => {
+                const at = start - from;
+                if (at < cursor || at + len > value.length) return [];
+                const before = text(at);
+                cursor = at;
+                const children = [text(at + len)];
+                cursor += len;
+                return [before, { type: "mention", data: MENTION, children }];
+            });
+            return [...marked, text()];
+        });
+    };
+    return () => walk;
+}
+
+const MENTION = { hName: "span", hProperties: { className: "mj_PeopleMention" } };
+
+/** Message text, drawn as in every other chat. */
+function MessageText({ body, mentions, id }: { body: string; mentions: unknown; id: string }) {
+    const plugins = useMemo(() => [markMentions(body, messageMentions(body, mentions))], [body, mentions]);
+    return <MarkdownBody text={body} label={id} chatMessage remarkPlugins={plugins} />;
+}
+
+/** A row of the timeline, in the markup every chat's rows have. */
+function Row({
+    kind = "mj_EventTile_lastInSection",
+    self = false,
+    seq,
+    before,
+    time,
+    children,
+    after,
+}: {
+    kind?: string;
+    self?: boolean;
+    seq?: number;
+    before?: React.ReactNode;
+    time?: React.ReactNode;
+    children: React.ReactNode;
+    after?: React.ReactNode;
+}) {
     return (
-        <>
-            {messageMentions(body, mentions).map(({ start, len }) => {
-                const prefix = body.slice(cursor, start);
-                cursor = start + len;
-                return (
-                    <React.Fragment key={start}>
-                        {prefix}
-                        <span className="mj_PeopleMention">{body.slice(start, cursor)}</span>
-                    </React.Fragment>
-                );
-            })}
-            {body.slice(cursor)}
-        </>
+        <li className={`mj_EventTile ${kind}`} data-layout="bubble" data-self={self} data-event-id={seq}>
+            {before}
+            <div className="mj_EventTile_line">
+                {time}
+                <div className="mj_TextBody mj_EventTile_content">
+                    <div className="markdown-body">{children}</div>
+                </div>
+            </div>
+            {after}
+        </li>
     );
 }
 
@@ -213,6 +270,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     client,
     online,
     closed,
+    continuation,
     waiting,
     reply,
 }: {
@@ -221,101 +279,98 @@ const PeopleMessage = React.memo(function PeopleMessage({
     client: MatronJournalClient;
     online: boolean;
     closed: boolean;
+    continuation: boolean;
     waiting: boolean;
     /** Switches the box to the other person; `undo` takes that back. Absent when it can't. */
     reply?: (undo?: boolean) => void;
 }) {
     if (isPeopleCardMarker(event))
-        return <PeopleChatCard event={event} client={client} online={online} closed={closed} />;
+        return (
+            <Row>
+                <PeopleChatCard event={event} client={client} online={online} closed={closed} />
+            </Row>
+        );
     const body = typeof event.payload.body === "string" ? event.payload.body : "";
     if (event.sender === "journal") {
         return (
-            <li className="mj_PeopleLine" data-event-id={event.seq} dir="auto">
-                {body}
-            </li>
+            <Row kind="mj_EventTile_systemNotice" seq={event.seq}>
+                <div className="mj_QuietLine">
+                    <span dir="auto">{body}</span>
+                </div>
+            </Row>
         );
     }
     const author = messageAuthor(chat, event);
     const self = author.mine && !author.agent;
-    const time = peopleMessageTime(event);
-    const starter = author.mine === (chat.role === "starter");
+    const time = <MessageTime seq={event.seq} ts={peopleMessageTime(event)} now={event.ts} />;
     const server = !author.agent && !self ? peerServer(chat) : undefined;
     const peer = peerOf(chat).name;
     const forPeer = event.payload.to === "peer";
     const tap = author.mine || (author.agent && foldKind(event)) ? undefined : reply;
     return (
-        <li
-            className="mj_EventTile mj_EventTile_lastInSection mj_PeopleMessage"
-            data-layout="bubble"
-            data-self={self}
-            data-event-id={event.seq}
+        <Row
+            kind={`${continuation ? "mj_EventTile_continuation " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
+            self={self}
+            seq={event.seq}
+            time={self && time}
+            before={
+                <>
+                    {!self && !continuation && (
+                        <span className="mj_SenderName">
+                            <span className="mn_SenderInitial" aria-hidden="true">
+                                <PortraitFace name={author.label} agent={author.agent} />
+                            </span>
+                            <span className="mj_SenderName_displayName" dir="auto">
+                                {author.label}
+                            </span>
+                            {server && <span className="mj_SenderName_detail">{server}</span>}
+                            {author.badge && <span className="mj_SenderName_side">{author.badge}</span>}
+                            {forPeer && author.agent && !author.mine && (
+                                <span className="mj_SenderName_side">For you</span>
+                            )}
+                            {time}
+                        </span>
+                    )}
+                    {tap && (
+                        <button type="button" className="mj_ScreenReaderOnly mj_PeopleReply" onClick={() => tap()}>
+                            Reply to {peer}
+                        </button>
+                    )}
+                </>
+            }
+            after={
+                <>
+                    {self && forPeer && <span className="mj_SendingLabel">To {peer}</span>}
+                    {forPeer && author.agent && author.mine && (
+                        <span className="mj_SendingLabel mj_PeopleNote">{peer} gets a notification</span>
+                    )}
+                    {waiting && <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} />}
+                </>
+            }
         >
-            {!self && (
-                <span className="mj_SenderName">
-                    <Portrait name={author.label} agent={author.agent} starter={starter} />
-                    <span className="mj_SenderName_displayName" dir="auto">
-                        {author.label}
-                    </span>
-                    {author.badge && (
-                        <span className="mj_PeopleAgentBadge" data-starter={starter || undefined}>
-                            {author.badge}
-                        </span>
-                    )}
-                    {forPeer && author.agent && !author.mine && (
-                        <span className="mj_PeopleAgentBadge" data-starter={starter || undefined}>
-                            For you
-                        </span>
-                    )}
-                    {server && <span className="mj_PeoplePeerServer">{server}</span>}
-                    <time dateTime={new Date(time).toISOString()}>{formatMessageTime(time, event.ts)}</time>
-                </span>
-            )}
-            {tap && (
-                <button type="button" className="mj_ScreenReaderOnly mj_PeopleReply" onClick={() => tap()}>
-                    Reply to {peer}
-                </button>
-            )}
-            <div className="mj_EventTile_line">
-                <div
-                    className="mj_TextBody mj_EventTile_content"
-                    dir="auto"
-                    onPointerDown={tap && (() => (selecting = textSelected()))}
-                    onClick={
-                        tap &&
-                        ((click) => {
-                            const undo = tapped && click.detail > 1;
-                            tapped = false;
-                            if (selecting || (click.target as Element).closest("a")) return;
-                            // The second click of a double click selects a word: the first was no reply.
-                            if (textSelected()) {
-                                if (undo) tap(true);
-                            } else if (click.detail <= 1) {
-                                tapped = true;
-                                tap();
-                            }
-                        })
-                    }
-                >
-                    <MentionedText body={body} mentions={event.payload.mentions} />
-                    {self && (
-                        <span className="mj_PeopleStamp">
-                            {forPeer && <span className="mj_MessageTimestamp">To {peer}</span>}
-                            <time
-                                className="mj_MessageTimestamp"
-                                dateTime={new Date(time).toISOString()}
-                                title={formatFullTime(time)}
-                            >
-                                {formatMessageTime(time, event.ts)}
-                            </time>
-                        </span>
-                    )}
-                </div>
+            <div
+                className={`mj_Markdown${author.agent ? "" : " mj_PeopleTyped"}`}
+                dir="auto"
+                onPointerDown={tap && (() => (selecting = textSelected()))}
+                onClick={
+                    tap &&
+                    ((click) => {
+                        const undo = tapped && click.detail > 1;
+                        tapped = false;
+                        if (selecting || (click.target as Element).closest("a, button")) return;
+                        // The second click of a double click selects a word: the first was no reply.
+                        if (textSelected()) {
+                            if (undo) tap(true);
+                        } else if (click.detail <= 1) {
+                            tapped = true;
+                            tap();
+                        }
+                    })
+                }
+            >
+                <MessageText id={`${event.convo_id}:${event.seq}`} body={body} mentions={event.payload.mentions} />
             </div>
-            {forPeer && author.agent && author.mine && (
-                <span className="mj_PeopleNote">{peer} gets a notification</span>
-            )}
-            {waiting && <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} />}
-        </li>
+        </Row>
     );
 });
 
@@ -324,68 +379,48 @@ function PeoplePendingRow({ client, message }: { client: MatronJournalClient; me
     const name = message.filename || "Attachment";
     const reason = attachment ? "People chats only send text." : message.errorMessage;
     return (
-        <li
-            className="mj_EventTile mj_EventTile_sending mj_EventTile_lastInSection"
-            data-layout="bubble"
-            data-self="true"
+        <Row
+            kind="mj_EventTile_pending mj_EventTile_sending mj_EventTile_lastInSection"
+            self
+            after={
+                <span className="mj_SendingLabel" role={reason ? "alert" : undefined}>
+                    {reason ? capitalised(reason) : "Awaiting confirmation…"}
+                    <button
+                        type="button"
+                        className="mj_SendingLabel_cancel"
+                        aria-label={attachment ? `Remove ${name}` : undefined}
+                        onClick={() => void client.dismissAttachment(message.localId)}
+                    >
+                        {attachment ? "Remove" : "Dismiss"}
+                    </button>
+                </span>
+            }
         >
-            <div className="mj_EventTile_line">
-                <div className="mj_TextBody mj_EventTile_content" dir="auto">
-                    {attachment ? name : <MentionedText body={message.body} mentions={message.mentions} />}
-                </div>
+            <div className="mj_Markdown mj_PeopleTyped" dir="auto">
+                {attachment ? (
+                    name
+                ) : (
+                    <MessageText id={message.localId} body={message.body} mentions={message.mentions} />
+                )}
             </div>
-            <span className="mj_SendingLabel" role={reason ? "alert" : undefined}>
-                {reason ? capitalised(reason) : "Awaiting confirmation…"}
-                <button
-                    type="button"
-                    aria-label={attachment ? `Remove ${name}` : undefined}
-                    onClick={() => void client.dismissAttachment(message.localId)}
-                >
-                    {attachment ? "Remove" : "Dismiss"}
-                </button>
-            </span>
-        </li>
+        </Row>
     );
 }
 
-function Updates({ events, expanded }: { events: JournalEvent[]; expanded: boolean }) {
-    return (
-        <li className="mj_PeopleLine">
-            <details className="mj_PeopleUpdates" open={expanded}>
-                <summary>
-                    <strong>
-                        {events.length} {events.length === 1 ? "update" : "updates"}
-                    </strong>
-                    <span>
-                        {events
-                            .map((event) => event.payload.body)
-                            .filter((body): body is string => typeof body === "string")
-                            .join(" · ")}
-                    </span>
-                </summary>
-                <ol>
-                    {events.map((event) => (
-                        <li key={event.seq} data-event-id={event.seq} dir="auto">
-                            {String(event.payload.body ?? "")}
-                        </li>
-                    ))}
-                </ol>
-            </details>
-        </li>
-    );
-}
-
-/** The other person talking with their own agent: one line, opened to the messages themselves. */
-function AgentFold({
-    events,
+/** A run folded into the line every chat folds quiet rows into, opened to the rows themselves. */
+function Fold({
+    label,
+    ts,
     expanded,
-    peer,
-    row,
+    messages,
+    children,
 }: {
-    events: JournalEvent[];
+    label: string;
+    ts: number;
     expanded: boolean;
-    peer: string;
-    row: PeopleTimeline["row"];
+    /** Holds messages rather than notices, so its rows wait until it is opened. */
+    messages: boolean;
+    children: () => React.ReactNode;
 }) {
     const [open, setOpen] = useState(expanded);
     const [asked, setAsked] = useState(expanded);
@@ -394,19 +429,18 @@ function AgentFold({
         if (expanded) setOpen(true);
     }
     return (
-        <li className="mj_PeopleLine">
+        <li className="mj_SystemGroupRow">
             <details
-                className="mj_PeopleUpdates mj_PeopleFold"
+                className="mj_SystemGroup"
+                data-people-messages={messages || undefined}
                 open={open}
                 onToggle={(event) => setOpen(event.currentTarget.open)}
             >
                 <summary>
-                    <ChevronRightIcon />
-                    <strong dir="auto">
-                        {peer} and their agent · {events.length} {events.length === 1 ? "message" : "messages"}
-                    </strong>
+                    <span dir="auto">{label}</span>
+                    <time>{formatClockTime(ts)}</time>
                 </summary>
-                {open && <ol>{events.map((event) => row(event, String(event.seq)))}</ol>}
+                {(open || !messages) && <ol>{children()}</ol>}
             </details>
         </li>
     );
@@ -602,7 +636,7 @@ export function PeopleScreen({
         [state.events],
     );
     const timeline = useMemo<PeopleTimeline>(() => {
-        const row: PeopleTimeline["row"] = (event, key) => (
+        const row: PeopleTimeline["row"] = (event, key, continuation) => (
             <PeopleMessage
                 key={key}
                 chat={current}
@@ -610,10 +644,15 @@ export function PeopleScreen({
                 online={online}
                 closed={closedCards.has(event.payload.item_id)}
                 event={event}
+                continuation={continuation}
                 waiting={event.seq === waitingSeq}
                 reply={canReply ? reply : undefined}
             />
         );
+        // What the name line says.
+        const heading = (event: JournalEvent): string =>
+            JSON.stringify([event.sender, foldKind(event), messageAuthor(current, event), event.payload.to === "peer"]);
+        const continues: PeopleTimeline["continues"] = (previous, event) => heading(previous) === heading(event);
         return {
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
             visible: (event) =>
@@ -626,14 +665,28 @@ export function PeopleScreen({
                 const author = messageAuthor(current, event);
                 return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
             },
+            continues,
             row,
             pending: (message, key) => <PeoplePendingRow key={key} client={client} message={message} />,
             fold: ({ events, key }, open) => {
-                const expanded = open === true || events.some((event) => event.seq === open);
-                return foldKind(events[0]) === "agent" ? (
-                    <AgentFold key={key} events={events} expanded={expanded} peer={peerOf(current).name} row={row} />
-                ) : (
-                    <Updates key={key} events={events} expanded={expanded} />
+                const agent = foldKind(events[0]) === "agent";
+                const count = (noun: string): string => `${events.length} ${noun}${events.length === 1 ? "" : "s"}`;
+                return (
+                    <Fold
+                        key={key}
+                        label={
+                            agent ? `${peerOf(current).name} and their agent · ${count("message")}` : count("update")
+                        }
+                        ts={events[0].ts}
+                        expanded={open === true || events.some((event) => event.seq === open)}
+                        messages={agent}
+                    >
+                        {() =>
+                            events.map((event, index) =>
+                                row(event, String(event.seq), index > 0 && continues(events[index - 1], event)),
+                            )
+                        }
+                    </Fold>
                 );
             },
         };
@@ -657,7 +710,6 @@ export function PeopleScreen({
                     }
                     hasSubtitle
                     collapse={{ titleCollapsed: false, usageCollapsed: false }}
-                    avatar={<Portrait name={peer.name} starter={current.role === "invitee"} />}
                     persistentControls={
                         available && (
                             <>
@@ -752,12 +804,8 @@ export function PeopleScreen({
         },
     );
     return (
-        <div
-            className="mj_PeopleLayout"
-            data-panel={available && desktopOpen ? "" : undefined}
-            data-addressed={addressed || undefined}
-        >
-            {chatContent}
+        <div className="mj_PeopleLayout" data-panel={available && desktopOpen ? "" : undefined}>
+            <RichTextContext.Provider value>{chatContent}</RichTextContext.Provider>
             {available && desktopOpen && (
                 <aside className="mj_PeoplePanel" aria-label="Chat details">
                     <PeopleChatPanel {...panelProps} />

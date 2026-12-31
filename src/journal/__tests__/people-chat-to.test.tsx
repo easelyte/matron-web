@@ -117,7 +117,7 @@ async function open(overrides: Partial<ClientState> = {}, people: Partial<People
                 box().setSelectionRange(text.length, text.length);
                 box().dispatchEvent(new Event("input", { bubbles: true }));
             }),
-        bubble: (seq: number) => node.querySelector<HTMLElement>(`[data-event-id="${seq}"] .mj_EventTile_content`)!,
+        bubble: (seq: number) => node.querySelector<HTMLElement>(`[data-event-id="${seq}"] .mj_Markdown`)!,
     };
 }
 
@@ -358,7 +358,7 @@ test("the other person's talk with their agent folds by day and apart from the j
         ],
     });
     const folds = [...screen.node.querySelectorAll("details")];
-    expect(folds.map((item) => item.querySelector("summary strong")?.textContent)).toEqual([
+    expect(folds.map((item) => item.querySelector("summary span")?.textContent)).toEqual([
         "Priya and their agent · 1 message",
         "Priya and their agent · 2 messages",
         "1 update",
@@ -683,4 +683,35 @@ test("the header, the details and the box agree on which agents work here", asyn
     await screen.people({ agents: [claude, unknown] });
     expect(screen.line()).toBe(toClaude);
     expect(screen.node.querySelector(".mj_PeoplePanel")?.textContent).toContain("Gets what you write");
+});
+
+test("messages are drawn as in any chat: Markdown, one name a run, typed line breaks and mentions kept", async () => {
+    const mention = (body: string, name: string) => [
+        { start: body.indexOf(name), len: name.length, kind: "agent", ref: claude.ref },
+    ];
+    const asked = "**Hi**\n@Claude is this right?";
+    const screen = await open({
+        events: [
+            event(1, "person:Priya", "one\ntwo [notes](https://example.test/notes) [item](matron://item/1)", {
+                via: "user",
+            }),
+            event(2, "person:Priya", "![pic](https://example.test/a.png)", { via: "user" }),
+            event(3, "person:Priya", "from the agent", { via: "agent", agent: { ref: theirs.ref } }),
+            event(4, "user:Sam", asked, { to: "own", mentions: mention(asked, "@Claude") }),
+            event(5, "agent:chat", "# Plan\n\none\ntwo", { agent_ref: claude.ref, to: "own" }),
+            event(6, "agent:chat", "again", { agent_ref: claude.ref, to: "own" }),
+            event(7, "agent:chat", "for them", { agent_ref: claude.ref, to: "peer" }),
+        ],
+    });
+    const named = (seq: number) => !!screen.node.querySelector(`[data-event-id="${seq}"] .mj_SenderName`);
+    expect([1, 2, 3, 4, 5, 6, 7].map(named)).toEqual([true, false, true, false, true, false, true]);
+    expect(screen.bubble(1).textContent).toContain("one\ntwo");
+    expect([1, 5].map((seq) => screen.bubble(seq).classList.contains("mj_PeopleTyped"))).toEqual([true, false]);
+    expect([...screen.bubble(1).querySelectorAll("a[href]")].map((link) => link.getAttribute("href"))).toEqual([
+        "https://example.test/notes",
+    ]);
+    expect(screen.bubble(2).querySelector("img")).toBeNull();
+    expect(screen.bubble(4).querySelector("strong")?.textContent).toBe("Hi");
+    expect(screen.bubble(4).querySelector(".mj_PeopleMention")?.textContent).toBe("@Claude");
+    expect(screen.bubble(5).querySelector("h1")?.textContent).toBe("Plan");
 });

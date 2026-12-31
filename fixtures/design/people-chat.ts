@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import type { ClientState, Conversation, JournalEvent, PeopleChat, TrackerItem } from "../../src/journal/types";
 import { CHATS_DEMO_NOW } from "./chats-demo";
+import { HARMONY_TALK, harmonyTime } from "./harmony";
 
 const sam = { name: "Sam", address: "sam@north.test", me: true };
 const priya = { name: "Priya", address: "priya@harbor.test", me: false };
@@ -115,7 +116,8 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         return;
     }
     if (addressed) {
-        addressedScene(variant, event);
+        if (variant === "to-harmony") harmonyScene(state, event);
+        else addressedScene(variant, event);
         row.snippet = String(state.events.at(-1)!.payload.body);
         row.last_ts = state.events.at(-1)!.ts;
         return;
@@ -157,6 +159,33 @@ export function peopleChatFixture(state: ClientState, variant: string, list: boo
         });
         event(`user:${me}`, "Good catch. I’ll update the draft.");
     }
+}
+
+/** The shared talk (./harmony), then a fold of each kind, a question nobody answered yet and one on its way. */
+function harmonyScene(
+    state: ClientState,
+    event: (sender: string, body: string, payload?: JournalEvent["payload"]) => void,
+): void {
+    const peer = { via: "user", to: "peer" };
+    const folded = { via: "user", to: "own", notice: { kind: "chat.own_agent", weight: "fold" } };
+    const senders = {
+        peer: ["person:Priya", peer],
+        me: ["user:Sam", { to: "own" }],
+        agent: ["agent:chat", { agent_ref: "pa_local", to: "own" }],
+    } as const;
+    for (const { by, body } of HARMONY_TALK) event(senders[by][0], body, senders[by][1]);
+    event("journal", "Priya's agent is quiet again.", { notice: { kind: "chat.quiet", weight: "fold" } });
+    event("journal", "Queued messages delivered.", { notice: { kind: "chat.delivered", weight: "fold" } });
+    event("person:Priya", "how long should the second reel be?", folded);
+    event("person:Priya", "ask sam if they like the blue one", folded);
+    event("journal", "Priya's agent joined the chat.", { notice: "chat.agent_joined" });
+    event("agent:chat", "@Priya the captions are ready.", { agent_ref: "pa_local", to: "peer" });
+    event("user:Sam", "Yes, go with the blue one", { to: "peer" });
+    event("user:Sam", "Yes please.", { to: "own" });
+    state.events.forEach((row, index) => (row.ts = harmonyTime(index)));
+    state.pendingMessages = [
+        { localId: "harmony-pending", convoId: id, body: "Yes please.", createdAt: CHATS_DEMO_NOW, to: "own" },
+    ];
 }
 
 /** The same moment on both sides: Priya asks their agent something, then has it ask Sam. */

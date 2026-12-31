@@ -213,6 +213,8 @@ jobs:
             - run: pnpm design:chat-lane --strict
             - run: pnpm design:chat-sent --strict
             - run: pnpm design:people-chat --strict
+            # A screen modelled on another has its type, spacing and controls (the pairs in the script).
+            - run: pnpm design:harmony
             - run: pnpm design:steps-card --strict
             - run: pnpm design:proto-drift
             # The Projects page, project page and mission page against the prototype's numbers
