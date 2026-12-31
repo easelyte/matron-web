@@ -59,6 +59,48 @@ const metaSeparator = (
     </span>
 );
 
+export type ChatRowLinesInput = Pick<
+    ChatRowProps,
+    "conversation" | "pin" | "coordinator" | "agents" | "preview" | "subagentCount"
+>;
+
+/** What a row's lines say, and which of them it has: a row's height follows from that. */
+export function chatRowLines({ conversation, pin, coordinator, agents, preview, subagentCount }: ChatRowLinesInput): {
+    room: boolean;
+    boxName: string | undefined;
+    agent: string | undefined;
+    rowTitle: string;
+    missionNum: Conversation["mission_num"];
+    missionName: string;
+    previewText: string;
+    hasPreview: boolean;
+    hasMeta: boolean;
+} {
+    const room = isRoomConversation(conversation);
+    const boxName =
+        room && !coordinator
+            ? undefined
+            : conversationBox(conversation, agents)?.name?.trim() || conversation.agent_device_name?.trim();
+    const agent = coordinator
+        ? agentKindName(workerKind(conversation))
+        : !room && workerKind(conversation) === "codex"
+          ? "Codex"
+          : undefined;
+    const rowTitle = chatRowTitle(conversation, pin?.label, coordinator);
+    // A changed topic can identify the mission label even on snapshots without a mission number.
+    const missionNum = conversation.mission_num;
+    const snapshotTitle = newRawChatTitle(conversation.title);
+    const missionName =
+        snapshotTitle !== rowTitle && (missionNum || (!room && !pin && !coordinator && !conversation.own_name))
+            ? snapshotTitle
+            : "";
+    const previewText =
+        pin && !missionName && snapshotTitle && snapshotTitle !== rowTitle ? snapshotTitle : rowPreviewText(preview);
+    const hasPreview = Boolean(previewText);
+    const hasMeta = Boolean(boxName || missionName || agent || (subagentCount > 0 && !hasPreview));
+    return { room, boxName, agent, rowTitle, missionNum, missionName, previewText, hasPreview, hasMeta };
+}
+
 /** One chat or room row with a title, state, preview, time and badges. */
 export function ChatRow({
     conversation,
@@ -84,30 +126,16 @@ export function ChatRow({
     actions,
 }: ChatRowProps): React.ReactElement {
     React.useContext(DeviceZone);
-    const room = isRoomConversation(conversation);
-    const boxName =
-        room && !coordinator
-            ? undefined
-            : conversationBox(conversation, agents)?.name?.trim() || conversation.agent_device_name?.trim();
+    const { room, boxName, agent, rowTitle, missionNum, missionName, previewText, hasPreview, hasMeta } = chatRowLines({
+        conversation,
+        pin,
+        coordinator,
+        agents,
+        preview,
+        subagentCount,
+    });
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
-    const agent = coordinator
-        ? agentKindName(workerKind(conversation))
-        : !room && workerKind(conversation) === "codex"
-          ? "Codex"
-          : undefined;
-    const rowTitle = chatRowTitle(conversation, pin?.label, coordinator);
-    // A changed topic can identify the mission label even on snapshots without a mission number.
-    const missionNum = conversation.mission_num;
-    const snapshotTitle = newRawChatTitle(conversation.title);
-    const missionName =
-        snapshotTitle !== rowTitle && (missionNum || (!room && !pin && !coordinator && !conversation.own_name))
-            ? snapshotTitle
-            : "";
-    const previewText =
-        pin && !missionName && snapshotTitle && snapshotTitle !== rowTitle ? snapshotTitle : rowPreviewText(preview);
-    const hasPreview = Boolean(previewText);
-    const hasMeta = Boolean(boxName || missionName || agent || (subagentCount > 0 && !hasPreview));
     const icon = conversation.own_icon || pin?.emoji.trim();
     const glyph = icon || (conversation.parent_convo_id ? <BranchIcon /> : (pin || pinned) && <PinIcon />);
     const stateDot = (

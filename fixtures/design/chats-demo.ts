@@ -942,3 +942,30 @@ export function itemRefsEvent(convoId: string): JournalEvent {
         },
     };
 }
+
+/**
+ * `rows=N`: that many more made-up chats, a few to a day, so the list is long enough to draw only
+ * the rows on screen. The rows come in every height: with and without a box, a preview or an emoji
+ * in the title. Every tenth is archived.
+ */
+export function chatsDemoLongList(count: number): { conversations: Conversation[]; archivedIds: Set<string> } {
+    const conversations = Array.from({ length: count }, (_, index): Conversation => {
+        const at = CHATS_DEMO_NOW - 5 * HOUR - index * 70 * MIN;
+        return {
+            id: `long-${index}`,
+            title: `${index % 13 === 5 ? "🧪 " : ""}Example chat ${index + 1}`,
+            session_state: index % 9 === 4 ? "done" : "idle",
+            last_seq: 5,
+            unread_count: index % 23 === 6 ? 2 : 0,
+            snippet: index % 7 === 3 ? "" : `${index % 5 === 2 ? "✅ " : ""}Checked part ${index + 1} of the package.`,
+            created_at: at,
+            last_ts: at,
+            read_up_to_seq: 5,
+            agent_device_id: index % 11 === 8 ? null : 11 + (index % 3),
+        };
+    });
+    return {
+        conversations,
+        archivedIds: new Set(conversations.filter((_, index) => index % 10 === 9).map((chat) => chat.id)),
+    };
+}
