@@ -117,14 +117,21 @@ describe("NavRail", () => {
         expect(entry("projects").getAttribute("aria-current")).toBeNull();
     });
 
-    it("has Docs under Projects where the journal can list documents", async () => {
+    it("has Docs under Chats where the journal can list documents", async () => {
         const client = signedInClient([convo("c1")]);
         (client as unknown as { patch: (state: object) => void }).patch({ features: { docs_list_v1: true } });
         await render(client);
-        expect(entries().map((button) => button.dataset.nav)).toEqual(
-            expect.arrayContaining(["projects", "docs", "decisions"]),
-        );
-        expect(entries()[2].textContent).toBe("Docs");
+        expect(entries().map((button) => button.dataset.nav)).toEqual([
+            "coordinator",
+            "projects",
+            "decisions",
+            "conversations",
+            "docs",
+            "memories",
+            "ops",
+            "search",
+        ]);
+        expect(entry("docs").textContent).toBe("Docs");
         await act(async () => entry("docs").click());
         expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "docs" });
         expect(entry("docs").getAttribute("aria-current")).toBe("page");
