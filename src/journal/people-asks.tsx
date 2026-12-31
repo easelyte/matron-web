@@ -96,6 +96,7 @@ export function askError(error: unknown, chat: PeopleChat): string {
     if (error instanceof JournalApiError) {
         if (error.code === "no_agent") return "Your agent isn't set up in this chat.";
         if (error.code === "too_long") return TOO_LONG;
+        if (error.code === "strict") return `In this chat ${ownAgentName(chat)} only takes requests from you.`;
         if (error.code === "not_found") return "This message is no longer there.";
     }
     return peopleChatError(error, peerOf(chat).name).message;

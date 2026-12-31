@@ -273,6 +273,10 @@ test("the menu offers nothing to an agent that takes no messages of theirs", asy
     await close?.();
     const wide = await open([hers(1, "Could we add photos?")], [], true, [], "open");
     expect(await wide.menu(1)).toContain("Let Claude do this");
+    // The level dropped before this app heard of it.
+    wide.fail.code = "strict";
+    await wide.press("Let Claude do this");
+    expect(document.body.textContent).toContain("In this chat Claude only takes requests from you.");
 });
 
 test("without a session of the reader's own agent there is no card and no menu", async () => {
