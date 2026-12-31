@@ -267,7 +267,17 @@ async function measure(query, side, pieces, width, platform) {
                 const found = body.locator(selectors[side]).first();
                 // Some pieces come in a chunk of their own, or with an answer from the journal.
                 await found.waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
-                return (await found.count()) ? found.evaluate(read, selectors[2] ?? {}) : undefined;
+                if (!(await found.count())) return undefined;
+                // Its own styles may arrive after it: measure until two readings agree.
+                await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined);
+                let last = await found.evaluate(read, selectors[2] ?? {});
+                for (let tries = 0; tries < 20; tries++) {
+                    await page.waitForTimeout(50);
+                    const next = await found.evaluate(read, selectors[2] ?? {});
+                    if (JSON.stringify(next) === JSON.stringify(last)) break;
+                    last = next;
+                }
+                return last;
             }),
         );
     } finally {
