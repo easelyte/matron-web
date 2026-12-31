@@ -168,6 +168,13 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 
+/* The chevron's stroke stops short of its box: move the box so the stroke ends on the edge
+   the switches and buttons end on. */
+[data-look="new"] .mn_SetNav_chevron,
+[data-look="new"] .mn_SetResult_chevron {
+    margin-right: calc(-1 * var(--matron-space-2));
+}
+
 [data-look="new"] .mn_SetPane {
     display: flex;
     flex-direction: column;
@@ -310,6 +317,7 @@ Please see LICENSE files in the repository root for full details.
         overflow: hidden;
         border-radius: var(--matron-radius-card);
         background: var(--matron-surface-card);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     }
 
     [data-look="new"] .mn_SetNav_list li + li {
@@ -349,14 +357,8 @@ Please see LICENSE files in the repository root for full details.
         display: inline-flex;
     }
 
-    /* Touch targets: Done, Back, the sign-out and row buttons keep their size and take taps across
-       a 44 band around them; a select, which cannot reach past itself, is 44 high, with 16 text
-       (iOS zooms into a field under 16 when it takes focus). */
-    [data-look="new"] .mn_Settings .mj_SettingsSheet_select {
-        height: var(--matron-height-glass);
-        font-size: var(--matron-type-bar);
-    }
-
+    /* Touch targets: Done, Back, the sign-out, row buttons and dropdowns keep their size and take
+       taps across a 44 band around them. */
     [data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button {
         min-width: var(--matron-height-glass);
     }
@@ -404,7 +406,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rows {
-    margin-inline: calc(-1 * var(--matron-space-7));
+    margin-inline: calc(-1 * var(--mn-set-row-pad-x));
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -430,6 +432,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Settings .mj_SettingsSheet_error {
     margin: 0;
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_help {
@@ -438,7 +441,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_switchText .mj_SettingsSheet_help {
     color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_error {
@@ -485,7 +487,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton,
-[data-look="new"] .mn_Settings .mj_SettingsSheet_select {
+[data-look="new"] .mn_Settings .mj_SettingsSheet_input {
     height: var(--matron-height-button);
     box-sizing: border-box;
     padding: 0 var(--matron-space-5);
@@ -496,11 +498,82 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
+/* A dropdown's chevron is the size of the other chevrons. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_dropdown {
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_dropdown > svg {
+    width: var(--matron-size-status-glyph);
+    height: var(--matron-size-status-glyph);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_dropdown:has(> select:disabled) {
+    cursor: default;
+    opacity: var(--matron-opacity-disabled-ratio);
+}
+
+/* A field in a row is as high as the buttons and dropdowns beside it. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_input {
+    width: var(--mn-set-row-text-min);
+    min-width: 0;
+}
+
+/* A field is body size only where focusing it cannot zoom the page (ios-field-zoom.ts). */
+@media (max-width: 700px), (pointer: coarse) {
+    :root:not([data-field-zoom="safe"]) [data-look="new"] .mn_Settings .mj_SettingsSheet_input {
+        font-size: var(--matron-type-bar);
+    }
+
+    :root[data-field-zoom="safe"] [data-look="new"] .mn_Settings .mn_SetSearch input {
+        font-size: var(--matron-type-body);
+    }
+}
+
+/* Unchecked ones are an outline on the card in both themes: the browser's own are bright discs
+   on a dark card. */
+[data-look="new"] .mn_Settings input:is([type="radio"], [type="checkbox"]):not(:checked) {
+    appearance: none;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    border: var(--matron-border-hair) solid var(--matron-text-tertiary);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_Settings input[type="radio"]:not(:checked) {
+    border-radius: 50%;
+}
+
+[data-look="new"] .mn_Settings input[type="checkbox"]:not(:checked) {
+    border-radius: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_Settings input:is([type="radio"], [type="checkbox"]):disabled {
+    opacity: var(--matron-opacity-disabled-ratio);
+}
+
+/* A button centres its text the way a dropdown does. */
+[data-look="new"]
+    .mn_Settings
+    :is(.mj_SettingsSheet_rowButton, .mn_SetSignOut, .mn_SetConfirm_actions > .mn_SetButton) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* The native radios and checkboxes in the accent, without the browser's margin, so they end on
+   the same edge as the switches and buttons. */
+[data-look="new"] .mn_Settings input:is([type="radio"], [type="checkbox"]) {
+    margin: 0;
+    accent-color: var(--matron-accent-fill);
+}
+
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton_critical {
     color: var(--matron-status-failed);
 }
 
 [data-look="new"] .mn_Settings .mj_TrackerSegment {
+    padding: 0;
     background: var(--matron-surface-sunken);
     border-radius: var(--matron-radius-button);
 }
@@ -508,11 +581,17 @@ Please see LICENSE files in the repository root for full details.
 /* The theme-choice buttons carry data-theme themselves, so they must not pick up the
    old theme's custom properties at button scope. */
 [data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button {
+    height: var(--matron-height-button);
+    padding-inline: var(--matron-space-5);
+    border: var(--matron-space-1) solid transparent;
+    border-radius: var(--matron-radius-button);
+    background-clip: padding-box;
     color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button[aria-pressed="true"] {
-    background: var(--matron-surface-card);
+    background-color: var(--matron-surface-card);
     box-shadow: var(--matron-shadow-glass);
     color: var(--matron-text-primary);
 }
@@ -523,7 +602,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* Rows a section lays out without a rows box (Appearance) run edge to edge too. */
 [data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row {
-    margin-inline: calc(-1 * var(--matron-space-7));
+    margin-inline: calc(-1 * var(--mn-set-row-pad-x));
     box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
 }
 
@@ -590,7 +669,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:focus-visible,
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:has(:focus-visible),
-[data-look="new"] .mn_Settings .mj_SettingsSheet_select:focus-visible {
+[data-look="new"] .mn_Settings .mj_SettingsSheet_input:focus-visible {
     outline: var(--matron-space-1) solid var(--matron-accent-fill);
     outline-offset: var(--matron-border-hair);
 }
@@ -689,10 +768,10 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-meta);
 }
 
-[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_caption {
+[data-look="new"] .mn_Settings .mj_DevicesList_caption {
     color: var(--matron-text-tertiary);
     font-family: inherit;
-    font-size: var(--matron-type-label);
+    font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
 
@@ -821,6 +900,11 @@ Please see LICENSE files in the repository root for full details.
         --mn-set-row-pad-x: var(--matron-space-6);
     }
 
+    /* The list's rows start and end where the rows in cards do. */
+    [data-look="new"] .mn_Settings .mn_SetNav_item {
+        padding-inline: var(--mn-set-row-pad-x);
+    }
+
     [data-look="new"] .mn_Settings .mj_SettingsSheet_rows {
         overflow: hidden;
         margin-inline: 0;
@@ -931,12 +1015,6 @@ Please see LICENSE files in the repository root for full details.
         display: block;
         flex: none;
     }
-
-    /* Leave room for the switch's 44px hit band inside the clipped card. */
-    [data-look="new"] .mn_SetPhoneDeveloper .mj_SettingsSheet_switchRow,
-    [data-look="new"] .mn_SetGroup[data-group="developer"] .mj_SettingsSheet_switchRow {
-        min-height: calc(var(--matron-height-glass) + var(--matron-space-2));
-    }
 }
 
 /* ---------- Routed Settings: fill the main region, not the modal ---------- */
@@ -974,10 +1052,6 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-4) var(--matron-space-6);
     padding-inline-start: calc(var(--matron-space-6) - var(--matron-border-hair));
     --mn-set-row-pad-x: var(--matron-space-6);
-}
-
-[data-look="new"].mn_SettingsScreen .mn_SetPane .mj_SettingsSheet_rows {
-    margin-inline: calc(-1 * var(--matron-space-6));
 }
 
 @container settings (max-width: 599.9px) {
@@ -1038,11 +1112,6 @@ Please see LICENSE files in the repository root for full details.
         border-top: 0;
     }
 
-    [data-look="new"].mn_SettingsScreen .mj_SettingsSheet_select {
-        height: var(--matron-height-glass);
-        font-size: var(--matron-type-bar);
-    }
-
     [data-look="new"].mn_SettingsScreen .mn_SetSignOut {
         min-height: var(--matron-height-glass);
         border: 0;
@@ -1060,14 +1129,10 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mn_SettingsScreen .mn_SetPane .mj_SettingsSheet_rows {
         margin-inline: 0;
     }
-
-    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) .mj_SettingsSheet_row {
-        min-height: calc(var(--matron-height-glass) + var(--matron-space-3));
-    }
 }
 
 /* Rows, navigation, search results and Sign out on phones: the 13px body of a secondary screen
-   (type roles, docs/design-tokens.md). Selects stay 16 so iOS does not zoom on focus. */
+   (type roles, docs/design-tokens.md). */
 @media (max-width: 599.9px) {
     [data-look="new"] .mn_Settings .mj_SettingsSheet_row,
     [data-look="new"] .mn_Settings :is(.mn_SetNav_item, .mn_SetResult, .mn_SetSignOut) {
@@ -1078,4 +1143,9 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_Settings .mn_SetResult {
         min-height: var(--matron-height-glass);
     }
+}
+
+/* The line as high as a button puts the text a whole number of pixels down it: otherwise where the row happens to sit rounds one button's text up and its neighbour's down. */
+[data-look="new"] .mn_Settings :is(.mj_SettingsSheet_rowButton, .mn_SetButton, .mn_People_button, .mn_PillButton) {
+    line-height: var(--matron-height-button);
 }

@@ -101,13 +101,19 @@ try {
                 if (width !== 390) await page.locator('.mn_SetNav_item[data-group="account"]').click();
                 await page.locator('[data-action="account-email"]').click();
                 const input = page.locator(".mn_DeviceSheet input[type=email]");
-                const expected = width === 390 ? ["16px", "400", "22.4px"] : ["13px", "400", "18.2px"];
+                // The harness is a browser that focusing a field cannot zoom: body size at both widths.
+                const expected = ["13px", "400", "18.2px"];
                 await checkType(input, expected, "Settings email field");
                 await checkType(
                     page.locator(".mn_DeviceSheet input[type=password]"),
                     expected,
                     "Settings password field",
                 );
+                // Where it can zoom (ios-field-zoom.ts leaves the root unmarked), a phone field is 16.
+                if (width === 390) {
+                    await page.evaluate(() => delete document.documentElement.dataset.fieldZoom);
+                    await checkType(input, ["16px", "400", "22.4px"], "Settings email field that could zoom");
+                }
             });
             await fixture(width, theme, "list=1&people-settings=list", async (page) => {
                 await openSettings(page, width);
@@ -115,7 +121,7 @@ try {
                 await page.locator('[data-action="paste-invite"]').click();
                 const input = page.locator(".mn_DeviceSheet input[type=text]");
                 // People has an established medium-weight field; only its phone leading was too tight.
-                const expected = width === 390 ? ["16px", "500", "22.4px"] : ["13px", "500", "16.8px"];
+                const expected = ["13px", "500", width === 390 ? "18.2px" : "16.8px"];
                 await checkType(input, expected, "People invite field");
             });
             console.log(`${width} ${theme}: typography roles passed`);

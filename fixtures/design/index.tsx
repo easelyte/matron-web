@@ -1364,6 +1364,64 @@ function mountChats(): void {
             });
         };
     }
+    // `settings-full=1`: every Settings group has something to show (scripts/design/settings-sizes.mjs).
+    if (params.has("settings-full")) {
+        const patch = (value: Partial<ClientState>): void =>
+            (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
+        const agent = { kind: "agent", connected: true, is_self: false };
+        stub.listDevices = async () => [
+            { device_id: SESSION.deviceId, kind: "client", name: "demo-laptop", connected: true, is_self: true },
+            { ...agent, device_id: 11, name: "demo-box", tag_char: "D" },
+        ];
+        stub.accountEmail = async () => ({ email: "sam@example.com", reset_by_email: true });
+        stub.isAdmin = async () => true;
+        stub.listUsers = async () => [
+            { id: 1, name: "Sam", is_admin: true, email: "sam@example.com" },
+            { id: 2, name: "Priya", is_admin: false, email: null },
+        ];
+        stub.showBoxDefaults = () => {
+            patch({
+                boxDefaults: {
+                    loading: false,
+                    unsupported: false,
+                    boxes: [
+                        {
+                            device_id: 11,
+                            name: "demo-box",
+                            connected: true,
+                            defaults: { agent: null, model: null, effort: null },
+                        },
+                        {
+                            device_id: 12,
+                            name: "second-box",
+                            connected: false,
+                            defaults: { agent: "codex", model: null, effort: null },
+                        },
+                    ],
+                },
+            });
+            return () => undefined;
+        };
+        stub.loadCoordinatorConsent = async () =>
+            patch({
+                coordinatorConvoId: CHATS_DEMO_SELECTED,
+                coordinatorConsent: { enabled: true },
+                coordinatorTransferConsent: { enabled: false },
+                coordinatorOwnBoxTransfers: { enabled: false },
+                approvalKeyLock: false,
+            });
+        stub.loadApprovalKeys = async () => patch({ approvalKeyLock: false });
+        const fetched = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+            const url = input instanceof Request ? input.url : String(input);
+            if (url.endsWith("/notify"))
+                return Promise.resolve(
+                    Response.json({ mode: "custom", events: {}, has_coordinator: true, device_level: "needs_me" }),
+                );
+            if (url.endsWith("/coordinator")) return Promise.resolve(Response.json({}));
+            return fetched(input, init);
+        };
+    }
     if (params.has("sheet-titles")) {
         const patch = (value: Partial<ClientState>): void =>
             (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
@@ -1698,7 +1756,16 @@ function mountChats(): void {
     if (integrations) mockIntegrations(client, integrations);
     const state: ClientState = {
         ...client.getSnapshot(),
-        userSettings: { notices: false, display_mode: fixtureMode },
+        userSettings: {
+            notices: false,
+            display_mode: fixtureMode,
+            ...(params.has("settings-full") && {
+                auto_archive_days: 30,
+                time_zone: "America/Argentina/Buenos_Aires",
+                coordinator_avatar: null,
+                auto_approve_coordinator_spawns: false,
+            }),
+        },
         ...(integrations && {
             features: {
                 integrations_v1: true,

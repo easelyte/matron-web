@@ -98,6 +98,11 @@ const geometrySizes = [
 // Fixed control/badge boxes, plus the browser placeholder, the quiet link chip and list marker
 // (1lh inherits the parent list item's line box, rather than introducing a size).
 const geometryLines = [
+    [
+        "settings/settings.pcss",
+        '[data-look="new"] .mn_Settings :is(.mj_SettingsSheet_rowButton, .mn_SetButton, .mn_People_button, .mn_PillButton)',
+        "var(--matron-height-button)",
+    ],
     ["channels/channels.pcss", '[data-look="new"] .mn_ChUnread', "var(--matron-height-badge)"],
     ["chats/chat-list.pcss", '[data-look="new"] .mj_ConversationListTitle', "var(--matron-height-glass)"],
     ["chats/chat-list.pcss", '[data-look="new"] .mn_ChatRow_unreadCount', "16px"],

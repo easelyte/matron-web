@@ -29,6 +29,7 @@ pnpm design:rail           # the new frame's rail vs the prototype's numbers; --
 pnpm design:icons         # every mapped icon on the new look's screens vs the prototype's drawing (needs build:design, the design checkout and --proto <proposal.html>)
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:type-roles     # text sizes per screen and sheet vs the type roles, phone and desktop (report-only)
+pnpm design:settings-sizes # every Settings group: one size per kind of control, one for explaining text, one edge
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
 
