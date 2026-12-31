@@ -644,6 +644,21 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-selected);
 }
 
+/* An own document sits bare in the row, as an own file does. */
+[data-look="new"] .mj_PeopleMessage[data-self="true"]:has(.mn_DocCard) .mj_EventTile_line {
+    inline-size: var(--mn-pending-bubble-max);
+    padding: 0;
+    background: transparent;
+}
+
+[data-look="new"] .mj_PeopleMessage[data-self="true"] .mj_EventTile_content:has(.mn_DocCard) {
+    inline-size: 100%;
+}
+
+[data-look="new"] .mj_PeopleMessage[data-self="true"] .mn_DocCard {
+    margin-inline-start: auto;
+}
+
 /* A helper of the agent here has no chat to open: its work is in the card. */
 [data-look="new"] .mj_PeopleLayout .mj_TurnCard_helperOpen {
     display: none;

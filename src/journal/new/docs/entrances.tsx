@@ -110,7 +110,7 @@ export function DocsHeader({ fit }: { fit?: { hidden?: boolean; "data-header-ite
                         <DocRow
                             key={doc.id}
                             doc={doc}
-                            agent={docs.agent}
+                            agent={doc.by ?? docs.agent}
                             menu
                             onOpen={() => {
                                 setOpen(false);

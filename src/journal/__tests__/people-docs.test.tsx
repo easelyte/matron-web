@@ -1,0 +1,293 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { JournalApi, JournalApiError } from "../api";
+import { MatronApp } from "../components";
+import { MatronJournalClient, type LiveListener } from "../client";
+import { loadChatsSkin } from "../chats-look";
+import { setAllLooks } from "../look";
+import type { ClientState, Conversation, JournalEvent, PeopleChat } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const at = new Date(2026, 5, 10, 14, 16).getTime();
+const chat: PeopleChat = {
+    id: "pr_test",
+    convo_id: "chat",
+    state: "open",
+    role: "starter",
+    updated_at: 1,
+    people: [
+        { name: "Sam", me: true },
+        { name: "Priya", me: false },
+    ],
+    agents: [
+        { ref: "pa_mine", name: "Claude", label: "Your agent", mine: true, state: "active" },
+        { ref: "r:pa_peer", name: "Priya's agent", mine: false },
+    ],
+};
+const row = {
+    id: "chat",
+    title: "Priya",
+    unread_count: 0,
+    snippet: "",
+    session_state: "done",
+    created_at: 1,
+    last_seq: 1,
+    read_up_to_seq: 1,
+    chat_kind: "people",
+    people_chat: chat,
+} as Conversation;
+const event = (seq: number, sender: string, body: string, payload: JournalEvent["payload"] = {}): JournalEvent =>
+    ({ seq, ts: at + seq, convo_id: "chat", type: "text", sender, payload: { body, ...payload } }) as JournalEvent;
+const plan = event(2, "agent:chat", "Here's the plan.", {
+    to: "own",
+    agent_ref: "pa_mine",
+    docs: [{ id: "cd_1" }],
+});
+const mine = {
+    id: "cd_1",
+    share_id: "sh_1",
+    doc_id: "doc_1",
+    yours: true,
+    state: "open",
+    role: "edit",
+    title: "Launch plan",
+    version: 3,
+    updated_at: at,
+    last_by: "my_agent",
+};
+
+let close: (() => Promise<void>) | undefined;
+beforeAll(async () => void (await loadChatsSkin()));
+beforeEach(() => setAllLooks("new"));
+afterEach(async () => {
+    await close?.();
+    close = undefined;
+    setAllLooks("current");
+    localStorage.clear();
+    jest.restoreAllMocks();
+});
+
+const encoded = (body: unknown) => ({
+    status: 200,
+    headers: new Headers(),
+    body: new TextEncoder().encode(JSON.stringify(body)),
+});
+
+async function open(events: JournalEvent[], docs: object[], overrides: Partial<ClientState> = {}) {
+    const node = document.createElement("div");
+    document.body.append(node);
+    const root = createRoot(node);
+    const client = new MatronJournalClient();
+    const internal = client as unknown as {
+        state: ClientState;
+        patch(patch: Partial<ClientState>): void;
+        emitLive(call: (listener: LiveListener) => void): void;
+    };
+    jest.spyOn(client, "canReadTimeline", "get").mockReturnValue(true);
+    internal.state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        connection: "online",
+        peopleChatEnabled: true,
+        peopleChatTo: true,
+        docsShareEnabled: true,
+        docsEditEnabled: true,
+        features: { people_chat_session: 1 },
+        conversations: [row],
+        selectedConversationId: row.id,
+        session: { serverUrl: "https://work.test", token: "test", username: "Sam", userId: 1, deviceId: 1 },
+        events,
+        ...overrides,
+    };
+    let list: object[] | Error = docs;
+    let window: object | Error = new Error("no window");
+    const request = jest.spyOn(JournalApi.prototype, "request").mockImplementation(async (path) => {
+        const answer = path === "/people-chats/pr_test/docs" ? list : window;
+        if (answer instanceof Error) throw answer;
+        return encoded(answer === list ? { docs: list, incomplete: false } : answer) as never;
+    });
+    const settle = (ms = 30) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+    await act(async () => root.render(<MatronApp client={client} />));
+    await settle();
+    await settle();
+    close = async () => {
+        await act(async () => root.unmount());
+        node.remove();
+    };
+    return {
+        node,
+        request,
+        settle,
+        reads: () => request.mock.calls.filter(([path]) => path === "/people-chats/pr_test/docs").length,
+        answer: (next: object[] | Error) => void (list = next),
+        opens: (next: object | Error) => void (window = next),
+        frame: async (frame: object) => {
+            await act(async () => internal.emitLive((listener) => listener.frame?.(frame as never)));
+        },
+        patch: (patch: Partial<ClientState>) => act(async () => internal.patch(patch)),
+        card: () => node.querySelector<HTMLElement>(".mj_ChatView_timeline .mn_DocCard"),
+        header: () => node.querySelector<HTMLButtonElement>(".mj_ChatHeader .mn_DocsTrigger"),
+        click: async (target: HTMLElement) => {
+            await act(async () => target.click());
+            await settle();
+            await settle();
+        },
+    };
+}
+
+const said = (element: HTMLElement | null): string | undefined => element?.textContent?.replaceAll("\u00a0", " ");
+
+test.each([
+    ["me", "v3 · You · 2:16 PM"],
+    ["my_agent", "v3 · Claude · 2:16 PM"],
+    ["peer", "v3 · Priya · 2:16 PM"],
+    ["peer_agent", "v3 · Priya's agent · 2:16 PM"],
+    ["other", "v3 · Edited earlier · 2:16 PM"],
+])("the card says who changed it last: %s", async (last_by, line) => {
+    const view = await open([plan], [{ ...mine, last_by }]);
+    expect(said(view.card())).toBe(`Launch plan${line}`);
+    expect(view.card()?.tagName).toBe("BUTTON");
+});
+
+test.each([
+    ["mine_only", { ...mine, share_id: null, state: "mine_only" }, "Launch planv3 · Only you · 2:16 PM", "BUTTON"],
+    ["ended", { id: "cd_1", share_id: "sh_1", yours: false, state: "ended" }, "DocumentNo longer shared", "DIV"],
+    ["paused", { id: "cd_1", share_id: "sh_1", yours: false, state: "paused" }, "DocumentSharing is paused", "DIV"],
+    [
+        "unreachable",
+        { id: "cd_1", share_id: "sh_1", yours: false, state: "unreachable" },
+        "DocumentCan't be reached right now",
+        "DIV",
+    ],
+])("the card of a document that is %s", async (_state, doc, words, tag) => {
+    const view = await open([plan], [doc]);
+    expect(said(view.card())).toBe(words);
+    expect(view.card()?.tagName).toBe(tag);
+    if (tag === "DIV") expect(view.header()).toBeNull();
+});
+
+test("a new version changes the card where it is, and the list is read once for many frames", async () => {
+    const view = await open([plan, event(3, "user:Sam", "thanks", { to: "own" })], [mine]);
+    const place = view.card();
+    expect(view.reads()).toBe(1);
+    view.answer([{ ...mine, version: 4, last_by: "peer" }]);
+    const frame = { kind: "docs", op: "changed", home: { kind: "chat", id: "work" }, doc_id: "doc_1", version: 4 };
+    await view.frame(frame);
+    await view.frame(frame);
+    await view.frame({ kind: "docs_share", op: "refresh" });
+    await view.settle(400);
+    expect(view.reads()).toBe(2);
+    expect(said(view.card())).toContain("v4 · Priya");
+    expect(view.card()).toBe(place);
+    const rows = [...view.node.querySelectorAll(".mj_PeopleMessage")];
+    expect(rows.findIndex((item) => item.contains(place))).toBe(1);
+});
+
+test("a message, a changed line and a new connection read the list again", async () => {
+    const view = await open([plan], [mine]);
+    await view.settle(300);
+    await view.patch({ events: [plan, event(4, "user:Sam", "Shared a document.", { docs: [{ id: "cd_2" }] })] });
+    await view.settle(50);
+    expect(view.reads()).toBe(2);
+    await view.settle(300);
+    await view.patch({ connection: "offline" as never });
+    await view.patch({ connection: "online" });
+    await view.settle(50);
+    expect(view.reads()).toBe(3);
+});
+
+test("no title stays of a document that is no longer shared, and hidden characters are not drawn", async () => {
+    const theirs = { ...mine, doc_id: undefined, yours: false, title: "Launch\u202e plan\u200b" };
+    const view = await open([plan], [theirs]);
+    expect(said(view.card())).toContain("Launch plan");
+    view.answer(new Error("offline"));
+    await view.frame({ kind: "docs_share", op: "ended", share_id: "sh_1", revision: 2 });
+    expect(said(view.card())).toBe("DocumentNo longer shared");
+    expect(view.node.textContent).not.toContain("Launch plan");
+    expect(view.header()).toBeNull();
+});
+
+test("a list that can't be read keeps the last one, a refused one doesn't", async () => {
+    const view = await open([plan], [mine]);
+    view.answer(new Error("offline"));
+    await view.frame({ kind: "docs_share", op: "refresh" });
+    await view.settle(350);
+    expect(said(view.card())).toContain("Launch plan");
+    view.answer(new JournalApiError("not found", 404, "not_found"));
+    await view.frame({ kind: "docs_share", op: "refresh" });
+    await view.settle(350);
+    expect(said(view.card())).toBe("DocumentCan't be reached right now");
+});
+
+test("words the journal put in for a document are left out, the reader's own are not", async () => {
+    const auto = event(5, "user:Sam", "Shared a document.", { docs: [{ id: "cd_1" }], auto_body: true, to: "peer" });
+    const view = await open([auto], [mine]);
+    expect(view.node.querySelector(".mj_ChatView_timeline")?.textContent).not.toContain("Shared a document.");
+    expect(view.card()).not.toBeNull();
+    expect(view.card()?.closest("li")?.dataset.self).toBe("true");
+    await close?.();
+    // Where nothing draws the card, the words stay.
+    view.request.mockClear();
+    const old = await open([auto], [mine], { features: {} });
+    expect(old.node.querySelector(".mj_ChatView_timeline")?.textContent).toContain("Shared a document.");
+    expect(old.card()).toBeNull();
+    expect(old.reads()).toBe(0);
+});
+
+test("the header lists the documents that can be opened", async () => {
+    const gone = { id: "cd_3", share_id: "sh_3", yours: false, state: "ended" };
+    const theirs = { ...mine, id: "cd_2", share_id: "sh_2", yours: false, title: "Prices", last_by: "peer" };
+    const view = await open([plan], [mine, theirs, gone]);
+    expect(view.header()?.getAttribute("aria-label")).toBe("Docs, 2 in this chat");
+    await view.click(view.header()!);
+    const items = [...view.node.querySelectorAll<HTMLElement>(".mn_DocsMenu .mn_DocRow")].map(said);
+    expect(items).toEqual(["Launch planv3 · Claude · 2:16 PM", "Pricesv3 · Priya · 2:16 PM"]);
+});
+
+const sharing = {
+    title: "Launch plan",
+    markdown: "# Launch\n\nIn June.",
+    version: 3,
+    updated_at: at,
+    share: null,
+    revision: null,
+    thread_share_id: null as string | null,
+    threads: [],
+    archives: [] as object[],
+};
+
+test.each([
+    ["was never shared", sharing],
+    [
+        "was shared before",
+        {
+            ...sharing,
+            thread_share_id: "sh_0",
+            revision: 4,
+            archives: [{ share_id: "sh_0", ended_at: at, revision: 4 }],
+        },
+    ],
+])("a document only the reader has opens, also when it %s", async (_words, answer) => {
+    const view = await open([plan], [{ ...mine, share_id: null, state: "mine_only" }]);
+    view.opens(answer);
+    await view.click(view.card()!);
+    expect(view.request.mock.calls.map(([path]) => path)).toContain("/docs/doc_1/sharing");
+    const page = document.querySelector(".mn_DocShare_page");
+    expect(page?.textContent).toContain("In June.");
+    expect(page?.textContent).not.toContain("unavailable");
+});
+
+test("the other person's document opens through its share", async () => {
+    const view = await open([plan], [{ ...mine, doc_id: undefined, yours: false, share_id: "sh_9" }]);
+    await view.click(view.card()!);
+    expect(view.request.mock.calls.map(([path]) => path)).toContain("/docs/shared-with-me/sh_9");
+});

@@ -1,0 +1,320 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The documents of a people chat: one list for the cards under the messages, the header and the
+ * lines that say one changed. Titles stay in memory, so a document that is no longer shared leaves
+ * none behind.
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { JournalApiError } from "./api";
+import type { MatronJournalClient } from "./client";
+import { ChatDocsContext, type ChatDocs } from "./new/docs/context";
+import type { DocSummary } from "./new/docs/source";
+import { cleanPeopleChatText, noticeKind } from "./people-chat-model";
+import type { JournalEvent } from "./types";
+
+const EVERY = 300;
+
+export type Send = (method: "GET" | "POST", path: string, body?: object, signal?: AbortSignal) => Promise<unknown>;
+
+export interface PeopleDoc {
+    id: string;
+    /** The share it is read through; null for one of the reader's own that isn't shared. */
+    shareId: string | null;
+    /** Only for the reader's own. */
+    docId?: string;
+    state: string;
+    lastBy?: string;
+    /** Absent when the document can't be read. */
+    summary?: Pick<DocSummary, "id" | "title" | "version" | "updated_at">;
+}
+
+export interface PeopleDocs {
+    byId: ReadonlyMap<string, PeopleDoc>;
+    status?: "loading" | "failed";
+    retry: () => void;
+    ui?: typeof import("./new/docs/entrances");
+}
+
+/** A title or name from the other person as one line, without characters that hide in it. */
+export const oneLine = (text: unknown): string =>
+    typeof text === "string" ? cleanPeopleChatText(text).replace(/\s+/g, " ") : "";
+
+function read(body: unknown): Map<string, PeopleDoc> {
+    const rows = (body as { docs?: unknown } | null)?.docs;
+    if (!Array.isArray(rows)) throw new Error("Documents without a list.");
+    return new Map(
+        (rows as Record<string, unknown>[])
+            .filter((row) => typeof row?.id === "string")
+            .map((row) => {
+                const id = row.id as string;
+                const { title, version, updated_at: at } = row;
+                const readable = typeof version === "number" && Number.isFinite(new Date(at as number).getTime());
+                return [
+                    id,
+                    {
+                        id,
+                        shareId: typeof row.share_id === "string" ? row.share_id : null,
+                        docId: row.yours === true && typeof row.doc_id === "string" ? row.doc_id : undefined,
+                        state: String(row.state),
+                        lastBy: typeof row.last_by === "string" ? row.last_by : undefined,
+                        ...(readable && {
+                            summary: { id, title: oneLine(title) || "Document", version, updated_at: at as number },
+                        }),
+                    },
+                ];
+            }),
+    );
+}
+
+/** The documents a message carries. */
+export const messageDocs = (event: JournalEvent): string[] =>
+    Array.isArray(event.payload.docs)
+        ? event.payload.docs.flatMap((doc: { id?: unknown } | null) => (typeof doc?.id === "string" ? [doc.id] : []))
+        : [];
+
+/** The document a line of the journal's says was changed. */
+export function changedDoc(event: JournalEvent): { id: string; version?: number } | undefined {
+    const doc = event.payload.doc as { id?: unknown; version?: unknown } | null | undefined;
+    if (noticeKind(event) !== "chat.doc") return;
+    return { id: String(doc?.id), version: typeof doc?.version === "number" ? doc.version : undefined };
+}
+
+export function usePeopleDocs(
+    client: MatronJournalClient,
+    send: Send,
+    on: boolean,
+    events: readonly JournalEvent[],
+): PeopleDocs {
+    // Another chat or account brings another `send`: nothing of the last one is drawn for it.
+    const [held, setHeld] = useState<{ of: Send; docs?: Map<string, PeopleDoc>; failed?: boolean }>();
+    const [ui, setUi] = useState<PeopleDocs["ui"]>();
+    const again = useRef<() => void>(undefined);
+    const newest = useMemo(
+        () =>
+            events.reduce(
+                (seq, event) => (event.payload.docs || noticeKind(event) === "chat.doc" ? event.seq : seq),
+                0,
+            ),
+        [events],
+    );
+    useEffect(() => {
+        if (on) void import(/* webpackChunkName: "docs-entrances" */ "./new/docs/entrances").then(setUi, () => {});
+    }, [on]);
+    useEffect(() => {
+        if (!on) return;
+        const abort = new AbortController();
+        let timer: number | undefined;
+        let last = 0;
+        let running = false;
+        let asked = false;
+        const load = async (): Promise<void> => {
+            timer = undefined;
+            if (running) {
+                asked = true;
+                return;
+            }
+            running = true;
+            last = Date.now();
+            try {
+                const docs = read(await send("GET", "/docs", undefined, abort.signal));
+                if (!abort.signal.aborted) setHeld({ of: send, docs });
+            } catch (error) {
+                if (abort.signal.aborted) return;
+                // Refused is not the same as unanswered: only then may the last list stay.
+                const refused = error instanceof JournalApiError && error.status < 500;
+                setHeld((now) => ({
+                    of: send,
+                    docs: !refused && now?.of === send ? now.docs : undefined,
+                    failed: true,
+                }));
+            } finally {
+                running = false;
+                if (asked && !abort.signal.aborted) {
+                    asked = false;
+                    ask();
+                }
+            }
+        };
+        const ask = (): void => {
+            timer ??= window.setTimeout(() => void load(), Math.max(0, last + EVERY - Date.now()));
+        };
+        again.current = ask;
+        ask();
+        let online = client.getSnapshot().connection === "online";
+        const stopState = client.subscribe(() => {
+            const now = client.getSnapshot().connection === "online";
+            if (now && !online) ask();
+            online = now;
+        });
+        const stopLive = client.addLiveListener({
+            frame(frame) {
+                if (frame.kind !== "docs" && frame.kind !== "docs_share") return;
+                if (frame.op === "ended")
+                    setHeld(
+                        (now) =>
+                            now && {
+                                ...now,
+                                docs:
+                                    now.docs &&
+                                    new Map(
+                                        [...now.docs].map(([id, doc]) => [
+                                            id,
+                                            doc.shareId === frame.share_id && !doc.docId
+                                                ? { id, shareId: doc.shareId, state: "ended" }
+                                                : doc,
+                                        ]),
+                                    ),
+                            },
+                    );
+                ask();
+            },
+        });
+        window.addEventListener("focus", ask);
+        return () => {
+            abort.abort();
+            window.clearTimeout(timer);
+            again.current = undefined;
+            stopState();
+            stopLive();
+            window.removeEventListener("focus", ask);
+        };
+    }, [client, send, on]);
+    useEffect(() => {
+        if (newest) again.current?.();
+    }, [newest]);
+    const now = on && held?.of === send ? held : undefined;
+    return useMemo(
+        () => ({
+            byId: now?.docs ?? new Map(),
+            status: now?.failed ? "failed" : now?.docs ? undefined : "loading",
+            retry: () => again.current?.(),
+            ui,
+        }),
+        [now, ui],
+    );
+}
+
+/** Who changed a document last, as the reader calls them. */
+function lastBy(doc: PeopleDoc, agent: string, peer: string): string {
+    if (doc.state === "mine_only") return "Only you";
+    return { me: "You", my_agent: agent, peer, peer_agent: `${peer}'s agent` }[doc.lastBy ?? ""] ?? "Edited earlier";
+}
+
+const opens = (doc: PeopleDoc | undefined): doc is PeopleDoc & Required<Pick<PeopleDoc, "summary">> =>
+    !!doc?.summary && (doc.state === "open" || doc.state === "mine_only");
+
+export interface DocWords {
+    /** What the reader's own agent is called. */
+    agent: string;
+    peer: string;
+    open: (doc: PeopleDoc) => void;
+}
+
+/** A document under the message it was posted with; it stays there and shows the newest version. */
+export function PeopleDocCard({
+    id,
+    docs,
+    words,
+}: {
+    id: string;
+    docs: PeopleDocs;
+    words: DocWords;
+}): React.ReactElement | null {
+    const { ui, byId, status } = docs;
+    if (!ui) return null;
+    const doc = byId.get(id);
+    const ready = opens(doc);
+    return (
+        <ui.DocRow
+            card
+            doc={ready ? doc.summary : { title: "Document", version: 0, updated_at: 0 }}
+            agent={ready ? lastBy(doc, words.agent, words.peer) : undefined}
+            note={
+                ready
+                    ? undefined
+                    : doc?.state === "ended"
+                      ? "No longer shared"
+                      : doc?.state === "paused"
+                        ? "Sharing is paused"
+                        : !doc && status === "loading"
+                          ? "Loading…"
+                          : "Can't be reached right now"
+            }
+            onOpen={ready ? () => words.open(doc) : undefined}
+        />
+    );
+}
+
+/** The entry every chat with documents has in its header. */
+export function PeopleDocsHeader({ docs, words }: { docs: PeopleDocs; words: DocWords }): React.ReactElement | null {
+    const { ui, byId, status, retry } = docs;
+    const value = useMemo(() => {
+        const documents = [...byId.values()]
+            .filter(opens)
+            .map((doc) => ({ ...doc.summary, by: lastBy(doc, words.agent, words.peer) }));
+        return {
+            documents,
+            source: { status, retry },
+            open: (id: string) => words.open(byId.get(id)!),
+        } as unknown as ChatDocs;
+    }, [byId, status, retry, words]);
+    if (!ui || !value.documents.length) return null;
+    return (
+        <ChatDocsContext.Provider value={value}>
+            <ui.DocsHeader />
+        </ChatDocsContext.Provider>
+    );
+}
+
+const SharedDocument = React.lazy(() => import("./new/docs/SharedDocument"));
+
+/** The window a document opens in, and what opens it. */
+export function useDocWindow(
+    client: MatronJournalClient,
+    account: React.ComponentProps<typeof SharedDocument>["account"] | undefined,
+    peer: string,
+): [open: (doc: PeopleDoc) => void, window: React.ReactNode] {
+    const [opened, setOpened] = useState<PeopleDoc>();
+    const open = useCallback((doc: PeopleDoc) => setOpened(doc), []);
+    return [
+        open,
+        opened && account && (
+            <React.Suspense fallback={null}>
+                <SharedDocument
+                    key={opened.id}
+                    client={client}
+                    account={account}
+                    target={{
+                        shareId: opened.shareId,
+                        docId: opened.docId,
+                        ownerName: opened.docId ? undefined : peer,
+                    }}
+                    close={() => setOpened(undefined)}
+                />
+            </React.Suspense>
+        ),
+    ];
+}
+
+/** Why a document could not go to the other person. */
+export function docError(error: unknown, peer: string): string | undefined {
+    if (!(error instanceof JournalApiError)) return;
+    switch (error.code) {
+        case "shared_elsewhere":
+            return `This is shared with ${oneLine(error.body?.with) || "someone else"}. A document can be shared with one person at a time.`;
+        case "peer_unsupported":
+            return `${peer}'s Matron can't open documents yet.`;
+        case "peer_unreachable":
+            return `${peer}'s Matron can't be reached right now. Try again.`;
+        case "docs_off":
+            return "Documents are turned off on this Matron.";
+    }
+}

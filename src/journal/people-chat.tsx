@@ -25,6 +25,16 @@ import { Portrait } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
 import { rememberedTo } from "./people-mention-drafts";
+import {
+    docError,
+    messageDocs,
+    PeopleDocCard,
+    PeopleDocsHeader,
+    useDocWindow,
+    usePeopleDocs,
+    type DocWords,
+    type PeopleDocs,
+} from "./people-docs";
 import { OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession } from "./people-session";
 import { messageMentions } from "./people-mentions";
@@ -277,6 +287,8 @@ const PeopleMessage = React.memo(function PeopleMessage({
     waiting,
     starting,
     reply,
+    docs,
+    words,
 }: {
     chat: PeopleChat;
     event: JournalEvent;
@@ -288,6 +300,9 @@ const PeopleMessage = React.memo(function PeopleMessage({
     starting: boolean;
     /** Switches the box to the other person; `undo` takes that back. Absent when it can't. */
     reply?: (undo?: boolean) => void;
+    /** The chat's documents, for a message that carries some. */
+    docs?: PeopleDocs;
+    words?: DocWords;
 }) {
     if (isPeopleCardMarker(event))
         return (
@@ -312,66 +327,78 @@ const PeopleMessage = React.memo(function PeopleMessage({
     const peer = peerOf(chat).name;
     const forPeer = event.payload.to === "peer";
     const tap = author.mine || (author.agent && foldKind(event)) ? undefined : reply;
-    return (
-        <Row
-            kind={`${continuation ? "mj_EventTile_continuation " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
-            self={self}
-            seq={event.seq}
-            time={self && time}
-            before={
-                <>
-                    {!self && !continuation && (
-                        <NameLine name={author.label} agent={author.agent} time={time}>
-                            {server && <span className="mj_SenderName_detail">{server}</span>}
-                            {author.badge && <span className="mj_SenderName_side">{author.badge}</span>}
-                            {forPeer && author.agent && !author.mine && (
-                                <span className="mj_SenderName_side">For you</span>
-                            )}
-                        </NameLine>
-                    )}
-                    {tap && (
-                        <button type="button" className="mj_ScreenReaderOnly mj_PeopleReply" onClick={() => tap()}>
-                            Reply to {peer}
-                        </button>
-                    )}
-                </>
-            }
-            after={
-                <>
-                    {self && forPeer && <span className="mj_SendingLabel">To {peer}</span>}
-                    {forPeer && author.agent && author.mine && (
-                        <span className="mj_SendingLabel mj_PeopleNote">{peer} gets a notification</span>
-                    )}
-                    {waiting && (
-                        <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} starting={starting} />
-                    )}
-                </>
+    // Each in a row of its own under the words, as the next message of the same writer.
+    const cards =
+        docs && words
+            ? messageDocs(event).map((id) => <PeopleDocCard key={id} id={id} docs={docs} words={words} />)
+            : [];
+    const after = (
+        <>
+            {self && forPeer && <span className="mj_SendingLabel">To {peer}</span>}
+            {forPeer && author.agent && author.mine && (
+                <span className="mj_SendingLabel mj_PeopleNote">{peer} gets a notification</span>
+            )}
+            {waiting && <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} starting={starting} />}
+        </>
+    );
+    const text = (
+        <div
+            className={`mj_Markdown${author.agent ? "" : " mj_PeopleTyped"}`}
+            dir="auto"
+            onPointerDown={tap && (() => (selecting = textSelected()))}
+            onClick={
+                tap &&
+                ((click) => {
+                    const undo = tapped && click.detail > 1;
+                    tapped = false;
+                    if (selecting || (click.target as Element).closest("a, button")) return;
+                    // The second click of a double click selects a word: the first was no reply.
+                    if (textSelected()) {
+                        if (undo) tap(true);
+                    } else if (click.detail <= 1) {
+                        tapped = true;
+                        tap();
+                    }
+                })
             }
         >
-            <div
-                className={`mj_Markdown${author.agent ? "" : " mj_PeopleTyped"}`}
-                dir="auto"
-                onPointerDown={tap && (() => (selecting = textSelected()))}
-                onClick={
-                    tap &&
-                    ((click) => {
-                        const undo = tapped && click.detail > 1;
-                        tapped = false;
-                        if (selecting || (click.target as Element).closest("a, button")) return;
-                        // The second click of a double click selects a word: the first was no reply.
-                        if (textSelected()) {
-                            if (undo) tap(true);
-                        } else if (click.detail <= 1) {
-                            tapped = true;
-                            tap();
-                        }
-                    })
-                }
-            >
-                <MessageText id={`${event.convo_id}:${event.seq}`} body={body} mentions={event.payload.mentions} />
-            </div>
-        </Row>
+            <MessageText id={`${event.convo_id}:${event.seq}`} body={body} mentions={event.payload.mentions} />
+        </div>
     );
+    // Words the journal put in for a reader without cards.
+    const parts = cards.length && event.payload.auto_body === true ? cards : [text, ...cards];
+    return parts.map((part, index) => (
+        <Row
+            key={index}
+            kind={`${continuation || index ? "mj_EventTile_continuation " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
+            self={self}
+            seq={index ? undefined : event.seq}
+            time={self && !index && time}
+            before={
+                !index && (
+                    <>
+                        {!self && !continuation && (
+                            <NameLine name={author.label} agent={author.agent} time={time}>
+                                {server && <span className="mj_SenderName_detail">{server}</span>}
+                                {author.badge && <span className="mj_SenderName_side">{author.badge}</span>}
+                                {forPeer && author.agent && !author.mine && (
+                                    <span className="mj_SenderName_side">For you</span>
+                                )}
+                            </NameLine>
+                        )}
+                        {tap && (
+                            <button type="button" className="mj_ScreenReaderOnly mj_PeopleReply" onClick={() => tap()}>
+                                Reply to {peer}
+                            </button>
+                        )}
+                    </>
+                )
+            }
+            after={index === parts.length - 1 && after}
+        >
+            {part}
+        </Row>
+    ));
 });
 
 function PeoplePendingRow({ client, message }: { client: MatronJournalClient; message: PendingMessage }) {
@@ -587,6 +614,13 @@ export function PeopleScreen({
     const sentOn = useMemo(() => new Set(state.events.map((event) => event.payload.work_shown)), [state.events]);
     const fresh = useMemo(() => newFiles(state.events, Date.now(), openedItems), [state.events, openedItems]);
 
+    const docs = usePeopleDocs(client, send, hasSession, state.events);
+    const [openDoc, docWindow] = useDocWindow(client, session, peer.name);
+    const docWords = useMemo<DocWords>(
+        () => ({ agent: capitalised(ownAgentName(current)), peer: peer.name, open: openDoc }),
+        [current, peer.name, openDoc],
+    );
+
     const act = async (action: Action): Promise<void> => {
         if (pending.current || !enabled || !session) return;
         pending.current = true;
@@ -735,8 +769,16 @@ export function PeopleScreen({
                                 ? () => send("POST", "/show", { seq: event.seq })
                                 : undefined
                         }
-                        say={(error) => peopleChatError(error, peerOf(current).name).message}
-                    />
+                        say={(error) =>
+                            docError(error, peerOf(current).name) ??
+                            peopleChatError(error, peerOf(current).name).message
+                        }
+                    >
+                        {hasSession &&
+                            messageDocs(event).map((id) => (
+                                <PeopleDocCard key={id} id={id} docs={docs} words={docWords} />
+                            ))}
+                    </OwnAnswer>
                 );
             }
             if (work && finishedWork(event)) return <FinishedRow key={key} event={event} work={work} />;
@@ -765,6 +807,8 @@ export function PeopleScreen({
                     waiting={event.seq === waitingSeq}
                     starting={hasSession}
                     reply={canReply ? reply : undefined}
+                    docs={hasSession && event.payload.docs ? docs : undefined}
+                    words={docWords}
                 />
             );
         };
@@ -848,6 +892,8 @@ export function PeopleScreen({
         sentOn,
         enabled,
         send,
+        docs,
+        docWords,
         hasSession,
         ownConvo,
         running,
@@ -882,6 +928,7 @@ export function PeopleScreen({
                     persistentControls={
                         available && (
                             <>
+                                <PeopleDocsHeader docs={docs} words={docWords} />
                                 <button
                                     className="mj_IconButton mj_PeopleDetailsDesktop"
                                     type="button"
@@ -994,6 +1041,7 @@ export function PeopleScreen({
                     <PeopleChatPanel {...panelProps} />
                 </DeviceSheet>
             )}
+            {docWindow}
             {available && activity && session && (
                 <PeopleActivity {...activity} session={session} close={() => setActivity(undefined)} />
             )}
