@@ -252,7 +252,7 @@ export interface PeopleChat {
     }[];
     readers?: string[];
     /** Messages of the other person for the reader's own agent, which wait for the reader's yes. */
-    asks?: { seq: number }[];
+    asks?: { seq: number; too_long?: boolean }[];
     updated_at: number;
 }
 

@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * yes: on the card under a message that names the agent, or from the menu of any other message of theirs.
  */
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback } from "react";
 
 import { promptStatus } from "./agent-spawn-card";
 import { JournalApiError } from "./api";
@@ -26,12 +26,30 @@ import type { JournalEvent, PeopleChat } from "./types";
 /** The most messages one answer is for. */
 const ASKS_MAX = 5;
 
+/** The journal's own limit, in characters of one message. */
+const TOO_LONG = "Too long for a yes: 2,000 characters at most.";
+
+/**
+ * Whether the drawn message may leave out something that is written in it, and that the agent would get: where a link
+ * leads and its title, a note nobody points to, the first line of a code block, a cell too many in a table.
+ */
+export const drawnShorter = (event: JournalEvent): boolean =>
+    /\][(:[]|```|~~~|\|/.test(String(event.payload.body ?? ""));
+
 export type AnswerAsks = (seqs: number[], decision: "yes" | "no") => Promise<void>;
 
-/** The messages that wait for an answer, by the one their card is under: those written in a row share it. */
-export function askCards(chat: PeopleChat, shown: readonly JournalEvent[]): Map<number, JournalEvent[]> {
+/**
+ * The messages that wait for an answer, by the one their card is under: those written in a row share it.
+ * `picked` is one the reader wants to answer from the menu.
+ */
+export function askCards(
+    chat: PeopleChat,
+    shown: readonly JournalEvent[],
+    picked?: number,
+): Map<number, JournalEvent[]> {
     const cards = new Map<number, JournalEvent[]>();
     const open = new Set(chat.asks?.map(({ seq }) => seq));
+    if (picked) open.add(picked);
     if (!open.size) return cards;
     let run: JournalEvent[] = [];
     const flush = (): void => {
@@ -77,6 +95,7 @@ export function useAnswerAsks(
 export function askError(error: unknown, chat: PeopleChat): string {
     if (error instanceof JournalApiError) {
         if (error.code === "no_agent") return "Your agent isn't set up in this chat.";
+        if (error.code === "too_long") return TOO_LONG;
         if (error.code === "not_found") return "This message is no longer there.";
     }
     return peopleChatError(error, peerOf(chat).name).message;
@@ -93,8 +112,12 @@ export const AskCard = React.memo(function AskCard({
     answer?: AnswerAsks;
 }): React.ReactElement {
     const [busy, error, tap] = useTap((reason) => askError(reason, chat));
-    const seqs = useMemo(() => asks.map(({ seq }) => seq), [asks]);
     const several = asks.length > 1;
+    const long = new Set(chat.asks?.filter((ask) => ask.too_long).map(({ seq }) => seq));
+    const seqs = asks.map(({ seq }) => seq).filter((seq) => !long.has(seq));
+    // A yes is for the words as they are written: a message drawn in full above isn't said again.
+    const quoted = asks.filter((event) => several || drawnShorter(event));
+    const tooLong = <span className="mj_PeopleAskLong">{TOO_LONG}</span>;
     const button = (label: string, decision: "yes" | "no", of: number[], main = false): React.ReactElement => (
         <button
             type="button"
@@ -113,24 +136,29 @@ export const AskCard = React.memo(function AskCard({
                         {peerOf(chat).name} asks {ownAgentName(chat)}
                     </span>
                 </div>
-                {several &&
-                    asks.map(({ seq, payload }) => (
-                        <div key={seq} role="group" aria-labelledby={`mj-ask-${seq}`}>
-                            <div className="mj_PromptBody">
-                                <blockquote className="mj_PromptQuestion" id={`mj-ask-${seq}`} dir="auto">
-                                    {cleanPeopleChatText(String(payload.body ?? ""))}
-                                </blockquote>
-                            </div>
+                {quoted.map(({ seq, payload }) => (
+                    <div key={seq} role="group" aria-labelledby={`mj-ask-${seq}`}>
+                        <div className="mj_PromptBody">
+                            <blockquote className="mj_PromptQuestion" id={`mj-ask-${seq}`} dir="auto">
+                                {cleanPeopleChatText(String(payload.body ?? ""))}
+                            </blockquote>
+                        </div>
+                        {several && (
                             <div className="mj_PromptOptions">
-                                {button("Yes", "yes", [seq])}
+                                {long.has(seq) ? tooLong : button("Yes", "yes", [seq])}
                                 {button("No", "no", [seq])}
                             </div>
-                        </div>
-                    ))}
-                <div className="mj_PromptOptions">
-                    {button(several ? `Yes to these ${asks.length}` : "Yes, do it", "yes", seqs, true)}
-                    {!several && button("No", "no", seqs)}
-                </div>
+                        )}
+                    </div>
+                ))}
+                {(!several || seqs.length > 1) && (
+                    <div className="mj_PromptOptions">
+                        {!seqs.length
+                            ? tooLong
+                            : button(several ? `Yes to these ${seqs.length}` : "Yes, do it", "yes", seqs, true)}
+                        {!several && button("No", "no", [asks[0].seq])}
+                    </div>
+                )}
                 <div className="mj_PromptBody">
                     <span className="mj_PromptGlyph" aria-hidden="true">
                         <PromptPeopleGlyph />
