@@ -152,11 +152,11 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const peer = out ? payload.grantee : payload.owner;
     const person = valueOf(peer, "address") || valueOf(payload.person, "address") || card.person;
     const address = displayAddress(person, client.getSnapshot().session?.serverUrl);
-    const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Can help" : "View only";
+    const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Editor" : "Viewer";
     const fields = [
         ...(share || handover ? [[out ? "To" : "From", address]] : []),
         ...(!wholeProject && card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
-        ...(share || handover ? [["Access", access + (handover ? "" : " · " + card.access)]] : []),
+        ...(share || handover ? [["Access", access]] : []),
         ...(card.why ? [["Why", card.why]] : []),
     ];
     const open = status === "open";
@@ -208,19 +208,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                         {fields.map(([label, value]) => (
                             <React.Fragment key={label}>
                                 <dt>{label}</dt>
-                                <dd>
-                                    {label === "Access" ? (
-                                        <span className="mn_SharingAccess" aria-label={access}>
-                                            {["Read", "Contribute", "Gives it to you"].map((level) => (
-                                                <span key={level} data-selected={level === access}>
-                                                    {level}
-                                                </span>
-                                            ))}
-                                        </span>
-                                    ) : (
-                                        value
-                                    )}
-                                </dd>
+                                <dd>{value}</dd>
                             </React.Fragment>
                         ))}
                     </dl>

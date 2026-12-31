@@ -258,6 +258,9 @@ describe("eventSnippet for person-to-person cards", () => {
     it("matches the journal's minted snippets", () => {
         expect(eventSnippet("permission_request", contactOut)).toBe("🤝 Contact request");
         expect(eventSnippet("permission_request", shareOut)).toBe("🤝 Mission share request");
+        expect(eventSnippet("permission_request", { ...shareOut, subject: { kind: "project" } })).toBe(
+            "🤝 Project share request",
+        );
         expect(eventSnippet("permission_request", roomOut)).toBe("🤝 Room with another person");
         expect(eventSnippet("permission_request", sessionShareOut)).toBe("🤝 Session share request");
     });

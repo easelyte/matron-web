@@ -2319,7 +2319,10 @@ export function eventSnippet(type: string, payload: EventPayload): string {
         if (asString(payload.kind) === "agent_chat") return "🤝 Agent chat request";
         // Person-to-person asks: the journal's own snapshot strings, byte-exact for the same reason.
         if (asString(payload.kind) === "contact_request") return "🤝 Contact request";
-        if (asString(payload.kind) === "mission_share") return "🤝 Mission share request";
+        if (asString(payload.kind) === "mission_share")
+            return (payload.subject as { kind?: unknown } | undefined)?.kind === "project"
+                ? "🤝 Project share request"
+                : "🤝 Mission share request";
         if (asString(payload.kind) === "mission_handover") return "🤝 Hand-over request";
         if (asString(payload.kind) === "person_room") return "🤝 Room with another person";
         if (asString(payload.kind) === "session_share") return "🤝 Session share request";

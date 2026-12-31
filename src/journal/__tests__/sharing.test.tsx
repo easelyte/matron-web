@@ -186,3 +186,19 @@ it("retires the card when the displayed offer has been replaced", async () => {
     expect(button("Accept")).toBeUndefined();
     expect(container.textContent).toContain("No longer available");
 });
+
+it.each([
+    ["read", "mission", "Viewer"],
+    ["contribute", "mission", "Editor"],
+    ["read", "project", "Viewer"],
+    ["contribute", "project", "Editor"],
+])("says the one access a %s share of a %s gives", async (level, kind, word) => {
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, level: level as "read" });
+    await renderCard({
+        ...event,
+        payload: { ...event.payload, level, subject: { kind, title: "Release checklist", num: 1 } },
+    });
+    const access = [...container.querySelectorAll("dt")].find((dt) => dt.textContent === "Access")!;
+    expect(access.nextElementSibling?.textContent).toBe(word);
+    expect(container.textContent).not.toContain("Gives it to you");
+});

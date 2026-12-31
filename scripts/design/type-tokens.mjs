@@ -130,7 +130,6 @@ const geometryLines = [
     ],
     ["for-you/for-you.pcss", '[data-look="new"] .mn_FyHeader_title', "var(--matron-height-glass)"],
     ["for-you/for-you.pcss", '[data-look="new"] .mn_FyRow_time', "var(--matron-height-meta)"],
-    ["sharing/sharing.pcss", '[data-look="new"] .mn_SharingAccess span', "var(--matron-height-pill)"],
     ["sharing/sharing.pcss", '[data-look="new"] .mn_SharingNeed', "var(--matron-height-badge)"],
     [
         "shell/shell-phone.pcss",
