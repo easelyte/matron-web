@@ -542,8 +542,20 @@ it("keeps the Owner tab for an account with projects of its own", async () => {
 it("opens the shared project its card asked for", async () => {
     const client = sharedClient([]);
     jest.spyOn(client, "listGrants").mockResolvedValue([emptyGrant]);
-    client.openSharedProject(emptyGrant.id);
+    client.openShare(emptyGrant.id);
     await mount(client);
     expect(container.querySelector(".mn_PageHead h1")?.textContent).toBe("Release checklist");
-    expect(client.sharedProjectWanted).toBeNull();
+    expect(client.shareWanted).toBeNull();
+});
+
+it("opens the shared mission an accept asked for", async () => {
+    const mission = {
+        ...sharedFixture(NOW)[0],
+        grant: { id: "gr_mission", subject_kind: "mission" as const, level: "read" as const, state: "active" as const },
+    };
+    const client = sharedClient([mission as never]);
+    client.openShare("gr_mission");
+    await mount(client);
+    expect(container.querySelector(".mn_PageHead h1, h1")?.textContent).toContain(mission.title);
+    expect(client.shareWanted).toBeNull();
 });

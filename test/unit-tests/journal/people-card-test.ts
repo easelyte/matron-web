@@ -203,8 +203,8 @@ describe("parsePeopleCard", () => {
     it("words each direction so the reader knows who is asking", () => {
         expect(parsePeopleCard(contactOut)!.headline).toBe("Your assistant wants to connect you with bob");
         expect(parsePeopleCard(contactIn)!.headline).toBe("alice wants to connect with you");
-        expect(parsePeopleCard(shareOut)!.headline).toBe("Your assistant wants to share a project with bob");
-        expect(parsePeopleCard(shareIn)!.headline).toBe("alice wants to share a project with you");
+        expect(parsePeopleCard(shareOut)!.headline).toBe("Your assistant wants to share a mission with bob");
+        expect(parsePeopleCard(shareIn)!.headline).toBe("alice wants to share a mission with you");
         expect(parsePeopleCard(sessionShareOut)!.headline).toBe(
             "Your assistant wants to let bob's assistant use this chat",
         );
@@ -221,7 +221,7 @@ describe("parsePeopleCard", () => {
         expect(card.topic).toBe("Docs site");
         expect(card.consentUrl).toBe("matron://consent/share/gr_3");
         expect(parsePeopleCard({ ...shareRaiseIn, mission: null })!.headline).toBe(
-            "alice asks you to help with a project (you can view it now)",
+            "alice asks you to help with a mission (you can view it now)",
         );
         expect(parsePeopleCard({ ...shareRaiseIn, from_level: undefined })!.headline).toBe(
             "alice asks you to help with Docs site",
@@ -230,13 +230,13 @@ describe("parsePeopleCard", () => {
 
     it("keeps the new-share wording when the payload is not a raise", () => {
         expect(parsePeopleCard({ ...shareIn, raise: false, from_level: "read" })!.headline).toBe(
-            "alice wants to share a project with you",
+            "alice wants to share a mission with you",
         );
         expect(parsePeopleCard({ ...shareIn, level: "contribute" })!.headline).toBe(
-            "alice wants to share a project with you",
+            "alice wants to share a mission with you",
         );
         expect(parsePeopleCard({ ...shareOut, raise: true, from_level: "read" })!.headline).toBe(
-            "Your assistant wants to share a project with bob",
+            "Your assistant wants to share a mission with bob",
         );
     });
 
@@ -376,7 +376,7 @@ describe("person-to-person card in the timeline", () => {
     });
 
     it.each([
-        ["a new share", shareIn, "alice wants to share a project with you", "can view"],
+        ["a new share", shareIn, "alice wants to share a mission with you", "can view"],
         ["a raise", shareRaiseIn, "alice asks you to help with Docs site (you can view it now)", "can help"],
     ])("draws an incoming mission share card for %s", async (_name, payload, headline, access) => {
         const client = signedInClient();
@@ -384,7 +384,7 @@ describe("person-to-person card in the timeline", () => {
         const container = await render(client, cardEvent(payload));
         const card = container.querySelector(".mj_PeopleCard")!;
 
-        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Sharing a project");
+        expect(card.querySelector(".mj_PromptLabel")?.textContent).toBe("Sharing a mission");
         expect(card.querySelector(".mj_PromptQuestion")?.textContent).toBe(headline);
         expect(card.querySelector(".mj_PeopleDetail_topic .mj_SpawnDetail_value")?.textContent).toBe("Docs site");
         expect(card.querySelector(".mj_PeopleDetail_access .mj_SpawnDetail_value")?.textContent).toBe(access);

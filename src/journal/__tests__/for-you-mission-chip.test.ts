@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { readFileSync } from "node:fs";
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss";
+import { fromTrackerItem, toRow } from "../new/for-you/model";
 
 const SHEET = "src/journal/new/for-you/for-you-row.pcss";
 const root = postcss.parse(readFileSync(SHEET, "utf8"));
@@ -57,4 +58,27 @@ describe("the For you mission chip (FY-9)", () => {
         const noButton = declsFor('[data-look="new"] .mn_FyRow_open');
         expect(noButton["grid-template-areas"]).toContain('"glyph meta"');
     });
+});
+
+it.each(["share", "handover"])("offers Decline beside Accept on a %s ask's row", (consent) => {
+    const item = fromTrackerItem(
+        {
+            id: "it_1",
+            num: 1,
+            kind: "question",
+            state: "open",
+            awaiting: "user",
+            title: "alice wants to share a mission",
+            body: "",
+            consent,
+            actions: ["Accept", "Decline"],
+            labels: ["consent"],
+            links: [],
+            created_at: 1,
+            updated_at: 1,
+        } as never,
+        { box: () => undefined, mission: () => undefined },
+    );
+    const row = toRow(item, 2);
+    expect([row.button?.label, row.secondary]).toEqual(["Accept", "Decline"]);
 });

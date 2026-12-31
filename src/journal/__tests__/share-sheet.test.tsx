@@ -706,3 +706,14 @@ it("explains why a closed project cannot offer Editor and still allows lowering 
     await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitemradio"]')!.click());
     expect(change).toHaveBeenCalledWith("fixture", bob.id, "read", "project");
 });
+
+it("says in one line what a Viewer and an Editor of a single mission can do", async () => {
+    list.mockResolvedValue([]);
+    await render("mission", "pick");
+    await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
+    expect(document.body.textContent).toContain("bob can read, but not change anything.");
+    await click("Editor");
+    expect(document.body.textContent).toContain(
+        "bob and bob's assistant can also add steps, tasks and comments, close tasks, and set its status.",
+    );
+});

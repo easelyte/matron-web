@@ -24,7 +24,7 @@ import {
     type Level,
     type Row,
 } from "./share-model";
-import { ProjectShareWarning } from "./ProjectShareWarning";
+import { LevelLine, ProjectShareWarning } from "./ProjectShareWarning";
 import { ShareModal } from "./ShareModal";
 
 export interface ShareSurfaceProps {
@@ -683,6 +683,11 @@ export function ShareSurface({
                         </div>
                     )}
                     {shareReason && <p role="status">{shareReason}</p>}
+                    {kind === "mission" && mode === "pick" && chosen && (
+                        <div className="mn_ShareWarning">
+                            <LevelLine name={contactName(chosen)} level={level} status="its" />
+                        </div>
+                    )}
                     {wholeProject && mode === "pick" && chosen && preview && !shareReason && (
                         <ProjectShareWarning name={contactName(chosen)} preview={preview} level={level} />
                     )}

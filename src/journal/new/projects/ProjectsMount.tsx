@@ -368,18 +368,26 @@ class ProjectsCache {
     };
 
     /**
-     * Where Projects opens: on the project a share card asked for, else, for an account with nothing
+     * Where Projects opens: on what an accepted share asked for, else, for an account with nothing
      * of its own (`hasOwn` undefined until that is known), on the tab that has something.
      */
     land(hasOwn: boolean | undefined): void {
-        const wanted = this.client.sharedProjectWanted;
+        const wanted = this.client.shareWanted;
         if (wanted) {
-            const grant = this.sharedGrants?.find((row) => row.id === wanted);
+            const project = this.sharedGrants?.find((row) => row.id === wanted);
+            const mission =
+                Array.isArray(this.shared) &&
+                this.shared.find((row) => row.grant?.id === wanted && row.grant.subject_kind === "mission");
             // Not listed yet: the read that the accept called for is still to come.
-            if (!grant?.project) return;
-            this.client.sharedProjectWanted = null;
-            this.showShared({ tab: grant.level === "contribute" ? "editor" : "viewer", person: null });
-            this.openShared({ kind: "project", key: projectKey(personKey(grant), grant.project.id) });
+            if (!project?.project && !mission) return;
+            this.client.shareWanted = null;
+            const level = mission ? accessOf(mission) : project!.level;
+            this.showShared({ tab: level === "contribute" ? "editor" : "viewer", person: null });
+            this.openShared(
+                mission
+                    ? { kind: "mission", id: mission.id, from: null }
+                    : { kind: "project", key: projectKey(personKey(project!), project!.project!.id) },
+            );
             return;
         }
         if (this.landed || hasOwn === undefined || !Array.isArray(this.shared)) return;

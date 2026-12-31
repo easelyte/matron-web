@@ -4,6 +4,25 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 */
 import type { ProjectSharePreview, SharedAccess } from "../../types";
 
+/** The one line saying what the chosen access lets the other person do. */
+export function LevelLine({
+    name,
+    level,
+    status = "a mission's",
+}: {
+    name: string;
+    level: SharedAccess;
+    status?: string;
+}) {
+    return (
+        <p>
+            {level === "read"
+                ? `${name} can read, but not change anything.`
+                : `${name} and ${name}'s assistant can also add steps, tasks and comments, close tasks, and set ${status} status.`}
+        </p>
+    );
+}
+
 export function ProjectShareWarning({
     name,
     preview,
@@ -34,11 +53,7 @@ export function ProjectShareWarning({
                     : ""}
                 .
             </p>
-            <p>
-                {level === "read"
-                    ? `${name} can read, but not change anything.`
-                    : `${name} and ${name}'s assistant can also add steps, tasks and comments, close tasks, and set a mission's status.`}
-            </p>
+            <LevelLine name={name} level={level} />
         </div>
     );
 }
