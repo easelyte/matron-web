@@ -147,6 +147,16 @@ function internals(client: MatronJournalClient): ClientInternals {
     return client as unknown as ClientInternals;
 }
 
+/** Sends files one after the other in the chat open at the start, as a batch of attachments does. */
+async function attachFiles(client: MatronJournalClient, files: File[]): Promise<void> {
+    const gen = internals(client).sessionGen;
+    const convoId = client.getSnapshot().selectedConversationId!;
+    for (const file of files) {
+        if (internals(client).sessionGen !== gen) break;
+        await client.sendAttachment(file, convoId).catch(() => undefined);
+    }
+}
+
 function signedInState(client: MatronJournalClient, selectedConversationId = "c1"): ClientState {
     return {
         ...client.getSnapshot(),
@@ -2538,7 +2548,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia: oldUpload };
         state.connection = { send: oldSend, stop: oldStop };
 
-        const batch = client.attachFiles([
+        const batch = attachFiles(client, [
             fileFixture("first.bin", "application/octet-stream", [1]),
             fileFixture("second.bin", "application/octet-stream", [2], secondRead),
         ]);
@@ -2580,7 +2590,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
         state.connection = { send };
 
-        const batch = client.attachFiles([
+        const batch = attachFiles(client, [
             fileFixture("first.bin", "application/octet-stream", [1]),
             fileFixture("second.bin", "application/octet-stream", [2], secondRead),
         ]);
@@ -2609,7 +2619,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         const first = fileFixture("first.bin", "application/octet-stream", [1]);
         const second = fileFixture("second.bin", "application/octet-stream", [2]);
 
-        const batch = client.attachFiles([first, second]);
+        const batch = attachFiles(client, [first, second]);
 
         expect(sendAttachment).toHaveBeenCalledTimes(1);
         expect(sendAttachment).toHaveBeenNthCalledWith(1, first, "c1");
@@ -3006,7 +3016,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         state.api = { messages: jest.fn().mockResolvedValue({ events: [] }), uploadMedia };
         state.connection = { send: jest.fn().mockReturnValue(true) };
 
-        const batch = client.attachFiles([
+        const batch = attachFiles(client, [
             fileFixture("held.bin", "application/octet-stream", [1], heldRead),
             fileFixture("next.bin", "application/octet-stream", [2], nextRead),
         ]);
@@ -3059,7 +3069,7 @@ describe("MatronJournalClient attachment send state machine", () => {
         state.api = new JournalApi("https://journal.example", "token") as unknown as ClientInternals["api"];
         state.connection = { send };
 
-        const batch = client.attachFiles([
+        const batch = attachFiles(client, [
             fileFixture("stalled.bin", "application/octet-stream", [1]),
             fileFixture("next.bin", "application/octet-stream", [2]),
         ]);
