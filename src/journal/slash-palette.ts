@@ -338,3 +338,10 @@ export function folderSuggestions(input: string, store: RecentFoldersStore): str
         .filter((folder) => parsed.command === "workdir" || !/\s/.test(folder))
         .slice(0, 8);
 }
+
+export const SLASH_LISTBOX_ID = "mj_SlashPalette_listbox";
+export const slashRowId = (index: number): string => `${SLASH_LISTBOX_ID}_opt_${index}`;
+
+// The palette's second mode, for a fully typed command: its arguments first (few and short), then
+// any recent folders (up to eight), as the Mac composer orders them.
+export type PaletteSuggestion = { kind: "argument"; argument: ArgSuggestion } | { kind: "folder"; path: string };
