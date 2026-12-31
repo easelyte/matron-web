@@ -11,10 +11,11 @@ import { deferred } from "./lazy";
 import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
 import { useDismissablePopover } from "./use-dismissable-popover";
 
-/** The plus button's menu, loaded with the message menu once the page is up: a wide screen may never need it. */
+/** The plus button's menu, in one chunk with the message menu: each loads when one of them first opens. */
 const PhoneAttachMenu = deferred(
     () => import(/* webpackChunkName: "event-row-menu" */ "./new/chats/PhoneAttachMenu").then((m) => m.PhoneAttachMenu),
     () => null,
+    false,
 );
 
 export function ComposerAttach({

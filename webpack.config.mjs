@@ -44,7 +44,7 @@ class VersionAssetPlugin {
 
 // Lazy chunks fetched on first use rather than at idle, by webpackChunkName. They go in the shell
 // so an installed app can still open them offline.
-const SHELL_ON_FIRST_USE = ["media-viewer", "keyboard"];
+const SHELL_ON_FIRST_USE = ["media-viewer", "keyboard", "event-row-menu"];
 
 // Writes the offline shell list into sw.js: the page ("./"), the main entry's bundles, the
 // chunks named in SHELL_ON_FIRST_USE and the woff2 fonts, all with content hashes (shell-list.mjs).

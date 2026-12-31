@@ -1808,7 +1808,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             expect(buttons.map((button) => button.textContent)).toEqual(choices.map((option) => option.label));
             const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
             await act(async () => buttons[1].click());
-            expect(send).toHaveBeenCalledWith(3, choices[1].value, undefined);
+            expect(send).toHaveBeenCalledWith(3, choices[1].value, undefined, "c1");
 
             const choice = {
                 ...at(5, "prompt_reply", { target_seq: 3, choice: choices[1].value }),
@@ -1907,7 +1907,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             }
             const send = jest.spyOn(client, "sendPromptReply").mockReturnValue(true);
             await act(async () => cards()[0].querySelector("button")!.click());
-            expect(send).toHaveBeenCalledWith(allow.seq, "Allow", undefined);
+            expect(send).toHaveBeenCalledWith(allow.seq, "Allow", undefined, allow.convo_id);
             expect(cards()[0].textContent).toContain("Sending…");
             expect(fold()).toBeNull();
 
