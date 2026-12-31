@@ -77,6 +77,7 @@ export interface ForYouItem {
     peopleCard?: boolean;
     /** Shows the whole title, over as many lines as it takes: who would get a document must not be cut off. */
     wholeTitle?: boolean;
+    projectShare?: boolean;
     shareCardId?: string;
     /** The chat that filed the item, when it can be opened from here: the row menu's "Go to chat". */
     ownerChat?: { id: string; title: string };
@@ -111,6 +112,7 @@ export interface ForYouRow {
     peopleCard?: boolean;
     /** Shows the whole title, over as many lines as it takes: who would get a document must not be cut off. */
     wholeTitle?: boolean;
+    projectShare?: boolean;
     secondary?: string;
     muted: boolean;
 }
@@ -184,7 +186,11 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
         button,
         peopleCard: item.peopleCard,
         wholeTitle: item.wholeTitle,
-        secondary: button && (item.peopleCard || button.label === SHARE_DOC) ? consentChoices(item)?.no : undefined,
+        projectShare: item.projectShare,
+        secondary:
+            button && (item.peopleCard || item.projectShare || button.label === SHARE_DOC)
+                ? consentChoices(item)?.no
+                : undefined,
         muted: !item.open || item.spare || item.answered === true,
     };
 }

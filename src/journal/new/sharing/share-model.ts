@@ -87,3 +87,34 @@ export function sharingChanged(frame: unknown): boolean {
         (f?.kind === "control" && f.op === "hello_ok")
     );
 }
+
+export function ownerSharesChanged(frame: unknown): boolean {
+    const f = frame as { kind?: string; event?: string; op?: string } | null;
+    return (f?.kind === "people" && f.event === "changed") || (f?.kind === "control" && f.op === "hello_ok");
+}
+
+export function contactsChanged(frame: unknown): boolean {
+    const f = frame as { grant_id?: string; kind?: string } | null;
+    return ownerSharesChanged(frame) && !f?.grant_id;
+}
+
+export function watchSharingReads(
+    client: import("../../client").MatronJournalClient,
+    matches: (frame: unknown) => boolean,
+    read: () => void,
+): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = client.addLiveListener?.({
+        frame: (frame) => {
+            if (timer !== undefined || !matches(frame)) return;
+            timer = setTimeout(() => {
+                timer = undefined;
+                read();
+            }, 100);
+        },
+    });
+    return () => {
+        stop?.();
+        clearTimeout(timer);
+    };
+}
