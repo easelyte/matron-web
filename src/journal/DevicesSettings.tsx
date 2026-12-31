@@ -965,7 +965,8 @@ export function LinkDeviceSheet({
 
     // The new look draws no close button in the head, so every phase but the decision (which has
     // Deny) ends in a Close button.
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
     const approve = (
         <button
             type="button"
@@ -1084,7 +1085,8 @@ export function DevicesSettings({
     const mounted = useMounted();
     const loadSeq = useRef(0);
     // The new Settings look: outline row buttons, rows that wrap their actions when narrow.
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
     const rowButton = fresh ? "mj_SettingsSheet_rowButton" : undefined;
 
     const refresh = useCallback(async (): Promise<void> => {

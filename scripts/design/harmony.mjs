@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  *   only: 390       the piece exists at this width only
  *   part: "::placeholder"   read that part of the element
  *   keep: { property: "why it differs" }   the one way to let a difference stand
+ *   keep: { property: ["8px", "why"] }     the same, and here it must be exactly that value
  * A selector that finds nothing fails, and so does a reason nothing needs any more.
  */
 import { chromium } from "@playwright/test";
@@ -88,7 +89,20 @@ const PAIRS = [
             same("header, second line", ".mj_ChatHeader .mj_HeaderMeta"),
             same("header, Back", ".mj_BackButton", { control: true, only: 390 }),
             same("header, controls", ".mj_ChatHeader .mj_HeaderControls", { control: true }),
-            same("header, icon button", ".mj_ChatHeader .mj_HeaderControls .mj_IconButton:visible", { control: true }),
+            same("header, icon button", ".mj_ChatHeader .mj_HeaderControls .mj_IconButton:visible", {
+                control: true,
+                only: 1440,
+            }),
+            [
+                "header, people button",
+                ".mj_ChatHeader .mj_HeaderControls .mj_PeopleDetailsPhone",
+                ".mj_ChatHeader .mj_HeaderControls .mj_IconButton:visible",
+                {
+                    control: true,
+                    only: 390,
+                    keep: { padding: ["0px 8px", "two portraits need room at the sides, one centred icon does not"] },
+                },
+            ],
             same("message bar", ".mj_Composer_wrapper"),
             same("message bar, row", ".mj_ComposerRow", { control: true }),
             same("message bar, field", ".mj_ComposerInput_input", { control: true }),
@@ -218,6 +232,11 @@ try {
                     for (const property of Object.keys(ours[index])) {
                         const [mine, model] = [ours[index][property], theirs[index][property]];
                         rows.push([name, piece, property, width, platform, model, mine]);
+                        const exact = Array.isArray(keep[property]) ? keep[property][0] : undefined;
+                        if (exact && mine !== exact) {
+                            failures.push(`${at}: ${property} is ${mine}, and must be ${exact}`);
+                            continue;
+                        }
                         if (mine === model) continue;
                         if (keep[property]) needed.add(`${name}: ${piece}: ${property}`);
                         else failures.push(`${at}: ${property} is ${mine}, not ${model}`);

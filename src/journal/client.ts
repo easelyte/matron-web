@@ -8590,7 +8590,11 @@ export class MatronJournalClient {
         const peopleChatEnabled = flags.people_chat === 1;
         const features: Partial<ClientState> = {
             features: hello?.features,
-            ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
+            ...(hello && {
+                peopleChatEnabled,
+                peopleChatTo: flags.people_chat_to === 1,
+                peopleChatWork: flags.people_chat_work === 1,
+            }),
             docsEnabled: flags.docs === true,
             projectShareEnabled: flags.project_share_v1 === true,
             docsShareEnabled: flags.docs_share_v1 === true,

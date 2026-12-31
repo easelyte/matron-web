@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from "react";
 import type { MatronJournalClient } from "./client";
 import { promptCardHeader, promptStatus } from "./agent-spawn-card";
 import { PromptPeopleGlyph } from "./icons";
-import { ASK_COORDINATOR, PeopleChatQuote } from "./people-chat-quotes";
+import { ASK_COORDINATOR, isPeopleQuote, PeopleChatQuote } from "./people-chat-quotes";
+import { isWorkCard } from "./people-chat-work";
 import type { JournalEvent, TrackerItem } from "./types";
 
 export function isPeopleCardMarker(event: JournalEvent): boolean {
@@ -21,11 +22,17 @@ export function PeopleChatCard({
     client,
     online,
     closed,
+    revision = event.seq,
+    more,
 }: {
     event: JournalEvent;
     client: MatronJournalClient;
     online: boolean;
     closed: boolean;
+    /** The last change of its item: the card is read again when that moves on. */
+    revision?: number;
+    /** Below the answers, while there is something to answer. */
+    more?: React.ReactNode;
 }) {
     const [item, setItem] = useState<TrackerItem>();
     const [loadFailed, setLoadFailed] = useState(false);
@@ -35,23 +42,26 @@ export function PeopleChatCard({
     const [error, setError] = useState<string>();
     const key = useRef<{ label: string; id: string } | undefined>(undefined);
     const inFlight = useRef(false);
-    const { num, item_id: id, title } = event.payload;
+    const read = useRef(0);
+    const { num, item_id: id, title, consent } = event.payload;
     useEffect(() => {
-        if (!online || item || typeof num !== "number") return;
+        if (!online || read.current === revision || typeof num !== "number") return;
         const abort = new AbortController();
         setLoadFailed(false);
         void client.readItem(num, abort.signal).then(
             (detail) => {
                 if (abort.signal.aborted) return;
-                if (detail && detail.item.id === id && detail.item.consent === "people_chat_card") setItem(detail.item);
-                else setLoadFailed(true);
+                if (detail && detail.item.id === id && detail.item.consent === consent) {
+                    read.current = revision;
+                    setItem(detail.item);
+                } else setLoadFailed(true);
             },
             () => {
                 if (!abort.signal.aborted) setLoadFailed(true);
             },
         );
         return () => abort.abort();
-    }, [client, num, id, online, attempt, item]);
+    }, [client, num, id, consent, online, attempt, revision]);
 
     async function answer(label: string): Promise<void> {
         if (!item || inFlight.current || !online || closed || answered) return;
@@ -70,7 +80,8 @@ export function PeopleChatCard({
         }
     }
 
-    const actions = item?.kind === "question" ? [ASK_COORDINATOR, "Dismiss"] : ["Seen"];
+    const work = isWorkCard(event);
+    const actions = work ? ["Yes", "Not now"] : item?.kind === "question" ? [ASK_COORDINATOR, "Dismiss"] : ["Seen"];
     return (
         <div className="mj_PromptCard mj_AskCard mj_PeopleAgentCard">
             {promptCardHeader(event.ts, item?.title ?? (typeof title === "string" ? title : "From your chat"))}
@@ -80,7 +91,11 @@ export function PeopleChatCard({
                 </span>
                 <div className="mj_PromptQuestion">
                     {item ? (
-                        <PeopleChatQuote body={item.body} />
+                        isPeopleQuote(item) ? (
+                            <PeopleChatQuote body={item.body} />
+                        ) : (
+                            <span dir="auto">{item.body}</span>
+                        )
                     ) : (
                         <span role={loadFailed ? "alert" : "status"}>
                             {loadFailed
@@ -100,31 +115,36 @@ export function PeopleChatCard({
                 </div>
             )}
             {item?.state === "open" && !closed && !answered && (
-                <div className="mj_PromptOptions">
-                    {actions
-                        .filter((label) => item.actions?.includes(label))
-                        .map((label, index) => (
-                            <button
-                                key={label}
-                                type="button"
-                                className={index ? undefined : "mj_PromptOption_affirmative"}
-                                disabled={!online || busy}
-                                onClick={() => void answer(label)}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                </div>
+                <>
+                    <div className="mj_PromptOptions">
+                        {actions
+                            .filter((label) => item.actions?.includes(label))
+                            .map((label, index) => (
+                                <button
+                                    key={label}
+                                    type="button"
+                                    className={index ? undefined : "mj_PromptOption_affirmative"}
+                                    disabled={!online || busy}
+                                    onClick={() => void answer(label)}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                    </div>
+                    {more}
+                </>
             )}
             {answered && (
                 <div role="status">
                     {promptStatus(
                         "answered",
-                        answered === ASK_COORDINATOR
-                            ? "Asked your Coordinator."
-                            : answered === "Seen"
-                              ? "Seen"
-                              : "Dismissed",
+                        work
+                            ? answered
+                            : answered === ASK_COORDINATOR
+                              ? "Asked your Coordinator."
+                              : answered === "Seen"
+                                ? "Seen"
+                                : "Dismissed",
                         "mj_Answered",
                     )}
                 </div>

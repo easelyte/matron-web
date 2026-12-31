@@ -53,7 +53,8 @@ export function AccountEmailRow({ client }: { client: MatronJournalClient }): Re
     const [error, setError] = useState<string>();
     const [editing, setEditing] = useState(false);
     const mounted = useRef(true);
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
 
     useEffect(() => {
         mounted.current = true;

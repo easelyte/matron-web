@@ -7,6 +7,11 @@ Please see LICENSE files in the repository root for full details.
 
 export const ASK_COORDINATOR = "Ask my Coordinator about this";
 
+/** A card whose text is somebody's words, quoted: shown as they are, never as formatting. */
+export function isPeopleQuote({ consent, body }: { consent?: string | null; body: string }): boolean {
+    return consent === "people_chat_card" || (consent === "people_chat_work" && body.startsWith(">"));
+}
+
 export function unquotePeopleText(body: string): string {
     return body
         .split("\n")

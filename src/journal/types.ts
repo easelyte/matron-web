@@ -243,6 +243,30 @@ export interface PeopleMention {
 /** Who a message in a people chat is for, seen from its author: their own agent, or the other person. */
 export type MessageTo = "own" | "peer";
 
+/** One of the user's own chats, as the place their agent works in for a people chat. */
+export interface PeopleWorkChat {
+    convo_id: string;
+    title: string;
+    box: string | null;
+    /** Its agent can send answers back; without that no work goes there. */
+    can_report?: boolean;
+}
+
+/** The mission a people chat is linked to, as its reader sees it. */
+export interface PeopleChatLink {
+    /** The reader's own id for the mission; null while their copy of it is away. */
+    mission_id: string | null;
+    num: number;
+    title: string;
+    shared_by: "me" | "peer";
+    linked_by: "me" | "peer";
+    /** The reader's agent, by name. */
+    agent: string;
+    /** The reader's agent can hand work over. */
+    can_work: boolean;
+    work_chat: PeopleWorkChat | null;
+}
+
 export interface PeopleChat {
     id: string;
     convo_id: string;
@@ -261,6 +285,8 @@ export interface PeopleChat {
         agent_convo_id?: string;
     }[];
     readers?: string[];
+    /** Absent while the chat is not linked, or the journal doesn't offer it. */
+    link?: PeopleChatLink | null;
     updated_at: number;
 }
 
@@ -519,6 +545,7 @@ export interface JournalControlFrame {
         project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
+        people_chat_work?: number;
     };
     kind: "control";
     op: string;
@@ -909,6 +936,8 @@ export interface ClientState {
     peopleChatEnabled?: boolean;
     /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */
     peopleChatTo?: boolean;
+    /** The journal offers linking a people chat to a mission, and work from it. */
+    peopleChatWork?: boolean;
     phase: "loading" | "signed-out" | "signed-in";
     /**
      * Why a stored session could not start, when the session itself is still good: a tab on an

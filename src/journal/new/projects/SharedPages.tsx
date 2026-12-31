@@ -37,8 +37,8 @@ import { accessLabel, accessOf, personName, sharedActivity, type SharedProjectGr
 /** Fetched with the first item opened. */
 const SharedItemPage = deferred<ComponentProps<typeof import("./SharedItemPage").SharedItemPage>>(
     () => import("./SharedItemPage").then((module) => module.SharedItemPage),
-    ({ onBack }, failed) => (
-        <SharedItemFrame onBack={onBack}>
+    ({ onBack, backLabel }, failed) => (
+        <SharedItemFrame onBack={onBack} back={backLabel}>
             {failed ? (
                 <ErrorView retry={() => void SharedItemPage.preload().catch(() => undefined)} />
             ) : (
@@ -229,6 +229,7 @@ export function SharedMissionPage({
     client,
     mission,
     itemId,
+    itemBack,
     ended,
     now,
     onItem,
@@ -240,6 +241,8 @@ export function SharedMissionPage({
     mission: SharedMission;
     /** The item open on the mission, if one is. */
     itemId?: string;
+    /** Where Back from the item goes, when not to the mission. */
+    itemBack?: string;
     /** The mission has left the user's shares: only an item that was open still says so. */
     ended?: boolean;
     now: number;
@@ -317,6 +320,7 @@ export function SharedMissionPage({
                 items={shown.items}
                 ended={ended}
                 onOpenItem={onItem}
+                backLabel={itemBack}
                 onBack={closeItem}
                 refreshAccess={refreshAccess}
                 onItemStateChange={refreshDone}

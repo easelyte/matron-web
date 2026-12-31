@@ -43,6 +43,7 @@ export function SharedItemPage({
     items,
     ended = false,
     onOpenItem,
+    backLabel = "Mission",
     onBack,
     refreshAccess,
     onItemStateChange,
@@ -54,6 +55,8 @@ export function SharedItemPage({
     /** The mission has left the user's shares. */
     ended?: boolean;
     onOpenItem: (id: string) => void;
+    /** Where Back goes. */
+    backLabel?: string;
     onBack: (denied?: boolean) => void;
     refreshAccess: (missionId: string, afterPending: boolean) => Promise<boolean>;
     onItemStateChange: () => void;
@@ -218,7 +221,7 @@ export function SharedItemPage({
                                     item={shown.item}
                                     comments={shown.comments}
                                     client={stand}
-                                    back="Mission"
+                                    back={backLabel}
                                     onBack={back}
                                     shared={{ client, write }}
                                     refreshNotice={
@@ -256,5 +259,9 @@ export function SharedItemPage({
     } else {
         body = <SharedItemLoading />;
     }
-    return <SharedItemFrame onBack={back}>{body}</SharedItemFrame>;
+    return (
+        <SharedItemFrame onBack={back} back={backLabel}>
+            {body}
+        </SharedItemFrame>
+    );
 }

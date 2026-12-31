@@ -21,6 +21,7 @@ export function PeopleChatPanel({
     end,
     block,
     activity,
+    mission,
 }: {
     chat: PeopleChat;
     /** The ones that work here, as the header counts them. */
@@ -31,11 +32,14 @@ export function PeopleChatPanel({
     end: () => void;
     block: () => void;
     activity: (name: string, id: string) => void;
+    /** The mission this chat is linked to, or the way to link one, where the journal offers it. */
+    mission?: React.ReactNode;
 }) {
     const peer = peerOf(chat).name;
     const people = [...chat.people].sort((a, b) => Number(b.me) - Number(a.me));
     return (
         <div className="mj_PeoplePanelContent">
+            {mission}
             <section aria-label="People">
                 <h2 className="mj_PeopleSectionHeading">People</h2>
                 {people.map((person) => (
@@ -72,7 +76,7 @@ export function PeopleChatPanel({
                                 <p>
                                     {addressed
                                         ? agent.mine
-                                            ? `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
+                                            ? `Gets what you write unless you tap ${peer}. ${mission && chat.link?.can_work ? "It reads the mission and passes work to your work chat." : "It can only post here or send you a card."} It can't see your other chats, files or memories. ${peer} can read everything it posts.`
                                             : `Only ${peer} can ask it.`
                                         : agent.mine
                                           ? `Joins only when you @mention it. It can only reply here, or send you a card. It can't see your other chats, files or memories. ${peer} reads everything it posts.`

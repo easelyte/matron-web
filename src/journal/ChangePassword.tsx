@@ -56,7 +56,8 @@ export function ChangePassword({
     const [sheet, setSheet] = useState<number>();
     const opened = useRef(0);
     const [done, setDone] = useState<string>();
-    const fresh = useNewSettings();
+    const newSettings = useNewSettings();
+    const fresh = process.env.MATRON_FIXTURES === "false" || newSettings;
 
     return (
         <>
