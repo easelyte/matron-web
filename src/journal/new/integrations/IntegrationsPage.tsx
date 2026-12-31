@@ -15,19 +15,24 @@ import { SearchCapsule } from "../primitives/primitives";
 import { DetailBack } from "../shell/BackHistory";
 import browser from "./logos/browser.svg";
 import calendar from "./logos/calendar.svg";
+import claude from "./logos/claude.svg";
+import contacts from "./logos/contacts.svg";
 import drive from "./logos/drive.svg";
 import gmail from "./logos/gmail.svg";
 import { applyBoxFrame, checkedLabel, collectRows, readBoxes, serviceSentence, type Box } from "./model";
 import "../settings/settings.pcss";
 import "./integrations.pcss";
 
-// Iconify Logos (CC0). Separate files, fetched only when this page draws them.
-const logos = new Map(Object.entries({ gmail, calendar, drive, browser }));
+// Iconify Logos (CC0); contacts from theSVG (MIT). Separate files, fetched only when this page draws them.
+const logos = new Map(Object.entries({ gmail, calendar, drive, contacts, browser, "claude-docs": claude }));
 
 const descriptions = new Map([
     ["gmail", "Find and read your email"],
     ["calendar", "See your events and free times"],
     ["drive", "Docs, Sheets, Slides and other files"],
+    ["contacts", "Find people and their details"],
+    ["claude-docs", "Write and edit documents on claude.ai"],
+    ["browser", "Open pages, take screenshots"],
 ]);
 
 const aliases = new Map([
@@ -36,11 +41,21 @@ const aliases = new Map([
     ["gcal", "calendar"],
     ["google-drive", "drive"],
     ["gdrive", "drive"],
+    ["google-contacts", "contacts"],
     ["chrome", "browser"],
 ]);
 
+/** What a box says about a tool, or the page's own words where it says nothing. */
+const about = (row: { id: string; description?: string }) => row.description || descriptions.get(known(row.id));
+
+/** The one name this page has for a service. A box may write its id with underscores. */
+function known(id: string): string {
+    const plain = id.replaceAll("_", "-");
+    return aliases.get(plain) ?? plain;
+}
+
 function Logo({ id, name }: { id: string; name: string }) {
-    const src = logos.get(aliases.get(id) ?? id);
+    const src = logos.get(known(id));
     return (
         <span className="mn_IntegrationLogo" aria-hidden="true">
             {src ? <img alt="" src={src} /> : Array.from(name)[0]?.toUpperCase()}
@@ -237,10 +252,8 @@ export function IntegrationsPage({ client, onClose }: { client: MatronJournalCli
     const search = total > 8;
     const matches = (name: string, description = "") =>
         !search || `${name} ${description}`.toLowerCase().includes(query.trim().toLowerCase());
-    const visibleServices = services.filter(({ row }) =>
-        matches(row.name, descriptions.get(aliases.get(row.id) ?? row.id)),
-    );
-    const visibleTools = tools.filter(({ row }) => matches(row.name, row.description));
+    const visibleServices = services.filter(({ row }) => matches(row.name, about(row)));
+    const visibleTools = tools.filter(({ row }) => matches(row.name, about(row)));
 
     const status = result?.failed ? (
         <DeferredLoadFailure retry={retry}>Couldn't load this</DeferredLoadFailure>
@@ -287,7 +300,11 @@ export function IntegrationsPage({ client, onClose }: { client: MatronJournalCli
                     {search && <SearchCapsule value={query} onChange={setQuery} placeholder="Search integrations" />}
                     {status}
                     {result && !result.failed && total === 0 && (
-                        <EmptyState icon="file">Nothing is connected yet.</EmptyState>
+                        <EmptyState icon="file">
+                            {boxes.some((box) => box.reported_at !== null)
+                                ? "Nothing is connected yet."
+                                : "No box has reported yet."}
+                        </EmptyState>
                     )}
                     {visibleServices.length > 0 && (
                         <Group title="Connected">
@@ -296,7 +313,7 @@ export function IntegrationsPage({ client, onClose }: { client: MatronJournalCli
                                     key={row.id}
                                     {...row}
                                     {...state}
-                                    description={descriptions.get(aliases.get(row.id) ?? row.id)}
+                                    description={about(row)}
                                     onOpen={() => select({ id: row.id, name: row.name })}
                                 />
                             ))}
@@ -305,7 +322,7 @@ export function IntegrationsPage({ client, onClose }: { client: MatronJournalCli
                     {visibleTools.length > 0 && (
                         <Group title="On your boxes">
                             {visibleTools.map(({ row, ...state }) => (
-                                <Row key={row.id} {...row} {...state} />
+                                <Row key={row.id} {...row} {...state} description={about(row)} />
                             ))}
                         </Group>
                     )}
