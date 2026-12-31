@@ -133,8 +133,10 @@ export async function measure(page, control, expectedWarnings, pendingCopy) {
             for (const second of controls.slice(i + 1)) {
                 const a = first.target;
                 const b = second.target;
-                if (Math.abs(a.x - b.x) < (a.width + b.width) / 2 - 0.5 &&
-                    Math.abs(a.y - b.y) < (a.height + b.height) / 2 - 0.5) {
+                if (
+                    Math.abs(a.x - b.x) < (a.width + b.width) / 2 - 0.5 &&
+                    Math.abs(a.y - b.y) < (a.height + b.height) / 2 - 0.5
+                ) {
                     overlap.push(`${first.label} and ${second.label}: overlapping touch targets`);
                 }
             }
@@ -422,7 +424,10 @@ const cases = [
                         const range = document.createRange();
                         range.selectNodeContents(node);
                         const lines = [...range.getClientRects()];
-                        return lines.length > 1 && lines.every(({ left, right }) => left >= bubble.left && right <= bubble.right);
+                        return (
+                            lines.length > 1 &&
+                            lines.every(({ left, right }) => left >= bubble.left && right <= bubble.right)
+                        );
                     });
                     assert.ok(wrapped, "the full queued file caption wraps inside its bubble");
                 }
@@ -703,10 +708,13 @@ const cases = [
     {
         name: "current release update",
         query: "screen=chats",
-        beforeLoad: (page) => page.route("**/index.html?build-check=*", (route) => route.fulfill({
-            body: '<script src="/assets/main.0123456789abcdef.js"></script>',
-            contentType: "text/html",
-        })),
+        beforeLoad: (page) =>
+            page.route("**/index.html?build-check=*", (route) =>
+                route.fulfill({
+                    body: '<script src="/assets/main.0123456789abcdef.js"></script>',
+                    contentType: "text/html",
+                }),
+            ),
         control: ".mj_UpdateBanner button",
     },
     { name: "chunk update", query: "errors=chunk", control: ".mn_Toast_action" },
@@ -757,7 +765,23 @@ async function transition(page) {
         const node = document.querySelector(".mj_ChatView_messagePanel");
         return node.scrollHeight - node.clientHeight - node.scrollTop > 300;
     });
-    await nextFrame();
+    // A wheel scroll can still be moving on a slow machine: read the row once it has stopped.
+    await panel.evaluate(
+        (node) =>
+            new Promise((resolve) => {
+                let top = node.scrollTop;
+                let since = performance.now();
+                const check = () => {
+                    if (node.scrollTop !== top) {
+                        top = node.scrollTop;
+                        since = performance.now();
+                    }
+                    if (performance.now() - since >= 250) resolve();
+                    else requestAnimationFrame(check);
+                };
+                check();
+            }),
+    );
     const anchor = await panel.evaluate((node) => {
         const top = node.getBoundingClientRect().top + 80;
         const row = [...node.querySelectorAll("[data-event-id]")].find((el) => el.getBoundingClientRect().top >= top);
@@ -831,9 +855,19 @@ async function run() {
                                 await item.setup?.(page);
                                 for (const theme of themes) {
                                     await setTheme(page, theme);
-                                    const report = await measure(page, item.control, item.expectedWarnings ?? 0, item.pendingCopy);
+                                    const report = await measure(
+                                        page,
+                                        item.control,
+                                        item.expectedWarnings ?? 0,
+                                        item.pendingCopy,
+                                    );
                                     if (process.env.STATUS_SIZES && theme === "light" && report.controls.length) {
-                                        console.log(label, report.controls.map(({ label, bounds }) => `${label} ${bounds.join(" × ")}`).join(", "));
+                                        console.log(
+                                            label,
+                                            report.controls
+                                                .map(({ label, bounds }) => `${label} ${bounds.join(" × ")}`)
+                                                .join(", "),
+                                        );
                                     }
                                     const issues = problems(report);
                                     assert.deepEqual(issues, [], `${theme}: ${issues.join(", ")}`);
