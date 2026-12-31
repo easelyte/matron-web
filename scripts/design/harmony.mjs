@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *   control: true   also compare the height
  *   bubble: true    compare the painted box round the text (padding, gap, radius), not the text's own
  *   above: true     also compare the space to whatever is above it
+ *   within: ".bar"  also compare how far its top is below the top of what holds it
  *   only: 390       the piece exists at this width only
  *   part: "::placeholder"   read that part of the element
  *   keep: { property: "why it differs" }   the one way to let a difference stand
@@ -165,7 +166,19 @@ const PAIRS = [
             }),
             same("document, title", ".mn_DocCard strong"),
             same("document, second line", ".mn_DocCard small"),
-            same("header, documents", ".mj_ChatHeader .mj_IconButton:has(.mn_DocsCount)", { control: true }),
+            same("header, documents", ".mn_DocsTrigger", {
+                control: true,
+                within: ".mj_HeaderControls",
+                only: 1440,
+            }),
+            same("header, documents on a phone", ".mn_DocsTrigger", {
+                control: true,
+                within: ".mj_HeaderControls",
+                only: 390,
+                keep: { padding: ["0px 0px 0px 8px", "first in the pill here; there Search is, with room of its own"] },
+            }),
+            same("header, documents, sign", ".mn_DocsTrigger > svg", { control: true, within: ".mj_HeaderControls" }),
+            same("header, documents, count", ".mn_DocsCount", { control: true, within: ".mj_HeaderControls" }),
         ],
     },
     {
@@ -191,7 +204,7 @@ const pairs = process.argv.includes("--only") ? PAIRS.filter((pair) => pair.name
 const show = process.argv.includes("--show");
 
 /** Reads one piece in the page. */
-function read(node, { bubble, above, control, part }) {
+function read(node, { bubble, above, control, part, within }) {
     const type = getComputedStyle(node, part);
     let box = node;
     if (bubble)
@@ -211,6 +224,7 @@ function read(node, { bubble, above, control, part }) {
     Object.assign(got, { padding: css.padding, gap: css.gap, radius: css.borderRadius, fill: css.backgroundColor });
     const rect = box.getBoundingClientRect();
     if (control) got.height = round(rect.height);
+    if (within) got["space to the top"] = round(rect.top - box.closest(within).getBoundingClientRect().top);
     if (above) {
         const seen = (element) => element.getBoundingClientRect().height > 1;
         let from = box;
