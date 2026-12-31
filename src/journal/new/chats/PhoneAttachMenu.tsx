@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { createPortal } from "react-dom";
-import { FileIcon, MediaBrowserIcon } from "../../icons";
+import { FileIcon, MediaBrowserIcon, TextFileIcon } from "../../icons";
+import { SHELL_PHONE_MAX } from "../shell/shell-layout";
 import { onMenuKeyDown } from "../../ChatHeaderRooms";
 
 export function PhoneAttachMenu({
@@ -15,12 +16,23 @@ export function PhoneAttachMenu({
     attachTrigger,
     closeAttach,
     chooseAttachment,
+    onDocument,
 }: {
     attachMenu: React.RefObject<HTMLDivElement | null>;
     attachTrigger: React.RefObject<HTMLButtonElement | null>;
     closeAttach: () => void;
-    chooseAttachment: (photo: boolean) => void;
+    /** Absent where no files can be sent. */
+    chooseAttachment?: (photo: boolean) => void;
+    /** Picks a Matron document, where the chat takes them. */
+    onDocument?: () => void;
 }) {
+    const trigger = attachTrigger.current?.getBoundingClientRect();
+    const item = (label: string, icon: React.ReactNode, pick: () => void) => (
+        <button type="button" role="menuitem" className="mj_ConversationMenu_item" onClick={pick}>
+            {icon}
+            {label}
+        </button>
+    );
     return createPortal(
         <div
             ref={attachMenu}
@@ -30,34 +42,16 @@ export function PhoneAttachMenu({
             aria-label="Attach"
             style={{
                 position: "fixed",
-                left: 8,
+                left: onDocument && window.innerWidth > SHELL_PHONE_MAX ? trigger?.left : 8,
                 right: "auto",
                 top: "auto",
-                bottom: Math.max(
-                    8,
-                    window.innerHeight - (attachTrigger.current?.getBoundingClientRect().top ?? window.innerHeight) + 8,
-                ),
+                bottom: Math.max(8, window.innerHeight - (trigger?.top ?? window.innerHeight) + 8),
             }}
             onKeyDown={(event) => onMenuKeyDown(event, closeAttach, attachTrigger)}
         >
-            <button
-                type="button"
-                role="menuitem"
-                className="mj_ConversationMenu_item"
-                onClick={() => chooseAttachment(true)}
-            >
-                <MediaBrowserIcon />
-                Photo
-            </button>
-            <button
-                type="button"
-                role="menuitem"
-                className="mj_ConversationMenu_item"
-                onClick={() => chooseAttachment(false)}
-            >
-                <FileIcon />
-                File
-            </button>
+            {chooseAttachment && item("Photo", <MediaBrowserIcon />, () => chooseAttachment(true))}
+            {chooseAttachment && item("File", <FileIcon />, () => chooseAttachment(false))}
+            {onDocument && item("Document…", <TextFileIcon />, onDocument)}
         </div>,
         document.body,
     );

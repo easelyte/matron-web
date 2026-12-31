@@ -61,7 +61,7 @@ function Link({ children, onClick }: { children: React.ReactNode; onClick: () =>
     );
 }
 
-function Unread({ retry }: { retry: () => void }): React.ReactElement {
+export function Unread({ retry }: { retry: () => void }): React.ReactElement {
     return (
         <div className="mj_PeopleBanner_actions" role="alert">
             Couldn’t load the list.

@@ -9984,9 +9984,10 @@ function Composer({
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
-                        {!people && (
+                        {(!people || people.attachDocument) && (
                             <ComposerAttach
-                                onFiles={(files) => client.stageFiles(files)}
+                                onFiles={people ? undefined : (files) => client.stageFiles(files)}
+                                onDocument={people?.attachDocument}
                                 glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
                                 phoneMenu={Boolean(chatsSkin)}
                                 contextKey={convoId}

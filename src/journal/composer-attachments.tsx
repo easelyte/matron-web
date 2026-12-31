@@ -13,6 +13,7 @@ import { useDismissablePopover } from "./use-dismissable-popover";
 
 export function ComposerAttach({
     onFiles,
+    onDocument,
     glyph,
     className = "",
     inputClassName,
@@ -21,7 +22,10 @@ export function ComposerAttach({
     phoneMenu,
     contextKey,
 }: {
-    onFiles: (files: File[]) => void;
+    /** Absent where no files can be sent. */
+    onFiles?: (files: File[]) => void;
+    /** Offers a Matron document next to the files, in a menu at any width. */
+    onDocument?: () => void;
     glyph?: React.ReactNode;
     className?: string;
     inputClassName?: string;
@@ -34,7 +38,7 @@ export function ComposerAttach({
     const attachTrigger = useRef<HTMLButtonElement>(null);
     const attachMenu = useRef<HTMLDivElement>(null);
     const narrow = useWindowAtMost(SHELL_PHONE_MAX);
-    const hasMenu = phoneMenu && narrow && window.innerWidth <= SHELL_PHONE_MAX;
+    const hasMenu = !!onDocument || (phoneMenu && narrow && window.innerWidth <= SHELL_PHONE_MAX);
     const [open, setOpen] = useState(false);
     const expanded = hasMenu && !disabled && open;
     const closeAttach = useCallback(() => setOpen(false), []);
@@ -73,7 +77,20 @@ export function ComposerAttach({
             >
                 {glyph ?? <PlusCircleIcon />}
             </button>
-            {expanded && <PhoneAttachMenu {...{ attachMenu, attachTrigger, closeAttach, chooseAttachment }} />}
+            {expanded && (
+                <PhoneAttachMenu
+                    {...{ attachMenu, attachTrigger, closeAttach }}
+                    chooseAttachment={onFiles && chooseAttachment}
+                    onDocument={
+                        onDocument &&
+                        (() => {
+                            closeAttach();
+                            attachTrigger.current?.focus();
+                            onDocument();
+                        })
+                    }
+                />
+            )}
             <input
                 ref={input}
                 className={inputClassName}
@@ -81,7 +98,7 @@ export function ComposerAttach({
                 multiple
                 hidden
                 onChange={(event) => {
-                    if (event.target.files) onFiles([...event.target.files]);
+                    if (event.target.files) onFiles?.([...event.target.files]);
                     event.target.value = "";
                 }}
             />

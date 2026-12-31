@@ -19,8 +19,13 @@ import { formatClockTime } from "./date-format";
 import { ChatDocsContext, type ChatDocs } from "./new/docs/context";
 import type { DocSummary } from "./new/docs/source";
 import { Row } from "./people-chat-row";
-import { cleanPeopleChatText, noticeKind } from "./people-chat-model";
-import type { JournalEvent } from "./types";
+import { cleanPeopleChatText, noticeKind, peerOf, peopleChatError } from "./people-chat-model";
+import { capitalised, ownAgentName } from "./people-chat-to";
+import { useTap } from "./people-own-answer";
+import { Unread } from "./PeopleChatWork";
+import { DeviceSheet } from "./DevicesSettings";
+import { formatMessageTime } from "./room-sender";
+import type { JournalEvent, MessageTo, PeopleChat } from "./types";
 
 const EVERY = 300;
 
@@ -331,6 +336,99 @@ export function useDocWindow(
             </React.Suspense>
         ),
     ];
+}
+
+interface Choice {
+    doc_id: string;
+    title: string;
+    version: number;
+    updated_at: number;
+    /** Whom it is shared with already. */
+    shared_with?: string;
+}
+
+/** Picks one of the reader's documents; the tap shares and posts it. */
+export function DocumentSheet({
+    send,
+    to,
+    chat,
+    close,
+}: {
+    send: Send;
+    to: MessageTo;
+    chat: PeopleChat;
+    close: () => void;
+}): React.ReactElement {
+    const peer = peerOf(chat).name;
+    const [choices, setChoices] = useState<Choice[]>();
+    const [failed, setFailed] = useState<unknown>();
+    const [attempt, setAttempt] = useState(0);
+    // The same post again when an answer got lost, not a second one.
+    const localIds = useRef(new Map<string, string>());
+    const say = (error: unknown): string =>
+        docError(error, peer) ??
+        (error instanceof JournalApiError && error.code === "no_agent"
+            ? `${capitalised(ownAgentName(chat))} can't take it right now. You can send it to ${peer}.`
+            : peopleChatError(error, peer).message);
+    const [busy, error, tap] = useTap(say);
+    useEffect(() => {
+        const abort = new AbortController();
+        setFailed(undefined);
+        send("GET", "/docs/choices", undefined, abort.signal).then(
+            (body) => !abort.signal.aborted && setChoices((body as { docs: Choice[] }).docs),
+            (reason) => !abort.signal.aborted && setFailed(reason),
+        );
+        return () => abort.abort();
+    }, [send, attempt]);
+    const refused = docError(failed, peer);
+    return (
+        <DeviceSheet id="mj-people-document" title="Document" look="new" showClose onClose={close}>
+            {refused ? (
+                <p role="alert">{refused}</p>
+            ) : failed ? (
+                <Unread retry={() => setAttempt(attempt + 1)} />
+            ) : !choices ? (
+                <p role="status">Loading…</p>
+            ) : choices.length ? (
+                <>
+                    <p>{peer} can open and change it.</p>
+                    {choices.map((doc) => {
+                        const other = doc.shared_with && doc.shared_with !== peer ? oneLine(doc.shared_with) : "";
+                        return (
+                            <button
+                                type="button"
+                                className="mj_PeoplePickerRow"
+                                key={doc.doc_id}
+                                disabled={busy || !!other}
+                                aria-disabled={!!other || undefined}
+                                onClick={() =>
+                                    tap(async () => {
+                                        const { current: ids } = localIds;
+                                        if (!ids.has(doc.doc_id)) ids.set(doc.doc_id, crypto.randomUUID());
+                                        const local_id = ids.get(doc.doc_id);
+                                        await send("POST", "/docs", { doc_id: doc.doc_id, to, local_id });
+                                        close();
+                                    })
+                                }
+                            >
+                                <span className="mj_PeopleIdentity">
+                                    <strong dir="auto">{oneLine(doc.title) || "Document"}</strong>
+                                    <small dir="auto">
+                                        {other
+                                            ? `Shared with ${other}`
+                                            : `v${doc.version} · ${formatMessageTime(doc.updated_at)}`}
+                                    </small>
+                                </span>
+                            </button>
+                        );
+                    })}
+                </>
+            ) : (
+                <p>You have no documents yet.</p>
+            )}
+            {error && <p role="alert">{error}</p>}
+        </DeviceSheet>
+    );
 }
 
 /** Why a document could not go to the other person. */

@@ -110,8 +110,17 @@ async function open(events: JournalEvent[], docs: object[], overrides: Partial<C
     };
     let list: object[] | Error = docs;
     let window: object | Error = new Error("no window");
-    const request = jest.spyOn(JournalApi.prototype, "request").mockImplementation(async (path) => {
-        const answer = path === "/people-chats/pr_test/docs" ? list : window;
+    let choices: object | Error = { docs: [] };
+    let posted: object | Error = { seq: 50 };
+    const request = jest.spyOn(JournalApi.prototype, "request").mockImplementation(async (path, init) => {
+        const answer =
+            init?.method === "POST"
+                ? posted
+                : path === "/people-chats/pr_test/docs"
+                  ? list
+                  : path === "/people-chats/pr_test/docs/choices"
+                    ? choices
+                    : window;
         if (answer instanceof Error) throw answer;
         return encoded(answer === list ? { docs: list, incomplete: false } : answer) as never;
     });
@@ -129,6 +138,8 @@ async function open(events: JournalEvent[], docs: object[], overrides: Partial<C
         settle,
         reads: () => request.mock.calls.filter(([path]) => path === "/people-chats/pr_test/docs").length,
         answer: (next: object[] | Error) => void (list = next),
+        chooses: (next: object[] | Error) => void (choices = next instanceof Error ? next : { docs: next }),
+        posts: (next: object | Error) => void (posted = next),
         opens: (next: object | Error) => void (window = next),
         frame: async (frame: object) => {
             await act(async () => internal.emitLive((listener) => listener.frame?.(frame as never)));
@@ -331,4 +342,60 @@ test("the opened line shows a change as one small row", async () => {
     expect(rows).toHaveLength(2);
     expect(rows[1].textContent).toBe("Launch plan · v2 · 2:16 PM");
     expect(rows[1].querySelector(".mj_QuietLine")).not.toBeNull();
+});
+
+const button = (name: string): HTMLButtonElement => {
+    const found = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+        (item) => (item.getAttribute("aria-label") ?? item.textContent) === name,
+    );
+    if (!found) throw new Error(`Missing button: ${name}`);
+    return found;
+};
+const choice = { doc_id: "doc_1", title: "Launch plan", version: 3, updated_at: at };
+
+test("+ offers the reader's documents, and a tap posts one at once", async () => {
+    const view = await open([plan], [mine]);
+    view.chooses([choice, { ...choice, doc_id: "doc_2", title: "Budget", shared_with: "Alex" }]);
+    await view.click(button("Attach a file"));
+    await view.click(document.querySelector<HTMLElement>('[role="menuitem"]:last-child')!);
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(sheet.textContent).toContain("Priya can open and change it.");
+    const rows = [...sheet.querySelectorAll<HTMLButtonElement>(".mj_PeoplePickerRow")];
+    expect(rows[1].textContent).toBe("BudgetShared with Alex");
+    expect(rows[1].disabled).toBe(true);
+    view.request.mockClear();
+    view.posts(new Error("offline"));
+    await view.click(rows[0]);
+    expect(sheet.textContent).toContain("That didn’t go through. Try again.");
+    view.posts({ seq: 51, doc: mine });
+    await view.click(rows[0]);
+    const posts = view.request.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts).toHaveLength(2);
+    expect(posts[0][0]).toBe("/people-chats/pr_test/docs");
+    expect(posts[0][1]?.body).toEqual({ doc_id: "doc_1", to: "own", local_id: expect.any(String) });
+    expect(posts[1][1]?.body).toEqual(posts[0][1]?.body);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test.each([
+    [
+        new JournalApiError("no", 409, "shared_elsewhere", undefined, { with: "Alex" }),
+        "This is shared with Alex. A document can be shared with one person at a time.",
+    ],
+    [new JournalApiError("no", 409, "peer_unsupported"), "Priya's Matron can't open documents yet."],
+    [new JournalApiError("no", 503, "peer_unreachable"), "Priya's Matron can't be reached right now. Try again."],
+    [new JournalApiError("no", 403, "docs_off"), "Documents are turned off on this Matron."],
+])("a document that can't be posted says why: %s", async (error, words) => {
+    const view = await open([plan], [mine]);
+    view.chooses([choice]);
+    view.posts(error);
+    await view.click(button("Attach a file"));
+    await view.click(document.querySelector<HTMLElement>('[role="menuitem"]:last-child')!);
+    await view.click(document.querySelector<HTMLElement>(".mj_PeoplePickerRow")!);
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(words);
+});
+
+test("no + where the reader has no session, or the chat is not open", async () => {
+    await open([plan], [mine], { features: {} });
+    expect(document.querySelector(".mj_ComposerAttach")).toBeNull();
 });

@@ -29,6 +29,7 @@ import {
     changedDoc,
     DocChange,
     docError,
+    DocumentSheet,
     foldWords,
     messageDocs,
     PeopleDocCard,
@@ -104,6 +105,8 @@ export interface PeopleComposer {
     sendBlocked: boolean;
     /** The reader's own agent works on something now. */
     running: boolean;
+    /** Opens the list of the reader's documents. Absent where a message can't carry one. */
+    attachDocument?: () => void;
 }
 
 export function PeopleSection({
@@ -513,6 +516,7 @@ export function PeopleScreen({
     const [openedItems, setOpenedItems] = useState<ReadonlySet<string>>(new Set());
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [desktopOpen, setDesktopOpen] = useState(true);
+    const [attaching, setAttaching] = useState(false);
     const [activity, setActivity] = useState<{ name: string; id: string }>();
     const [actionError, setFailure] = useState<{ chat: PeopleChat; failure: ReturnType<typeof peopleChatError> }>();
     // Expiring an invite broadcasts its ended metadata as well as returning the HTTP error.
@@ -711,6 +715,7 @@ export function PeopleScreen({
             );
         return live ? undefined : seq;
     }, [addressed, current.state, state.events, shown.events, running, chat.convo_id]);
+    const canAttach = hasSession && enabled && !disabledReason && current.state === "open";
     const label = `Message ${to === "own" ? ownAgentName(current) : peer.name}`;
     const mine = current.agents.find((agent) => agent.mine);
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
@@ -1023,6 +1028,7 @@ export function PeopleScreen({
             // Text for the own agent waits for a journal that can say so.
             sendBlocked: !!disabledReason || !online || !available || (!addressed && to === "own"),
             running,
+            attachDocument: canAttach ? () => setAttaching(true) : undefined,
         },
         shown,
     );
@@ -1047,6 +1053,9 @@ export function PeopleScreen({
                 </DeviceSheet>
             )}
             {docWindow}
+            {canAttach && attaching && (
+                <DocumentSheet send={send} to={to} chat={current} close={() => setAttaching(false)} />
+            )}
             {available && activity && session && (
                 <PeopleActivity {...activity} session={session} close={() => setActivity(undefined)} />
             )}
