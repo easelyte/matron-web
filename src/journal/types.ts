@@ -942,8 +942,6 @@ export interface ClientState {
     documentTarget?: { doc: string; chat: string; done: (found?: boolean) => boolean };
     docShareAsk?: (DocShareAsk | DocsGoogleAsk) & { account: Session };
     peopleChatEnabled?: boolean;
-    /** The journal has the People chats safety options (`features.people_chat_settings`). */
-    peopleChatSettings?: boolean;
     /** The last failed save of those options (the choice has already gone back). */
     peopleChatError?: string;
     /** Whether the journal takes `to` on people-chat messages. Unknown before the first welcome. */

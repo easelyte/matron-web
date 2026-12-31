@@ -25,6 +25,15 @@ export function peopleChatNames(names: readonly string[]): string | undefined {
     return rest.length ? `${first} and ${rest.length + 1} others` : `${first} and ${second}`;
 }
 
+/** The journal's value as three options: nothing stored is Open, one that is unreadable or only
+ *  half there is Strict. */
+function readMix(raw: unknown): PeopleChatMix {
+    if (raw === null) return LEVELS[0].mix;
+    const { own, theirs, posts } = (raw ?? {}) as Partial<PeopleChatMix>;
+    const known = ROWS.every((row) => row.choices.some((choice) => choice.value === { own, theirs, posts }[row.key]));
+    return known ? ({ own, theirs, posts } as PeopleChatMix) : LEVELS[2].mix;
+}
+
 const LEVELS: ReadonlyArray<{ value: string; label: string; help: string; mix: PeopleChatMix }> = [
     {
         value: "open",
@@ -82,7 +91,7 @@ const levelOf = (mix: PeopleChatMix): string =>
     LEVELS.find((level) => ROWS.every((row) => level.mix[row.key] === mix[row.key]))?.value ?? "custom";
 
 export function PeopleChatSafety({ client }: { client: MatronJournalClient }): React.ReactElement | null {
-    const mix = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettings?.people_chat);
+    const stored = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettings?.people_chat);
     const covered = useSyncExternalStore(client.subscribe, () => client.getSnapshot().userSettings?.people_chat_with);
     const error = useSyncExternalStore(client.subscribe, () => client.getSnapshot().peopleChatError);
     const [adjusting, setAdjusting] = useState(false);
@@ -90,9 +99,13 @@ export function PeopleChatSafety({ client }: { client: MatronJournalClient }): R
     useEffect(() => {
         void client.loadSettings();
     }, [client]);
-    if (!mix) return null;
+    if (stored === undefined) return null;
+    const mix = readMix(stored);
     const save = (next: PeopleChatMix): void => void client.patchUserSettings({ people_chat: next });
-    const names = peopleChatNames(covered ?? []);
+    // Anything but a list of names covers nobody.
+    const names = peopleChatNames(
+        Array.isArray(covered) ? covered.filter((name) => typeof name === "string" && !!name.trim()) : [],
+    );
     const level = levelOf(mix);
     const choices =
         level === "custom"

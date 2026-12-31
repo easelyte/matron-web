@@ -1776,11 +1776,13 @@ function mountChats(): void {
                 people_chat_with: params.get("safety") === "nobody" ? [] : ["Priya"],
             }),
         },
-        ...(params.has("settings-full") && { peopleChatSettings: true }),
-        ...(integrations && {
+        ...((integrations || params.has("settings-full")) && {
             features: {
-                integrations_v1: true,
-                integrations_settings_v1: ["switch", "saving", "waiting", "save-error"].includes(integrations),
+                ...(params.has("settings-full") && { people_chat_settings: 1 }),
+                ...(integrations && {
+                    integrations_v1: true,
+                    integrations_settings_v1: ["switch", "saving", "waiting", "save-error"].includes(integrations),
+                }),
             },
         }),
         phase: "signed-in",
