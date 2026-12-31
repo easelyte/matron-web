@@ -1,0 +1,482 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { JournalApi, JournalApiError } from "../api";
+import { MatronJournalClient } from "../client";
+import DocsMount from "../new/docs/page/DocsMount";
+import type { OwnDocument } from "../new/docs/page/model";
+import { docsRows } from "../new/docs/page/model";
+import type { SharedSummary } from "../new/docs/share-api";
+import { useSyncExternalStore } from "react";
+import { MoreNavigationContext, type ShellHistoryControls } from "../new/shell/routes";
+import type { ClientState, Conversation, JournalControlFrame, ServerFrame } from "../types";
+
+// "New" is behind one constant; its tests turn it on.
+let mockNew: boolean | undefined;
+jest.mock("../new/docs/page/new-documents", () => ({
+    get NEW_DOCUMENTS() {
+        return mockNew ?? jest.requireActual("../new/docs/page/new-documents").NEW_DOCUMENTS;
+    },
+}));
+
+const MINUTE = 60_000;
+const NOW = Date.now();
+const own = (doc_id: string, title: string, age: number, rest: Partial<OwnDocument> = {}): OwnDocument => ({
+    doc_id,
+    title,
+    updated_at: NOW - age * MINUTE,
+    by_name: "You",
+    ...rest,
+});
+const shared = (share_id: string, title: string, age: number, rest: Partial<SharedSummary> = {}): SharedSummary => ({
+    share_id,
+    title,
+    updated_at: NOW - age * MINUTE,
+    owner_label: "Priya",
+    version: 2,
+    revision: 1,
+    role: "edit",
+    last_by: "owner",
+    ...rest,
+});
+
+type Internals = {
+    patch(patch: Partial<ClientState>): void;
+    handleReady(frame: JournalControlFrame): Promise<void>;
+    handleFrame(frame: ServerFrame): Promise<void>;
+};
+let client: MatronJournalClient;
+const internals = () => client as unknown as Internals;
+let root: Root;
+let container: HTMLDivElement;
+let docs: OwnDocument[];
+let shares: SharedSummary[];
+let fail: Partial<Record<"docs" | "shares" | "create", Error>>;
+let requests: { path: string; method?: string; body?: Record<string, unknown> }[];
+
+const all = { docs: true, docs_share_v1: true, docs_edit_v1: true, docs_list_v1: true };
+
+beforeEach(() => {
+    mockNew = undefined;
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    localStorage.clear();
+    docs = [
+        own("opening", "Opening day", 40, {
+            by_name: "Sam",
+            convo_id: "chat",
+            share: { recipient_label: "Sam", role: "edit" },
+            mission: { num: 4, title: "Summer menu" },
+            project: { num: 2, title: "Launch" },
+        }),
+        own("suppliers", "Supplier list", 200, { by_name: "Claude", project: { num: 2, title: "Launch" } }),
+        own("budget", "Budget", 300),
+    ];
+    shares = [shared("plan", "Launch plan", 12), shared("photos", "Photo day", 100, { last_by: null })];
+    fail = {};
+    requests = [];
+    client = new MatronJournalClient();
+    internals().patch({
+        session: { serverUrl: "https://example.test", token: "fixture", deviceId: 1, userId: 2, username: "alice" },
+        phase: "signed-in",
+        connection: "online",
+        conversations: [
+            {
+                id: "chat",
+                title: "Planning",
+                unread_count: 0,
+                snippet: "",
+                session_state: "done",
+                created_at: 1,
+                last_seq: 1,
+                read_up_to_seq: 1,
+                agent_kind: "claude",
+            } satisfies Conversation,
+        ],
+        trackerView: { open: true, view: "docs" },
+    });
+    container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+    jest.spyOn(JournalApi.prototype, "request").mockImplementation(async (path, options = {}) => {
+        requests.push({ path, method: options.method, body: options.body as Record<string, unknown> });
+        const url = new URL(path, "https://example.test");
+        let value: unknown;
+        if (path === "/docs" && options.method === "POST") {
+            if (fail.create) throw fail.create;
+            docs = [own("new", "Untitled", 0), ...docs];
+            value = { doc: { id: "new", title: "Untitled", version: 1 } };
+        } else if (url.pathname === "/docs") {
+            if (fail.docs) throw fail.docs;
+            const from = Number(url.searchParams.get("cursor") ?? 0);
+            value = { docs: docs.slice(from, from + 2), next_cursor: from + 2 < docs.length ? String(from + 2) : null };
+        } else if (path === "/docs/shared-with-me") {
+            if (fail.shares) throw fail.shares;
+            value = { shares, next_cursor: null };
+        } else if (url.pathname.startsWith("/docs/shared-with-me/")) {
+            const share = shares.find(({ share_id }) => url.pathname.endsWith("/" + share_id));
+            if (!share) throw new JournalApiError("not found", 404, "not_found");
+            value = { ...share, markdown: `# ${share.title}`, threads: [], editable: true, base: "shown" };
+        } else {
+            const [, , id, part] = url.pathname.split("/");
+            const doc = docs.find(({ doc_id }) => doc_id === id);
+            if (!doc) throw new JournalApiError("not found", 404, "not_found");
+            if (part === "sharing" && !client.getSnapshot().docsShareEnabled)
+                throw new JournalApiError("not found", 404, "not_found");
+            const markdown = id === "new" ? "" : `# ${doc.title}`;
+            value =
+                part === "sharing"
+                    ? {
+                          title: doc.title,
+                          markdown,
+                          version: 1,
+                          updated_at: doc.updated_at,
+                          share: null,
+                          thread_share_id: null,
+                          revision: null,
+                          threads: [],
+                          archives: [],
+                      }
+                    : part === "versions"
+                      ? { versions: [] }
+                      : { doc_id: id, title: doc.title, markdown, version: 1, updated_at: doc.updated_at };
+        }
+        return {
+            status: 200,
+            headers: new Headers(),
+            body: new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer,
+        };
+    });
+});
+afterEach(async () => {
+    await act(async () => root.unmount());
+    internals().patch({ session: undefined });
+    container.remove();
+    localStorage.clear();
+    jest.restoreAllMocks();
+});
+
+function Page() {
+    return <DocsMount client={client} state={useSyncExternalStore(client.subscribe, client.getSnapshot)} />;
+}
+const hello = (features: Record<string, boolean>) =>
+    act(async () => internals().handleReady({ kind: "control", op: "hello_ok", features }));
+async function show(features: Record<string, boolean> = all) {
+    await hello(features);
+    await act(async () => root.render(<Page />));
+}
+const rows = () =>
+    [...container.querySelectorAll(".mn_DocsList .mn_ChatRow")].map((row) =>
+        [...row.querySelectorAll(".mn_ChatRow_titleLabel, .mn_ChatRow_box, .mn_ChatRow_mission, .mn_DocRow_share")]
+            .map((part) => part.textContent)
+            .join(" | "),
+    );
+const said = () => container.querySelector(".mj_ConversationListEmpty")?.textContent;
+const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+        (entry) => (entry.getAttribute("aria-label") ?? entry.textContent?.trim()) === name,
+    );
+const press = (name: string) => act(async () => button(name)!.click());
+const openRow = (title: string) =>
+    act(async () =>
+        [...container.querySelectorAll<HTMLElement>(".mn_DocsList .mn_ChatRow")]
+            .find((row) => row.querySelector(".mn_ChatRow_titleLabel")?.textContent === title)!
+            .click(),
+    );
+const search = (text: string) =>
+    act(async () => {
+        const field = container.querySelector<HTMLInputElement>("#docs-search-input")!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+const paper = () => container.querySelector(".mn_DocsDetail")!.textContent;
+
+describe("the list", () => {
+    it("reads every page and puts own and received documents in one list, newest change first", async () => {
+        await show();
+        expect(rows()).toEqual([
+            "Launch plan | Priya · 12m | From Priya",
+            "Opening day | Sam · 40m | Summer menu | Shared with Sam",
+            "Photo day | 1h | From Priya",
+            "Supplier list | Claude · 3h | Launch",
+            "Budget | You · 5h",
+        ]);
+        expect(requests.map(({ path }) => path)).toContain("/docs?scope=mine&cursor=2");
+    });
+
+    it("filters by tab, and finds by title, mission and project", async () => {
+        await show();
+        expect(button("Shared with you, 2")).toBeDefined();
+        await press("Shared by you, 1");
+        expect(rows()).toHaveLength(1);
+        await press("All");
+        await search("  summer ");
+        expect(rows()).toEqual(["Opening day | Sam · 40m | Summer menu | Shared with Sam"]);
+        // A mission's project is found too, though the row names the mission.
+        await search("launch");
+        expect(rows().map((row) => row.split(" | ")[0])).toEqual(["Launch plan", "Opening day", "Supplier list"]);
+        await search("nowhere");
+        expect(said()).toBe("No documents match");
+    });
+
+    it("says so in each empty tab", async () => {
+        docs = [];
+        shares = [];
+        await show();
+        expect(said()).toBe("No documents yet");
+        await press("Shared with you");
+        expect(said()).toBe("Nobody has shared a document with you yet");
+        await press("Shared by you");
+        expect(said()).toBe("You haven't shared a document yet");
+    });
+
+    it("keeps a very long title and mission whole for the ellipsis and the tooltip", async () => {
+        const long = "A title that goes on ".repeat(12).trim();
+        docs = [own("long", long, 1, { mission: { num: 4, title: long } })];
+        shares = [];
+        await show();
+        expect(rows()).toEqual([`${long} | You · 1m | ${long}`]);
+        expect(container.querySelector(".mn_ChatRow_mission")?.getAttribute("title")).toBe(long);
+    });
+
+    it("reads again when a document or a share changes", async () => {
+        await show();
+        docs = [own("budget", "Budget for June", 0), ...docs.slice(0, 2)];
+        await act(async () =>
+            internals().handleFrame({
+                kind: "docs",
+                op: "changed",
+                home: { kind: "none", id: "" },
+                doc_id: "budget",
+                version: 2,
+            }),
+        );
+        expect(rows()[0]).toBe("Budget for June | You · now");
+        shares = [shared("menu", "Menu", 0), ...shares];
+        await act(async () => internals().handleFrame({ kind: "docs_share", op: "refresh" }));
+        expect(rows().join()).toContain("Menu | Priya · now | From Priya");
+    });
+
+    it("shows what it has when the shares can't be read, and all of it after Retry", async () => {
+        fail.shares = new TypeError("offline");
+        await show();
+        expect(rows()).toHaveLength(3);
+        expect(said()).toBe("Some documents couldn't be loaded Retry");
+        fail = {};
+        await press("Retry");
+        expect(rows()).toHaveLength(5);
+        expect(said()).toBeUndefined();
+    });
+
+    it("offers Retry when nothing could be read, and shows the last lists on coming back", async () => {
+        fail = { docs: new TypeError("offline"), shares: new TypeError("offline") };
+        await show();
+        expect(said()).toBe("Couldn't load documents Retry");
+        fail = {};
+        await press("Retry");
+        expect(rows()).toHaveLength(5);
+        await act(async () => root.render(null));
+        fail = { docs: new TypeError("offline"), shares: new TypeError("offline") };
+        await act(async () => root.render(<Page />));
+        expect(rows()).toHaveLength(5);
+        expect(said()).toContain("couldn't be loaded");
+    });
+
+    it("has no tabs, received documents or New where the journal shares and edits nothing", async () => {
+        mockNew = true;
+        await show({ docs: true, docs_list_v1: true });
+        expect(rows()).toHaveLength(3);
+        expect(button("All")).toBeUndefined();
+        expect(button("New document")).toBeUndefined();
+        expect(requests.some(({ path }) => path.includes("shared-with-me"))).toBe(false);
+    });
+
+    it("asks an older journal for nothing", async () => {
+        await show({ docs: true, docs_edit_v1: true });
+        expect(requests).toEqual([]);
+        expect(rows()).toEqual([]);
+    });
+
+    it("goes away, rows and all, when the journal comes back without it", async () => {
+        await show();
+        expect(rows()).toHaveLength(5);
+        await hello({ docs: true, docs_share_v1: true, docs_edit_v1: true });
+        expect(rows()).toEqual([]);
+        expect(client.getSnapshot().trackerView).toBeUndefined();
+    });
+
+    it("shows every document when sharing goes away under a filter", async () => {
+        await show();
+        await press("Shared with you, 2");
+        expect(rows()).toHaveLength(2);
+        await hello({ docs: true, docs_list_v1: true });
+        expect(rows().map((row) => row.split(" | ")[0])).toEqual(["Opening day", "Supplier list", "Budget"]);
+    });
+});
+
+it("takes a document that is on two pages once, as the later page has it", () => {
+    const rows = docsRows([own("a", "Before", 5), own("b", "Other", 6), own("a", "After", 1)], [], NOW);
+    expect(rows.map(({ title }) => title)).toEqual(["After", "Other"]);
+});
+
+describe("the open document", () => {
+    it("opens beside the list, with the agent of its chat to ask", async () => {
+        await show();
+        await openRow("Opening day");
+        expect(client.getSnapshot().trackerView).toMatchObject({ view: "docs", selectedDoc: { id: "opening" } });
+        expect(paper()).toContain("Opening day");
+        expect(container.querySelector(".mn_DocsList [aria-current]")?.textContent).toContain("Opening day");
+        expect(container.querySelector(".mn_DocMessage textarea")?.getAttribute("placeholder")).toBe(
+            "Ask Claude to change this…",
+        );
+        await openRow("Launch plan");
+        expect(client.getSnapshot().trackerView?.selectedDoc).toEqual({ id: "plan", shared: true });
+        expect(paper()).toContain("From Priya · can edit");
+    });
+
+    it("says that a share ended while it was open, and takes its row away", async () => {
+        await show();
+        await openRow("Launch plan");
+        shares = shares.slice(1);
+        await act(async () =>
+            internals().handleFrame({ kind: "docs_share", op: "ended", share_id: "plan", revision: 2 }),
+        );
+        expect(paper()).toBe("This document is no longer shared with you.");
+        expect(rows().join()).not.toContain("Launch plan");
+        expect(rows()).toHaveLength(4);
+    });
+
+    it("says that a document of the reader's own is gone", async () => {
+        client.openTrackerView({ view: "docs", doc: { id: "gone" } });
+        await show();
+        expect(paper()).toBe("This document is no longer available.");
+    });
+
+    it("opens a document of the reader's own where the journal shares nothing", async () => {
+        await show({ docs: true, docs_edit_v1: true, docs_list_v1: true });
+        await openRow("Budget");
+        expect(container.querySelector(".mn_DocShare_paper")?.textContent).toContain("Budget");
+        expect(requests.some(({ path }) => path.endsWith("/sharing"))).toBe(false);
+    });
+
+    it("asks for no shared document where the journal shares nothing", async () => {
+        client.openTrackerView({ view: "docs", doc: { id: "plan", shared: true } });
+        await show({ docs: true, docs_list_v1: true });
+        expect(requests.some(({ path }) => path.includes("shared-with-me"))).toBe(false);
+        expect(paper()).toBe("This document is no longer shared with you.");
+    });
+
+    it.each([
+        ["with sharing", all],
+        ["without it", { docs: true, docs_list_v1: true }],
+    ])("follows a document of the reader's own as it changes, %s", async (_name, features) => {
+        await show(features);
+        await openRow("Budget");
+        const changed = (rest: { doc_id: string; version: number; deleted?: boolean }) =>
+            act(async () =>
+                internals().handleFrame({ kind: "docs", op: "changed", home: { kind: "none", id: "" }, ...rest }),
+            );
+        const read = () => container.querySelector(".mn_DocShare_paper")?.textContent;
+        const rename = (title: string) =>
+            (docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title } : doc)));
+        rename("Costs");
+        await changed({ doc_id: "budget", version: 2 });
+        expect(read()).toContain("Costs");
+        rename("Spending");
+        await act(async () => internals().handleFrame({ kind: "docs", op: "refresh" }));
+        expect(read()).toContain("Spending");
+        const before = requests.filter(({ path }) => path.startsWith("/docs/budget")).length;
+        await changed({ doc_id: "opening", version: 2 });
+        expect(requests.filter(({ path }) => path.startsWith("/docs/budget"))).toHaveLength(before);
+        docs = docs.filter(({ doc_id }) => doc_id !== "budget");
+        await changed({ doc_id: "budget", version: 3, deleted: true });
+        expect(paper()).toBe("This document is no longer available.");
+    });
+
+    it("takes the keyboard to the document and back to its row", async () => {
+        await show();
+        const row = [...container.querySelectorAll<HTMLElement>(".mn_DocsList .mn_ChatRow")][1];
+        const region = container.querySelector<HTMLElement>(".mn_DocsDetail")!;
+        const click = (detail: number) =>
+            act(async () => void row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })));
+        row.focus();
+        await click(1);
+        expect(document.activeElement).toBe(row);
+        await act(async () => client.openTrackerView({ view: "docs" }));
+        // Enter and Space click without a pointer.
+        await click(0);
+        expect(document.activeElement).toBe(region);
+        expect(region.getAttribute("aria-label")).toBe("Document");
+        await act(async () => client.openTrackerView({ view: "docs" }));
+        expect(document.activeElement).toBe(row);
+    });
+
+    it("leaves the reader by a step back, not by a new one", async () => {
+        const width = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+        const closeTo = jest.fn();
+        await hello(all);
+        await act(async () =>
+            root.render(
+                <MoreNavigationContext.Provider value={{ closeTo } as unknown as ShellHistoryControls}>
+                    <Page />
+                </MoreNavigationContext.Provider>,
+            ),
+        );
+        await openRow("Budget");
+        await press("Back");
+        expect(closeTo).toHaveBeenCalledTimes(1);
+        expect(client.getSnapshot().trackerView?.selectedDoc).toEqual({ id: "budget" });
+        await act(async () => closeTo.mock.calls[0][0]());
+        expect(client.getSnapshot().trackerView?.selectedDoc).toBeUndefined();
+        width.mockRestore();
+    });
+});
+
+describe("New", () => {
+    const creates = () => requests.filter(({ method }) => method === "POST");
+    beforeEach(() => (mockNew = true));
+
+    it("is hidden until a new document can be given a name", async () => {
+        mockNew = undefined;
+        await show();
+        expect(button("New document")).toBeUndefined();
+    });
+
+    it("makes an empty document and opens it to be typed in, once", async () => {
+        await show();
+        await press("New document");
+        expect(creates()).toHaveLength(1);
+        expect(client.getSnapshot().trackerView?.selectedDoc).toEqual({ id: "new" });
+        expect(rows()[0]).toBe("Untitled | You · now");
+        const text = document.querySelector<HTMLTextAreaElement>('.mn_DocEditor [aria-label="Markdown source"]');
+        expect(text?.value).toBe("");
+        expect(document.activeElement).toBe(text);
+        await openRow("Budget");
+        await openRow("Untitled");
+        expect(document.querySelector(".mn_DocEditor")).toBeNull();
+    });
+
+    it("sends the same request again after a failure", async () => {
+        await show();
+        fail.create = new TypeError("offline");
+        await press("New document");
+        expect(said()).toBe("Couldn't create the document Retry");
+        fail = {};
+        await press("Retry");
+        const [first, second] = creates();
+        expect(second.body).toEqual(first.body);
+        expect(client.getSnapshot().trackerView?.selectedDoc).toEqual({ id: "new" });
+        expect(said()).toBeUndefined();
+    });
+
+    it("tells when there is no room for another", async () => {
+        await show();
+        fail.create = new JournalApiError("full", 413, "owner_doc_limit");
+        await press("New document");
+        expect(said()?.trim()).toBe("You have 1,000 documents. That is the most there can be.");
+    });
+});

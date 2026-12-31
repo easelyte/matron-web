@@ -20,7 +20,8 @@ import { dateTimeFormat } from "../../date-format";
 import type { ConversationRowActions } from "../../components";
 import { trackOpeningPointer } from "../../use-dismissable-popover";
 import { DeviceZone } from "../../use-minute-clock";
-import { BranchIcon, ChevronLeftIcon, ChevronRightIcon, Icon, KebabIcon, PinIcon } from "../../icons";
+import { BranchIcon, ChevronLeftIcon, ChevronRightIcon, KebabIcon, PinIcon } from "../../icons";
+import { ListTabs } from "./ListTabs";
 import { chatRowTitle, newRawChatTitle } from "./titles";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import { CHAT_TAB_LABELS, CHAT_TABS, type ChatTab, isRoomConversation, ROW_STATE_LABELS, rowState } from "./model";
@@ -53,7 +54,7 @@ export interface ChatRowProps {
 
 const metaSeparator = (
     <span className="mn_ChatRow_separator" aria-hidden="true">
-        ·
+        {" · "}
     </span>
 );
 
@@ -304,31 +305,16 @@ export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatL
     };
     return (
         <>
-            <div className="mn_ChatTabs" role="group" aria-label="Filter chats">
-                {CHAT_TABS.map((key) => (
-                    <button
-                        key={key}
-                        type="button"
-                        data-tab={key}
-                        className="mn_ChatTabs_tab"
-                        aria-pressed={tab === key}
-                        aria-label={
-                            shownCount(key, counts[key]) !== null
-                                ? `${CHAT_TAB_LABELS[key]}, ${counts[key]}`
-                                : CHAT_TAB_LABELS[key]
-                        }
-                        onClick={(event) => {
-                            onTab(key);
-                            event.currentTarget.focus({ preventScroll: true });
-                        }}
-                    >
-                        {CHAT_TAB_LABELS[key]}
-                        {shownCount(key, counts[key]) !== null && (
-                            <span className="mn_ChatTabs_count">{counts[key]}</span>
-                        )}
-                    </button>
-                ))}
-            </div>
+            <ListTabs
+                label="Filter chats"
+                selected={tab}
+                onSelect={onTab}
+                tabs={CHAT_TABS.map((id) => ({
+                    id,
+                    label: CHAT_TAB_LABELS[id],
+                    count: shownCount(id, counts[id]),
+                }))}
+            />
             {boxes.length > 1 && (
                 <div className="mn_BoxFilter_wrap">
                     <div
@@ -375,18 +361,6 @@ export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatL
                     )}
                 </div>
             )}
-        </>
-    );
-}
-
-/** The new-look New chat button's glyph and word. */
-export function NewChatLabel(): React.ReactElement {
-    return (
-        <>
-            <Icon>
-                <path d="M12 5v14M5 12h14" />
-            </Icon>
-            <span className="mn_ChatList_newText">New</span>
         </>
     );
 }
