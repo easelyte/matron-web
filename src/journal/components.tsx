@@ -951,6 +951,12 @@ interface ConversationRowProps {
     actions: ConversationRowActions;
 }
 
+function rowPreview(conversation: Conversation, developerView: boolean): string {
+    return developerView
+        ? snippetText(conversation.snippet)
+        : previewLine({ ...conversation, worker: workerKind(conversation) });
+}
+
 /** One sidebar row. Memoised: the list re-renders on every state change it does not ignore, and
  *  with a thousand rows re-rendering each one is most of the cost of switching conversation. */
 const ConversationRow = React.memo(function ConversationRow({
@@ -982,9 +988,7 @@ const ConversationRow = React.memo(function ConversationRow({
 }: ConversationRowProps): React.ReactElement {
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
     // Preview parsing belongs inside the memoised row, not on every parent render.
-    const preview = developerView
-        ? snippetText(conversation.snippet)
-        : previewLine({ ...conversation, worker: workerKind(conversation) });
+    const preview = rowPreview(conversation, developerView);
     const chatsSkin = useContext(ChatsLookContext);
     if (chatsSkin && !isSubagent) {
         return (
@@ -2182,19 +2186,32 @@ function ConversationListView({
                             )}
                         </section>
                     )}
-                    {rowGroups.map((group) => (
-                        <section className="mj_ConversationListGroup" key={group.label} aria-label={group.label}>
-                            <div className="mj_ConversationListGroup_label" aria-hidden="true">
-                                {group.label}
-                            </div>
-                            <div role="list">
-                                {group.rows.flatMap((conversation) => [
-                                    renderConversation(conversation, false),
-                                    ...nestedChildRows(conversation),
-                                ])}
-                            </div>
-                        </section>
-                    ))}
+                    {chatsSkin ? (
+                        <chatsSkin.ChatListWindow
+                            groups={rowGroups}
+                            renderRow={renderConversation}
+                            previewOf={rowPreview}
+                            developerView={developerView}
+                            pins={pinsById}
+                            agents={chatAgents}
+                            coordinatorId={coordinatorId}
+                            subagents={subagentSummaries}
+                        />
+                    ) : (
+                        rowGroups.map((group) => (
+                            <section className="mj_ConversationListGroup" key={group.label} aria-label={group.label}>
+                                <div className="mj_ConversationListGroup_label" aria-hidden="true">
+                                    {group.label}
+                                </div>
+                                <div role="list">
+                                    {group.rows.flatMap((conversation) => [
+                                        renderConversation(conversation, false),
+                                        ...nestedChildRows(conversation),
+                                    ])}
+                                </div>
+                            </section>
+                        ))
+                    )}
                     {tab === "active" &&
                         (!chatsOn || chatTab === "all") &&
                         !hasAnyActive &&

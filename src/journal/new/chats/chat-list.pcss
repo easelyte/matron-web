@@ -229,6 +229,13 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Row ---------- */
 
+/* A windowed list measures the rows it draws, so a drawn row past the edge must have its real
+   height, not the placeholder content-visibility gives it. The containment that came with it stays. */
+[data-look="new"] .mn_ChatListWindow > .mj_ConversationListItem_wrapper {
+    content-visibility: visible;
+    contain: layout style paint;
+}
+
 /* Share the horizontal tracks with the sibling control, so the text and the side
    can occupy their usual columns even when the count sits on the last line.
    Reserve a full label em per digit (a conservative bound on the count's width). */

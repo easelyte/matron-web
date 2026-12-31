@@ -189,6 +189,9 @@ jobs:
             - run: pnpm design:chat-row-missions --strict
             - run: pnpm design:sidebar-subagents --strict
             - run: pnpm design:chat-row-status --strict
+            # A long chat list draws only the rows near the screen, with no gap while it scrolls, in
+            # Chromium and WebKit.
+            - run: pnpm design:chat-list-window --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict

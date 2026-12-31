@@ -120,6 +120,7 @@
         "design:back-history": "node scripts/design/back-history.mjs",
         "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
         "design:chat-row-status": "node scripts/design/chat-row-status.mjs",
+        "design:chat-list-window": "node scripts/design/chat-list-window.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
         "design:proto-drift": "node scripts/design/proto-drift.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
