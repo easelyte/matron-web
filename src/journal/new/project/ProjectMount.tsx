@@ -153,6 +153,7 @@ export function ProjectMount({
                 />
             }
             detail={detail}
+            suggestionsClient={client}
             summary={current?.summary}
             retryNext={current?.failed ? () => retry((value) => value + 1) : undefined}
             onOpenSection={(projectSection) => client.openTrackerView({ projectSection })}

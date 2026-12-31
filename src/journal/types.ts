@@ -515,6 +515,7 @@ export interface JournalControlFrame {
         docs_share_v1?: boolean;
         google_docs_share_v1?: boolean;
         docs_edit_v1?: boolean;
+        project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
     };
@@ -884,6 +885,7 @@ export interface FocusTarget {
 }
 
 export interface ClientState {
+    features?: JournalControlFrame["features"];
     docsEnabled?: boolean;
     docsShareEnabled?: boolean;
     docsEditEnabled?: boolean;
