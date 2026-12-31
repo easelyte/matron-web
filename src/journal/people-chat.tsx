@@ -1155,16 +1155,20 @@ export function PeopleScreen({
                 <EventRowMenu
                     menu={menu}
                     newLook
-                    first={{
-                        label: `Let ${ownAgentName(current)} do this`,
-                        icon: <CheckIcon aria-hidden />,
-                        run: (event) => {
-                            if (drawnShorter(event)) return setPicked(event.seq);
-                            void answerAsks([event.seq], "yes").catch((error: unknown) =>
-                                feedback?.({ message: askError(error, current), failed: true }),
-                            );
-                        },
-                    }}
+                    first={
+                        current.level === "strict"
+                            ? undefined
+                            : {
+                                  label: `Let ${ownAgentName(current)} do this`,
+                                  icon: <CheckIcon aria-hidden />,
+                                  run: (event) => {
+                                      if (drawnShorter(event)) return setPicked(event.seq);
+                                      void answerAsks([event.seq], "yes").catch((error: unknown) =>
+                                          feedback?.({ message: askError(error, current), failed: true }),
+                                      );
+                                  },
+                              }
+                    }
                 />
             )}
             {canAttach && attaching && (

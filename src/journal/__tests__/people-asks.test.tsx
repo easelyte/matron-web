@@ -60,7 +60,7 @@ afterEach(async () => {
 });
 
 /** `answers` are what the journal says to each answer in turn; `asks` is what waits, kept as it would. */
-async function open(events: JournalEvent[], asks: number[], on = true, long: number[] = []) {
+async function open(events: JournalEvent[], asks: number[], on = true, long: number[] = [], level?: string) {
     const node = document.createElement("div");
     document.body.append(node);
     const root = createRoot(node);
@@ -70,6 +70,7 @@ async function open(events: JournalEvent[], asks: number[], on = true, long: num
     let waiting = asks;
     const view = (): PeopleChat => ({
         ...chat,
+        ...(level && { level }),
         asks: waiting.map((seq) => ({ seq, ...(long.includes(seq) && { too_long: true }) })),
     });
     const row = {
@@ -264,6 +265,14 @@ test("the menu gives any other message of theirs to the agent", async () => {
     await view.menu(1);
     await view.press("Let Claude do this");
     expect(document.body.textContent).toContain("Already answered.");
+});
+
+test("the menu offers nothing to an agent that takes no messages of theirs", async () => {
+    const strict = await open([hers(1, "Could we add photos?")], [], true, [], "strict");
+    expect(await strict.menu(1)).toEqual(["Copy", "Copy as Markdown"]);
+    await close?.();
+    const wide = await open([hers(1, "Could we add photos?")], [], true, [], "open");
+    expect(await wide.menu(1)).toContain("Let Claude do this");
 });
 
 test("without a session of the reader's own agent there is no card and no menu", async () => {
