@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /*
  * The Mac app's navigation rail (MacNavColumn.swift): a fixed 72px column of large icons with
  * labels beneath, a red count badge on entries that need the user (on Conversations, the people
- * chats with something new), and the app's
+ * chats with something new, marked as unread rather than needing the user), and the app's
  * chrome (theme, settings, account) at its foot. Entries route to the tracker views or back to
  * the conversation list; the parent owns that routing, so this component knows nothing about
  * the client. The Mac's Coordinator entry is omitted: the web has no Coordinator conversation
@@ -191,7 +191,17 @@ export function NavRail({
                     >
                         <span className="mj_NavRail_icon" aria-hidden="true">
                             <Glyph />
-                            {count > 0 && <span className="mj_NavRail_badge">{badgeCount(count)}</span>}
+                            {count > 0 && (
+                                <span
+                                    className={
+                                        key === "conversations"
+                                            ? "mj_NavRail_badge mn_ShellBadge_unread"
+                                            : "mj_NavRail_badge"
+                                    }
+                                >
+                                    {badgeCount(count)}
+                                </span>
+                            )}
                         </span>
                         <span className="mj_NavRail_label" aria-hidden="true">
                             {label}

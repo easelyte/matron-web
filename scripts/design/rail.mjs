@@ -28,7 +28,8 @@ Please see LICENSE files in the repository root for full details.
  * equal destination label steps, pin and separator pitches, Coordinator avatar size and centre
  * relative to the list header, label overflow in both normal and wider fallback faces, and
  * clearance from each preceding label to the next badge (including Projects).
- * Checks that the Chats badge is the For you badge in every measure, at 1440 and 390, both themes.
+ * Checks that the Chats badge has the For you badge's measures and the Coordinator's unread
+ * colours, at 1440 and 390, both themes.
  * Without `chatsUnread` the fixture's Chats has no badge, and the responsive steps require that.
  * Also checks the installed window's history arrows at 1440 and 1000:
  * appearance against the prototype, placement against the app's fixture headers (the controls
@@ -508,8 +509,9 @@ function stepProblems(got, want, pins) {
     return problems;
 }
 
-// The Chats badge (people chats with something new) is For you's badge: same box, type, padding,
-// place on its icon, ring and colours, with one digit, two and the cap, on the rail and the tab bar.
+// The Chats badge (people chats with something new) has For you's box, type, padding, place on its
+// icon and ring, and the colours of the Coordinator's unread badge, with one digit, two and the cap,
+// on the rail and the tab bar. On the rail it is read on the selected tile (the Chats page).
 async function chatsBadgeParity(browser, base, width, theme, count) {
     const phone = width < 600;
     const { context, page } = await openPage(browser, {
@@ -532,7 +534,6 @@ async function chatsBadgeParity(browser, base, width, theme, count) {
                 const style = getComputedStyle(node);
                 const facts = {
                     text: node.textContent,
-                    className: node.className,
                     width: box.width,
                     height: box.height,
                     offsetX: box.x - icon.x,
@@ -553,13 +554,23 @@ async function chatsBadgeParity(browser, base, width, theme, count) {
                     facts[key] = style[key];
                 return facts;
             });
+        const coordinator = host.locator(
+            phone
+                ? '[data-tab="coordinator"] .mn_ShellBadge'
+                : '[data-nav="coordinator"] .mj_NavRail_badge:not(.mj_NavRail_badge_needs)',
+        );
+        const unread = await coordinator.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return { color: style.color, backgroundColor: style.backgroundColor };
+        });
         const got = await read(chats);
-        const want = await read(forYou);
+        const want = { ...(await read(forYou)), ...unread };
         const problems = Object.keys(want)
+            .filter((key) => key !== "text")
             .filter((key) =>
                 typeof want[key] === "number" ? Math.abs(want[key] - got[key]) > 0.01 : want[key] !== got[key],
             )
-            .map((key) => `${key}: ${got[key]} (For you ${want[key]})`);
+            .map((key) => `${key}: ${got[key]} (want ${want[key]})`);
         const shown = count > 99 ? "99+" : String(count);
         if (got.text !== shown) problems.push(`shows ${got.text}, want ${shown}`);
         const name = await chats.getAttribute("aria-label");
@@ -942,7 +953,7 @@ async function main() {
                     const { facts, problems } = await chatsBadgeParity(browser, base, width, theme, count);
                     fitFailures += problems.length;
                     console.log(
-                        `${problems.length ? "off " : "ok  "} Chats badge = For you badge ${width} ${theme} ${facts.text}: ` +
+                        `${problems.length ? "off " : "ok  "} Chats badge ${width} ${theme} ${facts.text}: ` +
                             `${facts.width}x${facts.height} ${facts.fontSize}/${facts.fontWeight} padding ${facts.padding} ` +
                             `at ${facts.offsetX},${facts.offsetY} ${facts.color} on ${facts.backgroundColor}`,
                     );

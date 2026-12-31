@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The number on the Chats entry: the journal works it out (`people_chat_unread_v1`) and the app
- * only shows it, on the rail and the phone tab bar, with the badge For you uses.
+ * only shows it, on the rail and the phone tab bar, with the Coordinator's unread badge.
  */
 
 import { act } from "react";
@@ -173,11 +173,12 @@ describe.each([
     const chats = (): HTMLElement => container.querySelector('button[data-nav="conversations"]')!;
     const forYou = (): HTMLElement => container.querySelector('button[data-nav="decisions"]')!;
 
-    it("badges Chats like For you", async () => {
+    it("badges Chats as unread, beside For you's count", async () => {
         await render({ peopleChatUnread: 2, inboxItems: [trackerItem({ state: "open", awaiting: "user" })] });
         const badge = chats().querySelector(".mj_NavRail_badge")!;
         expect(badge.textContent).toBe("2");
-        expect(badge.className).toBe(forYou().querySelector(".mj_NavRail_badge")!.className);
+        expect(badge.className).toBe("mj_NavRail_badge mn_ShellBadge_unread");
+        expect(forYou().querySelector(".mj_NavRail_badge")!.className).toBe("mj_NavRail_badge");
         expect(chats().getAttribute("aria-label")).toBe(`${label}, 2 unread`);
         expect(forYou().getAttribute("aria-label")).toBe("For you, 1 need you");
     });
@@ -211,7 +212,7 @@ describe("the phone tab bar", () => {
     });
     const tab = (name: string): HTMLElement => container.querySelector(`button[data-tab="${name}"]`)!;
 
-    it("badges Chats with For you's badge, and drops it at 0", async () => {
+    it("badges Chats as unread, like the Coordinator, and drops it at 0", async () => {
         const client = signedInClient({
             peopleChatUnread: 2,
             inboxItems: [trackerItem({ state: "open", awaiting: "user" })],
@@ -219,7 +220,8 @@ describe("the phone tab bar", () => {
         await act(async () => root.render(<MatronApp client={client} />));
         const badge = tab("chats").querySelector(".mn_ShellBadge")!;
         expect(badge.textContent).toBe("2");
-        expect(badge.className).toBe(tab("for-you").querySelector(".mn_ShellBadge")!.className);
+        expect(badge.className).toBe("mn_ShellBadge mn_ShellBadge_unread");
+        expect(tab("for-you").querySelector(".mn_ShellBadge")!.className).toBe("mn_ShellBadge mn_ShellBadge_needs-you");
         expect(tab("chats").getAttribute("aria-label")).toBe("Chats, 2 unread");
         await act(async () => inner(client).handleReady(hello(0)));
         expect(tab("chats").querySelector(".mn_ShellBadge")).toBeNull();
