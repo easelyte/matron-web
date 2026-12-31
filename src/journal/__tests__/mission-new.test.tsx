@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { JournalApiError } from "../api";
 import * as clipboard from "../clipboard";
+import type { Project } from "../types";
 import { MissionMount } from "../new/mission/MissionMount";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
@@ -568,4 +569,30 @@ it("uses the recipient list when filing even if a mission carries an obsolete or
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sam may see this mission");
     await act(async () => button("Move").click());
     expect(onMove).toHaveBeenCalledWith(target.id, expect.objectContaining({ seen: ["ct_sam"] }));
+});
+
+it("hides Keep out of sharing with the switch off once nothing of the project is shared", async () => {
+    const client = new MatronJournalClient();
+    const loadProjects = jest.spyOn(client, "loadProjects").mockResolvedValue(undefined);
+    const shown = detail();
+    const id = shown.mission.project_id!;
+    const bob = { name: "bob", contact_id: "ct_bob", level: "read" } as const;
+    const stale = trackerProject({ id, shared_with: [bob] });
+    const show = (row: Project) =>
+        act(async () =>
+            root.render(
+                <MissionMount client={client} detail={shown} project={stale} projects={[row]} onBack={jest.fn()} />,
+            ),
+        );
+    const menu = () => {
+        click(container.querySelector('[aria-label="Mission actions"]'));
+        return [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+    };
+    // While it is still shared the switch is there, and the list is read again in case it was stopped.
+    await show(stale);
+    expect(menu()).toContain("Keep out of sharing");
+    expect(loadProjects).toHaveBeenCalled();
+    click(container.querySelector('[aria-label="Mission actions"]'));
+    await show(trackerProject({ id }));
+    expect(menu()).not.toContain("Keep out of sharing");
 });

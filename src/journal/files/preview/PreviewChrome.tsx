@@ -6,8 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 // Shared presentational chrome for the Files-pane preview renderers: status placeholders (loading
-// / error / empty, with an optional Retry), and the metadata sub-line. Keeps every renderer's
-// non-content states visually identical and native.
+// / error / empty, with an optional Retry), the metadata sub-line, and the download affordance
+// (with visible errors). Keeps every renderer's non-content states visually identical and native.
 
 import React, { createContext, useContext } from "react";
 
@@ -74,7 +74,7 @@ export function metaLine(meta: FileMeta): string {
 
 // Error state for media renderers (image/pdf/media): the uniform message + Retry. The download
 // fallback (a 413 too-large media 413s inline → download still works) is the single Download button
-// FilePreview renders above every renderer, so it is not repeated here.
+// in the preview header above every renderer, so it is not repeated here.
 interface MediaErrorProps {
     error: React.ReactNode;
     onRetry: () => void;

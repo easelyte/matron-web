@@ -21,6 +21,7 @@ import type { useWaitingCard } from "../page/waiting";
 import { FileTile } from "./FileTile";
 import { ProjectNext } from "./ProjectNext";
 import { decisionWord, missionName, missionNow, sortMissions } from "./model";
+import { KeptOut } from "./ProjectSectionFrame";
 
 export interface ProjectSummaryProps {
     detail: ProjectDetail;
@@ -221,7 +222,10 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
                                                         aria-hidden="true"
                                                     />
                                                     <span className="mn_PjNowText">
-                                                        <span className="mn_DoneRow_title">{title}</span>
+                                                        <span className="mn_DoneRow_title">
+                                                            {title}
+                                                            <KeptOut project={project} mission={mission} />
+                                                        </span>
                                                         <span className="mn_BriefEmpty">
                                                             {metaLine(
                                                                 health ? HEALTH_LABELS[health] : undefined,

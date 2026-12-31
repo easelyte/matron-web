@@ -141,10 +141,11 @@ function firstLine(text: string): string {
 export function rowButton(item: ForYouItem): RowButton | null {
     if (!item.open || item.spare || item.answered) return null;
     const consent = consentChoices(item);
-    if (consent)
-        return consent.yes
-            ? { label: consent.yes, variant: consent.yes === SHARE_DOC ? "recommended" : "filled" }
-            : null;
+    if (consent) {
+        if (consent.yes) return { label: consent.yes, variant: consent.yes === SHARE_DOC ? "recommended" : "filled" };
+        // A project offer that can't be accepted now can still be declined.
+        return item.projectShare && consent.no ? { label: consent.no, variant: "outline" } : null;
+    }
     if (item.kind === "notice") return item.needsYou ? { label: "Seen", variant: "filled" } : null;
     const options = item.options ?? [];
     if ((item.kind === "question" || item.kind === "decision") && options.length > 0) {
@@ -190,7 +191,7 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
         projectShare: item.projectShare,
         secondary:
             button && (item.peopleCard || item.projectShare || button.label === SHARE_DOC)
-                ? consentChoices(item)?.no
+                ? [consentChoices(item)?.no].find((label) => label !== button.label)
                 : undefined,
         muted: !item.open || item.spare || item.answered === true,
     };

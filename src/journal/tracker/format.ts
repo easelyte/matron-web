@@ -391,14 +391,15 @@ export function closedStatusLabel(
 
 /** One-line status text for an item row / detail pill. */
 export function itemStatusText(
-    item: Pick<TrackerItem, "state" | "awaiting" | "resolution"> & Partial<Pick<TrackerItem, "kind" | "chosen_action">>,
+    item: Pick<TrackerItem, "state" | "awaiting" | "resolution" | "waiting_for"> &
+        Partial<Pick<TrackerItem, "kind" | "chosen_action">>,
 ): string {
     if (needsUser(item)) return "Needs you";
     if (item.state === "closed") {
         const status = closedStatusLabel(item);
         return status === "Closed" ? status : `Closed · ${status}`;
     }
-    if (item.awaiting === "agent") return "With the agent";
+    if (item.awaiting === "agent") return item.waiting_for ? `Waiting for ${item.waiting_for}` : "With the agent";
     return "Open";
 }
 

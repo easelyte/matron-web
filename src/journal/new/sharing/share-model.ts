@@ -88,6 +88,15 @@ export function sharingChanged(frame: unknown): boolean {
     );
 }
 
+/** A write on this shared mission, or a fresh connection that may have missed one. A removal is the list's. */
+export function sharedMissionChanged(frame: unknown, missionId: string): boolean {
+    const f = frame as { kind?: string; event?: string; op?: string; mission_id?: string } | null;
+    return (
+        (f?.kind === "shared" && f.mission_id === missionId && f.event !== "mission_removed") ||
+        (f?.kind === "control" && f.op === "hello_ok")
+    );
+}
+
 export function ownerSharesChanged(frame: unknown): boolean {
     const f = frame as { kind?: string; event?: string; op?: string } | null;
     return (f?.kind === "people" && f.event === "changed") || (f?.kind === "control" && f.op === "hello_ok");

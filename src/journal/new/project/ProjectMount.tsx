@@ -75,7 +75,7 @@ export function ProjectMount({
     const navigation = useContext(MoreNavigationContext);
     const [transfer, setTransfer] = useState<string>();
     const [share, setShare] = useState<{ id: string; mode: "manage" | "pick" }>();
-    const { projectShareEnabled, conversations } = client.getSnapshot();
+    const { projectShareEnabled, conversations, agents } = client.getSnapshot();
     const projectSharing =
         !!projectShareEnabled || !!project.shared_with?.length || (share?.id === id && share.mode === "manage");
     const shareStatus = useDeferredStatus(ShareSurface);
@@ -204,6 +204,7 @@ export function ProjectMount({
                           .map((chat) => ({
                               id: chat.id,
                               title: conversationTitle(chat),
+                              kept_out: agents.some((box) => box.private && box.device_id === chat.agent_device_id),
                           }))
                     : undefined
             }

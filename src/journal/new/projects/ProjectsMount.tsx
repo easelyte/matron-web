@@ -31,7 +31,7 @@ import type { ProjectsPage } from "./model";
 import { EVERYONE, ProjectsScreen, type Loaded, type SharedView } from "./ProjectsScreen";
 import { SharedGone, SharedItemFrame, SharedItemLoading } from "./SharedItemFrame";
 import { SharedMissionPage, SharedProjectPage } from "./SharedPages";
-import { mayWrite, personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
+import { accessOf, mayWrite, personKey, projectKey, sharedProjects, SHARED_TABS } from "./shared";
 import { sharingChanged } from "../sharing/share-model";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { ErrorView } from "../../error-view";
@@ -93,11 +93,25 @@ class ProjectsCache {
     private inFlight = new Map<string, Promise<void>>();
     private listeners = new Set<() => void>();
     private revision = 0;
+    /** A share changed since the last read of them began, so that read no longer counts. */
+    private sharesChanged = false;
+    /** A tab was picked, by the user or for them: it is not picked for them again. */
+    private landed = false;
+    private onSharesChanged?: () => void;
+    /** Heard for as long as the cache lives: a share accepted while Projects is closed still counts. */
+    readonly unlisten: (() => void) | undefined;
 
     readonly generation: number;
 
     constructor(private client: MatronJournalClient) {
         this.generation = client.sessionGeneration;
+        this.unlisten = client.addLiveListener?.({
+            frame: (frame) => {
+                if (!sharingChanged(frame)) return;
+                this.sharesChanged = true;
+                this.onSharesChanged?.();
+            },
+        });
     }
 
     subscribe = (listener: () => void): (() => void) => {
@@ -110,6 +124,7 @@ class ProjectsCache {
         for (const listener of this.listeners) listener();
     };
     fresh(key: string): boolean {
+        if (key === "shared" && this.sharesChanged) return false;
         return Date.now() - (this.fetchedAt.get(key) ?? -Infinity) < FRESH_MS;
     }
     busy(key: string): boolean {
@@ -221,6 +236,7 @@ class ProjectsCache {
             "shared",
             () => {
                 this.sharedStarted = Date.now();
+                this.sharesChanged = false;
                 return Promise.allSettled([
                     this.client.fetchSharedMissions(),
                     Promise.resolve()
@@ -274,17 +290,13 @@ class ProjectsCache {
                 Math.max(0, 5_000 - (Date.now() - this.sharedStarted)),
             );
         };
-        const stop = this.client.addLiveListener({
-            frame: (frame) => {
-                if (sharingChanged(frame)) schedule();
-            },
-        });
+        this.onSharesChanged = schedule;
         // A previous read may have started before this subscription.
         if (this.sharedStarted !== -Infinity && this.sharedGrants === undefined) schedule();
         return () => {
             watching = false;
             clearTimeout(timer);
-            stop();
+            this.onSharesChanged = undefined;
         };
     }
 
@@ -340,6 +352,7 @@ class ProjectsCache {
 
     /** Leaves any shared page and shows the shares the switch or the sidebar picked. */
     showShared = (view: SharedView): void => {
+        this.landed = true;
         this.sharedView = view;
         this.sharedOpen = null;
         this.returnToSharedMission = undefined;
@@ -354,12 +367,42 @@ class ProjectsCache {
 
     /** A sidebar page: Editor and Viewer go back to Owner; All stays, unfiltered, on a week. */
     pageChosen = (page: ProjectsPage): void => {
+        this.landed = true;
         this.sharedOpen = null;
         this.returnToSharedMission = undefined;
         if (page.kind !== "week" || this.sharedView.tab !== "all") this.sharedView = { tab: "owner", person: null };
         else this.sharedView = { tab: "all", person: null };
         this.select(page);
     };
+
+    /**
+     * Where Projects opens: on the project a share card asked for, else, for an account with nothing
+     * of its own (`hasOwn` undefined until that is known), on the tab that has something.
+     */
+    land(hasOwn: boolean | undefined): void {
+        const wanted = this.client.sharedProjectWanted;
+        if (wanted) {
+            const grant = this.sharedGrants?.find((row) => row.id === wanted);
+            // Not listed yet: the read that the accept called for is still to come.
+            if (!grant?.project) return;
+            this.client.sharedProjectWanted = null;
+            this.showShared({ tab: grant.level === "contribute" ? "editor" : "viewer", person: null });
+            this.openShared({ kind: "project", key: projectKey(personKey(grant), grant.project.id) });
+            return;
+        }
+        if (this.landed || hasOwn === undefined || !Array.isArray(this.shared)) return;
+        if (hasOwn) {
+            this.landed = true;
+            return;
+        }
+        const levels = new Set([
+            ...this.shared.filter((row) => row.state === "open").map(accessOf),
+            ...(this.sharedGrants ?? []).map((grant) => grant.level),
+        ]);
+        if (!levels.size) return;
+        const one = levels.size > 1 ? undefined : levels.has("contribute") ? "editor" : "viewer";
+        this.showShared(one ? { tab: one, person: null } : { tab: "all", person: EVERYONE });
+    }
 
     openShared = (open: SharedOpen | null, returnTo?: string): void => {
         this.sharedOpen = open;
@@ -468,6 +511,7 @@ const caches = new WeakMap<MatronJournalClient, ProjectsCache>();
 function cacheFor(client: MatronJournalClient): ProjectsCache {
     let cache = caches.get(client);
     if (!cache || cache.generation !== client.sessionGeneration) {
+        cache?.unlisten?.();
         cache = new ProjectsCache(client);
         caches.set(client, cache);
     }
@@ -558,6 +602,12 @@ export function ProjectsMount({
     }, [cache, fixedNow]);
 
     const mediaUrl = useCallback((blobId: string) => client.mediaUrl(blobId), [client]);
+
+    const ownLoaded = client.getSnapshot().projects !== undefined;
+    useEffect(() => {
+        if (detail != null) return;
+        cache.land(projects.length || missions.length ? true : ownLoaded ? false : undefined);
+    });
 
     // A project or mission page the tracker opened takes over from a shared one.
     useEffect(() => {

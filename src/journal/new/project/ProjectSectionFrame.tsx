@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef } from "react";
 
 import { ChevronLeftIcon } from "../../icons";
-import type { ProjectSection } from "../../types";
+import type { Mission, Project, ProjectSection } from "../../types";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 const projectSectionTitles = {
     history: "This week and before",
@@ -60,4 +60,20 @@ export function ProjectSectionFrame({
             </div>
         </div>
     );
+}
+
+/** For the owner of a shared project: this mission is not among what the others see. */
+export function KeptOut({
+    project,
+    mission,
+}: {
+    project: Pick<Project, "shared_with">;
+    mission: Pick<Mission, "kept_out">;
+}): React.ReactElement | null {
+    return project.shared_with?.length && mission.kept_out ? (
+        <>
+            {" "}
+            <span className="mn_StateTag">Kept out</span>
+        </>
+    ) : null;
 }

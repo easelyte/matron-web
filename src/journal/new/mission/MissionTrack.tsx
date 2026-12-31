@@ -61,7 +61,7 @@ export function MissionTrack({
 }: {
     detail: MissionDetail;
     now: number;
-    onJump: (milestone: Milestone) => void;
+    onJump?: (milestone: Milestone) => void;
     onOpenItem: (num: number) => void;
     onEarlier: () => void;
 }): React.ReactElement | null {
@@ -104,7 +104,7 @@ export function MissionTrack({
                         title={milestone.title}
                         note={day}
                         prefix="Done"
-                        onClick={() => onJump(milestone)}
+                        onClick={onJump && (() => onJump(milestone))}
                     />
                 ))}
             <TrackStep kind="now" title={current} note="Now" prefix="Now" />

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
+import { setLook } from "../look";
 import { JournalApiError } from "../api";
 import { NewSharingCard } from "../new/sharing/SharingCard";
 import { parsePeopleCard } from "../people-card";
@@ -185,4 +186,76 @@ it("retires the card when the displayed offer has been replaced", async () => {
     expect(answer).toHaveBeenCalledWith(grant.id, { decision: "approve", level: "read" });
     expect(button("Accept")).toBeUndefined();
     expect(container.textContent).toContain("No longer available");
+});
+
+it.each([
+    ["read", "mission", "Viewer"],
+    ["contribute", "mission", "Editor"],
+    ["read", "project", "Viewer"],
+    ["contribute", "project", "Editor"],
+])("says the one access a %s share of a %s gives", async (level, kind, word) => {
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, level: level as "read" });
+    await renderCard({
+        ...event,
+        payload: { ...event.payload, level, subject: { kind, title: "Release checklist", num: 1 } },
+    });
+    const access = [...container.querySelectorAll("dt")].find((dt) => dt.textContent === "Access")!;
+    expect(access.nextElementSibling?.textContent).toBe(word);
+    expect(container.textContent).not.toContain("Gives it to you");
+});
+
+it("offers only Decline on a waiting project offer once sharing projects is off", async () => {
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, subject_kind: "project" });
+    await renderCard({
+        ...event,
+        payload: { ...event.payload, subject: { kind: "project", title: "Community orchard", num: 1 } },
+    });
+    expect(container.querySelector(".mn_SharingHeadline")?.textContent).toContain(
+        "the whole project “Community orchard”",
+    );
+    expect(button("Accept")).toBeUndefined();
+    expect(button("Decline")).toBeTruthy();
+    expect(container.textContent).toContain("Sharing projects is off");
+});
+
+it("offers to open an accepted project from its card", async () => {
+    setLook("projects", "new");
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, subject_kind: "project" });
+    jest.spyOn(client, "answerGrant").mockResolvedValue({ ...grant, subject_kind: "project", state: "active" });
+    const open = jest.spyOn(client, "openSharedProject").mockImplementation(() => undefined);
+    await renderCard({
+        ...event,
+        payload: { ...event.payload, subject: { kind: "project", title: "Release checklist", num: 1 } },
+    });
+    expect(button("Open project")).toBeUndefined();
+    await click("Accept");
+    await click("Open project");
+    expect(open).toHaveBeenCalledWith(grant.id);
+    localStorage.clear();
+});
+
+it("says what a raise changes", async () => {
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "loadGrant").mockResolvedValue({
+        ...grant,
+        subject_kind: "project",
+        state: "active",
+        level: "read",
+        pending_level: "contribute",
+        pending_state: "pending",
+    });
+    await renderCard({
+        ...event,
+        payload: {
+            ...event.payload,
+            level: "contribute",
+            raise: true,
+            from_level: "read",
+            subject: { kind: "project", title: "Community orchard", num: 1 },
+        },
+    });
+    expect(container.querySelector(".mn_SharingHeadline")?.textContent).toBe(
+        "alice wants to share the whole project “Community orchard” with you. You’re a Viewer now. This makes you an Editor.",
+    );
 });
