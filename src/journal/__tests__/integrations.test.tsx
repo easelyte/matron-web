@@ -76,6 +76,9 @@ test("describes access, blocked checks and check times", () => {
     expect(serviceSentence({ ...service, when: "off" })).toBe("Off");
     expect(serviceSentence({ ...service, access: null })).toBe("We can't tell what it may do yet.");
     expect(serviceSentence({ ...service, blocked: "agent_too_old" })).toBe("Needs a newer Claude version on this box.");
+    expect(serviceSentence({ ...service, agent: "codex", blocked: "agent_too_old" })).toBe(
+        "Needs a newer Codex version on this box.",
+    );
     expect(serviceSentence({ ...service, blocked: "hooks_off" })).toBe("Off because the safety check isn't running.");
     expect(checkedLabel(300_000, 600_000)).toBe("Checked 5 min ago");
     expect(checkedLabel(null)).toBe("This box hasn't reported yet.");

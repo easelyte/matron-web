@@ -12,7 +12,7 @@ import { HEALTH_LABELS, missionHealth } from "./brief-model";
 
 export type SaveFacts = (fields: FactsPatch) => Promise<string | null>;
 
-const ownerNote = <p className="mn_SheetNote">Set by you. Claude won't change it.</p>;
+const ownerNote = <p className="mn_SheetNote">Set by you. Your agent won't change it.</p>;
 
 export function FactsSheet({
     facts,
@@ -73,11 +73,11 @@ export function FactsSheet({
                 <button
                     type="button"
                     className="mn_BriefMore"
-                    aria-label="Let Claude decide health"
+                    aria-label="Let your agent decide health"
                     disabled={!health}
                     onClick={() => setHealth(null)}
                 >
-                    Let Claude decide
+                    Let your agent decide
                 </button>
             </fieldset>
             <div className="mn_Field">
@@ -98,11 +98,11 @@ export function FactsSheet({
                 <button
                     type="button"
                     className="mn_BriefMore"
-                    aria-label="Let Claude decide due date"
+                    aria-label="Let your agent decide due date"
                     disabled={busy || !due}
                     onClick={() => setDue(null)}
                 >
-                    Let Claude decide
+                    Let your agent decide
                 </button>
             </div>
             {error && (

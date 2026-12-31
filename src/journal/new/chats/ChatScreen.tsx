@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
+import { agentKindName, YOUR_AGENT } from "../../agent-name";
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PrototypeIcon } from "../prototype-icon";
 
@@ -625,7 +626,7 @@ export function usagePanelMeters({
 }): { limits: { meter: UsageMeter; agent: string }[]; vitals: UsageMeter[] } {
     // The box report carries both providers' quotas. Keep session context/vitals and
     // fall back to session limits when the box has not reported that line.
-    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
+    const ownAgent = agentKindName(agentKind);
     const weekly = new Map(
         weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
     );
@@ -652,7 +653,11 @@ export function usagePanelMeters({
             meter,
             agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
         }))
-        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
+        // The box names every provider, so a session line of an unknown agent is one of its lines.
+        .filter(
+            ({ meter, agent }) =>
+                !quotas.some((line) => (line.agent === agent || agent === YOUR_AGENT) && line.meter.id === meter.id),
+        )
         .concat(quotas.filter(({ meter }) => meter.label.trim()));
     return { limits, vitals: meters.filter(isHost) };
 }
@@ -698,7 +703,7 @@ export function UsagePanel({
     };
     limits.sort((a, b) => rank(a.meter) - rank(b.meter));
     // Name the agent on each meter only when the box reports both; one agent needs no prefix.
-    const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
+    const both = new Set(limits.map((line) => line.agent).filter(Boolean)).size > 1;
     return (
         <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
             <div className="mn_UsagePanel_grab" aria-hidden="true" />

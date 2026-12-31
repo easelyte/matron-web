@@ -139,7 +139,9 @@ describe("mission facts", () => {
         expect(dialog.querySelector('[role="alert"]')?.textContent).toBe("Try again.");
         expect(date.value).toBe("2026-02-02");
         for (const field of ["health", "due date"]) {
-            act(() => (dialog.querySelector(`[aria-label="Let Claude decide ${field}"]`) as HTMLButtonElement).click());
+            act(() =>
+                (dialog.querySelector(`[aria-label="Let your agent decide ${field}"]`) as HTMLButtonElement).click(),
+            );
         }
         await act(async () => submit.click());
         expect(save).toHaveBeenLastCalledWith({ health: null, due: null });
@@ -286,9 +288,10 @@ describe("brief model", () => {
         expect(fixedWhen(null, NOW)).toBe("");
     });
 
-    it("words Claude now for each activity", () => {
+    it("words the now line for each activity", () => {
         expect(claudeNow(detail(), NOW)).toEqual({
             activity: "running",
+            convoId: "c1",
             doing: "working in Hidden-tab trace",
             since: expect.stringMatching(/^last active 10:20/),
             updated: "updated 12m ago",
@@ -328,9 +331,16 @@ describe("MissionScreen, brief layout", () => {
             "Hidden tabs poll once a minute. One animation still fires.",
         );
         expect(one(".mn_BriefNow")!.textContent).toMatch(
-            /^Claude now: working in Hidden-tab trace ·last active 10:20.* ·updated 12m ago$/,
+            /^Your agent now: working in Hidden-tab trace ·last active 10:20.* ·updated 12m ago$/,
         );
         expect(one(".mn_BriefNow")!.getAttribute("data-activity")).toBe("running");
+    });
+
+    it("names the running chat's agent on the now line where it is known", () => {
+        const agentKind = jest.fn().mockReturnValue("codex");
+        render({ agentKind });
+        expect(agentKind).toHaveBeenCalledWith("c1");
+        expect(one(".mn_BriefNow")!.textContent).toMatch(/^Codex now: working in/);
     });
 
     it("drops the number and the needs-you pill from the head, and draws no marks without data", () => {
@@ -634,7 +644,7 @@ const asked = (over: Partial<TrackerItem> = {}): TrackerItem =>
     });
 
 describe("Waiting on you", () => {
-    it("offers the live set of answers with Claude's pick and reason", () => {
+    it("offers the live set of answers with the agent's pick and reason", () => {
         expect(waitingAsk(waitingRef(), asked(), [])).toEqual({
             num: 1,
             title: "Pause the heartbeat too?",
@@ -693,6 +703,13 @@ describe("Waiting on you", () => {
         ).toMatchObject({ notice: true, options: ["Seen"], recommended: null });
     });
 
+    it("says which agent would pick where the ask names it", () => {
+        const items = [waitingRef()];
+        const asks = new Map([[1, { ...waitingAsk(items[0], asked(), []), by: "Codex" }]]);
+        render({ detail: detail({}, { items }), asks, onAnswer: jest.fn() });
+        expect(one(".mn_WaitAsk_rec")!.textContent).toMatch(/^Codex would pick Keep it\./);
+    });
+
     it("is the page's one card, before the timeline, with the pick tinted and Reply", () => {
         const onAnswer = jest.fn();
         const onOpenItem = jest.fn();
@@ -715,7 +732,7 @@ describe("Waiting on you", () => {
         expect(one(".mn_ChatsCard")).toBeNull();
         const [first, second, notice] = card.querySelectorAll(".mn_WaitAsk");
         expect(first.querySelector(".mn_WaitAsk_rec")!.textContent).toBe(
-            "Claude would pick Keep it. A reconnect still takes 4 s.",
+            "Your agent would pick Keep it. A reconnect still takes 4 s.",
         );
         const buttons = [...first.querySelectorAll(".mn_PillButton")];
         expect(buttons.map((b) => [b.textContent, b.classList[1]])).toEqual([
