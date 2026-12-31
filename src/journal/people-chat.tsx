@@ -9,17 +9,6 @@ import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PeopleActivity, PeopleChatPanel } from "./PeopleChatPanel";
-import {
-    ChangeWorkChat,
-    FinishedRow,
-    LinkedMission,
-    LinkSheet,
-    openWorkItem,
-    WorkRow,
-    type LinkChoices,
-    type PeopleWork,
-} from "./PeopleChatWork";
-import { finishedWork, isAllowCard, isWorkCard, newFiles, workFolds, workLine, workView } from "./people-chat-work";
 import { NameLine, Row } from "./people-chat-row";
 import { Portrait } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
@@ -81,7 +70,7 @@ import { isOperatorEvent, type Turn } from "./turn-assembly";
 import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
-type Action = "open" | "not_now" | "block" | "retry" | "end" | "unlink" | "link";
+type Action = "open" | "not_now" | "block" | "retry" | "end";
 
 export interface PeopleTimeline {
     emptyLabel?: string;
@@ -554,9 +543,7 @@ export function PeopleScreen({
 }) {
     const [busy, setBusy] = useState<Action>();
     const pending = useRef(false);
-    const [confirm, setConfirm] = useState<"block" | "end" | "unlink">();
-    const [picking, setPicking] = useState<"mission" | "chat">();
-    const [openedItems, setOpenedItems] = useState<ReadonlySet<string>>(new Set());
+    const [confirm, setConfirm] = useState<"block" | "end">();
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [desktopOpen, setDesktopOpen] = useState(true);
     const [attaching, setAttaching] = useState(false);
@@ -567,7 +554,7 @@ export function PeopleScreen({
         actionError && (actionError.chat === chat || actionError.failure.message === expiredPeopleInvite)
             ? actionError.failure
             : undefined;
-    const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat; action: Action }>();
+    const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat; action?: Action }>();
     const header = useRef<HTMLElement>(null);
     const current = response?.before === chat ? response.after : chat;
     const peer = peerOf(current);
@@ -578,13 +565,10 @@ export function PeopleScreen({
     const retry = current.state === "not_delivered" || (current.state === "open" && current.undelivered);
     const ended = current.state === "ended";
     const enabled = online && available && !failure?.readOnly;
-    const { link } = current;
     const session = state.session;
     const skin = useChatsSkin();
     const own = useOwnSession(client, state, current);
     const hasSession = !!own;
-    // An agent with a session works right here: there is no mission or other chat to pass work to.
-    const working = available && state.features?.people_chat_work === 1 && !hasSession;
     const { convo: ownConvo, running = false } = own ?? {};
     const shown = own?.state ?? state;
     useEffect(() => {
@@ -609,13 +593,7 @@ export function PeopleScreen({
 
     useEffect(() => {
         if (!enabled || ended) setConfirm(undefined);
-        if (!enabled || !working || current.state !== "open") setPicking(undefined);
-    }, [ended, enabled, working, current.state]);
-    useEffect(() => {
-        if (link) return;
-        setConfirm((now) => (now === "unlink" ? undefined : now));
-        setPicking((now) => (now === "chat" ? undefined : now));
-    }, [link]);
+    }, [ended, enabled]);
 
     const send = useCallback(
         async (
@@ -637,38 +615,12 @@ export function PeopleScreen({
     );
     const applyChat = useCallback(
         (after: PeopleChat) => {
-            if (client.getSnapshot().session === session) setResponse({ before: chat, after, action: "link" });
+            if (client.getSnapshot().session === session) setResponse({ before: chat, after });
         },
         [client, session, chat],
     );
-    const canWork = working && enabled && !busy && current.state === "open";
-    const work = useMemo<PeopleWork | undefined>(
-        () =>
-            working
-                ? {
-                      chat: current,
-                      client,
-                      enabled: canWork,
-                      request: async (method, path, body) => {
-                          const { people_chat: after } = (await send(method, path, body)) as {
-                              people_chat?: PeopleChat;
-                          };
-                          if (after) applyChat(after);
-                      },
-                      pick: setPicking,
-                      openItem: async (id) => {
-                          await openWorkItem(client, id, { id: chat.convo_id, peer: peer.name });
-                          setOpenedItems((ids) => new Set(ids).add(id));
-                          setDetailsOpen(false);
-                      },
-                  }
-                : undefined,
-        [working, current, client, canWork, send, applyChat, chat.convo_id, peer.name],
-    );
-    const lines = useMemo(() => (working ? workView(state.events) : undefined), [working, state.events]);
     // Answers only the reader saw that they sent on to the other person.
     const sentOn = useMemo(() => new Set(state.events.map((event) => event.payload.work_shown)), [state.events]);
-    const fresh = useMemo(() => newFiles(state.events, Date.now(), openedItems), [state.events, openedItems]);
 
     const answerAsks = useAnswerAsks(send, applyChat);
     const canAsk = hasSession && enabled && current.state === "open";
@@ -698,8 +650,8 @@ export function PeopleScreen({
                 await client.contactAction(contact.id, "block");
                 result = { people_chat: { ...current, state: "ended" } };
             } else {
-                result = (await (action === "end" || action === "unlink"
-                    ? send("DELETE", action === "end" ? "" : "/link")
+                result = (await (action === "end"
+                    ? send("DELETE", "")
                     : action === "retry"
                       ? send("POST", "/retry", {})
                       : send("POST", "/answer", { decision: action }))) as typeof result;
@@ -779,8 +731,6 @@ export function PeopleScreen({
     const label = `Message ${to === "own" ? ownAgentName(current) : peer.name}`;
     const mine = current.agents.find((agent) => agent.mine);
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
-    // Below this the details open in a sheet, and the column beside the chat is not drawn.
-    const narrow = useWindowAtMost(1000);
     const hint = addressed ? `${label}…` : mine && !phone ? `${label} · type @ to ask ${agentName(mine)}` : label;
     const agents = useMemo(
         () => agentsHere(current, state.events).sort((a, b) => Number(b.mine) - Number(a.mine)),
@@ -793,9 +743,6 @@ export function PeopleScreen({
         enabled: enabled && !busy,
         end: () => setConfirm("end"),
         block: () => setConfirm("block"),
-        mission: work && (link || current.state === "open") && (
-            <LinkedMission work={work} fresh={fresh} last={lines?.last ?? 0} unlink={() => setConfirm("unlink")} />
-        ),
         hasSession,
         activity: (name: string, id: string) => setActivity({ name, id }),
     };
@@ -822,10 +769,7 @@ export function PeopleScreen({
         [shown.events],
     );
     const timeline = useMemo<PeopleTimeline>(() => {
-        const folds = work ? workFolds : foldKind;
         const row: PeopleTimeline["row"] = (event, key, continuation) => {
-            if (work && workLine(event))
-                return <WorkRow key={key} event={event} work={work} shown={!!lines?.shown.has(event.seq)} />;
             if (changedDoc(event)) return <DocChange key={key} event={event} docs={docs.byId} />;
             if (isOwnAnswer(event)) {
                 const agent = current.agents.find(({ ref, mine }) => mine && ref === event.payload.agent_ref);
@@ -855,20 +799,6 @@ export function PeopleScreen({
                     </OwnAnswer>
                 );
             }
-            if (work && finishedWork(event)) return <FinishedRow key={key} event={event} work={work} />;
-            if (work && isWorkCard(event))
-                return (
-                    <Row key={key}>
-                        <PeopleChatCard
-                            event={event}
-                            client={client}
-                            online={online}
-                            closed={false}
-                            revision={lines?.cards.get(event.payload.item_id)}
-                            more={isAllowCard(event) && <ChangeWorkChat work={work} />}
-                        />
-                    </Row>
-                );
             const message = (
                 <PeopleMessage
                     key={key}
@@ -884,7 +814,7 @@ export function PeopleScreen({
                     reply={canReply ? reply : undefined}
                     docs={hasSession && (event.payload.docs || event.payload.files) ? docs : undefined}
                     words={docWords}
-                    menu={canAsk && isTheirs(current, event) && !folds(event) ? rowHandlers : undefined}
+                    menu={canAsk && isTheirs(current, event) && !foldKind(event) ? rowHandlers : undefined}
                 />
             );
             const asks = cards.get(event.seq);
@@ -900,32 +830,28 @@ export function PeopleScreen({
         // What the name line says.
         const heading = (event: JournalEvent): string =>
             JSON.stringify([event.sender, foldKind(event), messageAuthor(current, event), event.payload.to === "peer"]);
-        const drawnApart = (event: JournalEvent): boolean =>
-            isOwnAnswer(event) || (work !== undefined && !!(workLine(event) || finishedWork(event)));
         const continues: PeopleTimeline["continues"] = (previous, event) =>
             !cards.has(previous.seq) &&
-            !drawnApart(previous) &&
-            !drawnApart(event) &&
+            !isOwnAnswer(previous) &&
+            !isOwnAnswer(event) &&
             heading(previous) === heading(event);
         const shows: PeopleTimeline["visible"] = (event) =>
             event.convo_id === current.convo_id &&
-            !lines?.hidden.has(event.seq) &&
             ((visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
-                (available && isPeopleCardMarker(event) && event.payload.action === "created") ||
-                (work !== undefined && isWorkCard(event)));
+                (available && isPeopleCardMarker(event) && event.payload.action === "created"));
         const cards = askCards(
             current,
-            hasSession ? state.events.filter((event) => shows(event) && !folds(event)) : [],
+            hasSession ? state.events.filter((event) => shows(event) && !foldKind(event)) : [],
         );
         return {
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
             visible: shows,
-            folds,
+            folds: foldKind,
             session: ownConvo,
             media,
             turns: (events) =>
                 hasSession
-                    ? sessionTurns(events, current.convo_id, (event) => shows(event) && !folds(event), running, skin)
+                    ? sessionTurns(events, current.convo_id, (event) => shows(event) && !foldKind(event), running, skin)
                     : [],
             place: (chatRows, workRows) =>
                 placeTurns(
@@ -934,14 +860,9 @@ export function PeopleScreen({
                     skin && ((rows) => skin.groupTimelineRows(rows, shown.events, shown.events, client, running)),
                 ),
             announce: (event) => {
-                if (folds(event) || typeof event.payload.body !== "string") return;
-                const line = work && workLine(event);
-                if (line?.text)
-                    return line.state === "done"
-                        ? `${current.link?.agent ?? "Your agent"}: ${line.text}`
-                        : `${line.body}. ${line.text}`;
+                if (foldKind(event) || typeof event.payload.body !== "string") return;
                 if (isOwnAnswer(event)) return `Only you see this: ${event.payload.body}`;
-                if (event.sender === "journal" || (work && finishedWork(event))) return event.payload.body;
+                if (event.sender === "journal") return event.payload.body;
                 const author = messageAuthor(current, event);
                 return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
             },
@@ -981,8 +902,6 @@ export function PeopleScreen({
         waitingSeq,
         canReply,
         reply,
-        work,
-        lines,
         sentOn,
         enabled,
         send,
@@ -1010,16 +929,10 @@ export function PeopleScreen({
                     backLabel="Back to conversations"
                     title={peer.name}
                     subtitle={
-                        <span className="mj_PeopleSubtitle" dir={work && link ? "auto" : undefined}>
-                            {work && link ? (
-                                link.title
-                            ) : (
-                                <>
-                                    People chat
-                                    {address && <span className="mj_PeopleSubtitle_address"> · {address}</span>}
-                                    {participants && ` · ${participants}`}
-                                </>
-                            )}
+                        <span className="mj_PeopleSubtitle">
+                            People chat
+                            {address && <span className="mj_PeopleSubtitle_address"> · {address}</span>}
+                            {participants && ` · ${participants}`}
                         </span>
                     }
                     hasSubtitle
@@ -1129,10 +1042,10 @@ export function PeopleScreen({
             <RichTextContext.Provider value>{chatContent}</RichTextContext.Provider>
             {available && desktopOpen && (
                 <aside className="mj_PeoplePanel" aria-label="Chat details">
-                    <PeopleChatPanel {...panelProps} mission={!narrow && panelProps.mission} />
+                    <PeopleChatPanel {...panelProps} />
                 </aside>
             )}
-            {available && detailsOpen && !confirm && !activity && !picking && (
+            {available && detailsOpen && !confirm && !activity && (
                 <DeviceSheet
                     id="mj-people-details"
                     title="Chat details"
@@ -1165,25 +1078,11 @@ export function PeopleScreen({
             {available && activity && session && (
                 <PeopleActivity {...activity} session={session} close={() => setActivity(undefined)} />
             )}
-            {work && picking && (
-                <LinkSheet
-                    what={picking}
-                    work={work}
-                    load={(signal) => send("GET", "/link", undefined, signal) as Promise<LinkChoices>}
-                    close={() => setPicking(undefined)}
-                />
-            )}
             {available && confirm && (
                 <DeviceSheet
                     look="new"
                     id="mj-people-block-title"
-                    title={
-                        confirm === "block"
-                            ? `Block ${peer.name}?`
-                            : confirm === "unlink"
-                              ? `Unlink ${link?.title ?? "the mission"}?`
-                              : "End chat?"
-                    }
+                    title={confirm === "block" ? `Block ${peer.name}?` : "End chat?"}
                     role="alertdialog"
                     describedBy="mj-people-block-body"
                     onClose={() => {
@@ -1193,9 +1092,7 @@ export function PeopleScreen({
                     <p id="mj-people-block-body">
                         {confirm === "block"
                             ? "This ends the chat and removes this person from your contacts."
-                            : confirm === "unlink"
-                              ? `The mission stays shared. Work still open from this chat ends for you and ${peer.name}.`
-                              : `This ends the chat for you and ${peer.name}.`}
+                            : `This ends the chat for you and ${peer.name}.`}
                     </p>
                     <div className="mj_UploadConfirm_actions">
                         <button type="button" data-autofocus disabled={!!busy} onClick={() => setConfirm(undefined)}>
@@ -1207,7 +1104,7 @@ export function PeopleScreen({
                             disabled={!!busy}
                             onClick={() => void act(confirm)}
                         >
-                            {confirm === "block" ? `Block ${peer.name}` : confirm === "unlink" ? "Unlink" : "End chat"}
+                            {confirm === "block" ? `Block ${peer.name}` : "End chat"}
                         </button>
                     </div>
                 </DeviceSheet>

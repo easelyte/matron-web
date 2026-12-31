@@ -65,7 +65,6 @@ export function OwnAnswer({
     name,
     text,
     peer,
-    note,
     used,
     children,
     shown,
@@ -76,7 +75,6 @@ export function OwnAnswer({
     name: string;
     text: string;
     peer: string;
-    note?: string;
     used?: string;
     children?: React.ReactNode;
     shown: boolean;
@@ -95,7 +93,6 @@ export function OwnAnswer({
                     <span className="mj_SenderName_side mj_PeoplePrivate">
                         <ShieldCheckIcon /> Only you see this
                     </span>
-                    {note && <span className="mj_SenderName_detail">{note}</span>}
                 </NameLine>
             }
             after={

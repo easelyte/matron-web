@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { SHARE_DOC, answerTo, isDocAsk } from "../types";
-import { isPeopleQuote, PeopleChatQuote } from "../people-chat-quotes";
+import { PeopleChatQuote } from "../people-chat-quotes";
 import { isOwnReply, ItemReplyDeliveryLine, readQueuedWithdrawal, useItemQueue } from "./ItemReplyDeliveryLine";
 import { QUEUE_TIMEOUT, useHoldExpired, useQueuedActions } from "../QueuedReplyControls";
 import { queueAllows, type QueueChoice } from "../queue-command";
@@ -3087,7 +3087,7 @@ function ItemThread({
                         <span className="mj_TrackerComment_time">{detailAgeText(item.created_at)}</span>
                     </div>
                 ) : null}
-                {spawnCardDrawn ? null : isPeopleQuote(item) ? (
+                {spawnCardDrawn ? null : item.consent === "people_chat_card" ? (
                     <PeopleChatQuote body={item.body} />
                 ) : (
                     <InlineBody

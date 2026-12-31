@@ -12,12 +12,11 @@ Please see LICENSE files in the repository root for full details.
  * design repository; rule ids FY-n are cited where they apply).
  */
 
-import { isPeopleQuote, unquotePeopleText } from "../../people-chat-quotes";
+import { unquotePeopleText } from "../../people-chat-quotes";
 import {
     closedStatusLabel,
     CONSENT_LABEL,
     isAffirmativeAnswer,
-    isPeopleChatConsent,
     newestActionSet,
     recommendedAction,
     rowConsentAnswers,
@@ -298,7 +297,10 @@ export function fromTrackerItem(
         num: item.num,
         kind: approval ? "approval" : item.kind,
         title: item.title,
-        body: isPeopleChatConsent(item.consent) ? unquotePeopleText(item.body) : item.body,
+        body:
+            item.consent === "people_chat_card" || item.consent === "people_chat"
+                ? unquotePeopleText(item.body)
+                : item.body,
         createdAt: spare ? null : item.created_at,
         updatedAt: item.updated_at,
         rank: item.rank,
@@ -316,6 +318,6 @@ export function fromTrackerItem(
         recommendedIndex: answers.recommended ? answers.options?.indexOf(answers.recommended) : undefined,
         needsDetail: item.step_up === true || answers.multiSelect,
         consentAnswers: approval ? rowConsentAnswers(item) : undefined,
-        ...(isPeopleQuote(item) && { peopleCard: true }),
+        ...(item.consent === "people_chat_card" && { peopleCard: true }),
     };
 }

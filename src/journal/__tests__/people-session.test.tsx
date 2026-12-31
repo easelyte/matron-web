@@ -13,6 +13,8 @@ import { MatronJournalClient } from "../client";
 import { JournalDatabase } from "../database";
 import { loadChatsSkin } from "../chats-look";
 import { setAllLooks } from "../look";
+import { classifyEvent } from "../notifications";
+import { unansweredAsk } from "../people-chat-to";
 import { mergeEvents } from "../people-session";
 import type { ClientState, Conversation, JournalEvent, PeopleChat } from "../types";
 
@@ -349,47 +351,53 @@ test("a session and its helpers are in no list, and a link to one opens its chat
     expect(view.client.peopleChatAround("other")).toBeUndefined();
 });
 
-test("what an agent without a session needed is not offered: missions, other chats, the Coordinator", async () => {
-    const link = {
-        mission_id: "mi_1",
-        num: 7,
-        title: "Bakery launch",
-        shared_by: "me",
-        linked_by: "me",
-        agent: "Claude",
-        can_work: true,
-        work_chat: null,
-    } as PeopleChat["link"];
-    const item = (seq: number, consent: string): JournalEvent =>
-        event(seq, "journal", "", { action: "created", item_id: `it_${seq}`, num: seq, consent }, "item");
-    const events = [ask, item(2, "people_chat_card"), item(3, "people_chat_work")];
-    const read = jest.spyOn(MatronJournalClient.prototype, "readItem").mockImplementation(
-        async (num) =>
-            ({
-                item: {
-                    id: `it_${num}`,
-                    num,
-                    kind: "question",
-                    title: "From your chat",
-                    body: "> Which date?",
-                    state: "open",
-                    consent: num === 2 ? "people_chat_card" : "people_chat_work",
-                    actions: ["Ask my Coordinator about this", "Dismiss", "Yes", "Not now"],
-                },
-                comments: [],
-            }) as never,
+test("a card of an agent with a session doesn't offer the Coordinator, and the details say what it can do", async () => {
+    const card = event(
+        2,
+        "journal",
+        "",
+        { action: "created", item_id: "it_2", num: 2, consent: "people_chat_card" },
+        "item",
     );
-    const view = await open(events, {}, { features: { people_chat_session: 1, people_chat_work: 1 } }, { link });
+    jest.spyOn(MatronJournalClient.prototype, "readItem").mockResolvedValue({
+        item: {
+            id: "it_2",
+            num: 2,
+            kind: "question",
+            title: "From your chat",
+            body: "> Which date?",
+            state: "open",
+            consent: "people_chat_card",
+            actions: ["Ask my Coordinator about this", "Dismiss"],
+        },
+        comments: [],
+    } as never);
+    const view = await open([ask, card]);
     expect(view.button("Dismiss")).toBeDefined();
     expect(view.button("Ask my Coordinator about this")).toBeUndefined();
-    expect(read.mock.calls.map(([num]) => num)).toEqual([2]);
-    expect(view.node.textContent).not.toContain("Bakery launch");
     expect(view.node.querySelector(".mj_PeoplePanel")?.textContent).toContain(
         "Claude can work as in your other chats. If it uses your mail, memories or other chats, you see the answer first.",
     );
     expect(view.node.textContent).not.toContain("It can't see your other chats");
-    await view.patch({ features: { people_chat_work: 1 } });
+    await view.patch({ features: {} });
     await view.settle();
     expect(view.button("Ask my Coordinator about this")).toBeDefined();
-    expect(view.node.textContent).toContain("Bakery launch");
+});
+
+test("a line about the work ends the wait for the message it is about, for no other, and is news unless silent", async () => {
+    const failed = event(3, "journal", "Claude couldn't finish this.", {
+        notice: "chat.work",
+        work_id: "cw_1",
+        work_state: "failed",
+        ask_seq: ask.seq,
+    });
+    expect(unansweredAsk([ask, failed])).toBeUndefined();
+    const second = event(2, "user:Sam", "and the dates", { to: "own" });
+    expect(unansweredAsk([ask, second, failed])).toBe(second);
+    expect(classifyEvent(failed, "done", true)).toEqual({ kind: "attention", people: true });
+    expect(classifyEvent({ ...failed, payload: { ...failed.payload, silent: true } }, "done", true)).toBeNull();
+    const view = await open([ask, failed]);
+    expect(view.node.querySelector('[data-event-id="3"] .mj_QuietLine')?.textContent?.trim()).toBe(
+        "Claude couldn't finish this.",
+    );
 });

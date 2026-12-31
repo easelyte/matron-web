@@ -22,7 +22,7 @@ import { Row } from "./people-chat-row";
 import { cleanPeopleChatText, noticeKind, peerOf, peopleChatError } from "./people-chat-model";
 import { capitalised, ownAgentName } from "./people-chat-to";
 import { useTap } from "./people-own-answer";
-import { Unread } from "./PeopleChatWork";
+import { PillButton } from "./new/primitives/primitives";
 import { DeviceSheet } from "./DevicesSettings";
 import { formatMessageTime } from "./room-sender";
 import type { JournalEvent, MessageTo, PeopleChat } from "./types";
@@ -354,6 +354,17 @@ interface Choice {
     updated_at: number;
     /** Whom it is shared with already. */
     shared_with?: string;
+}
+
+function Unread({ retry }: { retry: () => void }): React.ReactElement {
+    return (
+        <div className="mj_PeopleBanner_actions" role="alert">
+            Couldn’t load the list.
+            <PillButton variant="outline" onClick={retry}>
+                Retry
+            </PillButton>
+        </div>
+    );
 }
 
 /** Picks one of the reader's documents; the tap shares and posts it. */

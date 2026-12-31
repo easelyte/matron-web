@@ -224,30 +224,6 @@ export interface PeopleMention {
 /** Who a message in a people chat is for, seen from its author: their own agent, or the other person. */
 export type MessageTo = "own" | "peer";
 
-/** One of the user's own chats, as the place their agent works in for a people chat. */
-export interface PeopleWorkChat {
-    convo_id: string;
-    title: string;
-    box: string | null;
-    /** Its agent can send answers back; without that no work goes there. */
-    can_report?: boolean;
-}
-
-/** The mission a people chat is linked to, as its reader sees it. */
-export interface PeopleChatLink {
-    /** The reader's own id for the mission; null while their copy of it is away. */
-    mission_id: string | null;
-    num: number;
-    title: string;
-    shared_by: "me" | "peer";
-    linked_by: "me" | "peer";
-    /** The reader's agent, by name. */
-    agent: string;
-    /** The reader's agent can hand work over. */
-    can_work: boolean;
-    work_chat: PeopleWorkChat | null;
-}
-
 export interface PeopleChatSession {
     convo_id: string | null;
     state: "ready" | "starting" | "box_off" | "unavailable";
@@ -274,8 +250,6 @@ export interface PeopleChat {
         session?: PeopleChatSession;
     }[];
     readers?: string[];
-    /** Absent while the chat is not linked, or the journal doesn't offer it. */
-    link?: PeopleChatLink | null;
     /** Messages of the other person for the reader's own agent, which wait for the reader's yes. */
     asks?: { seq: number }[];
     updated_at: number;
@@ -541,8 +515,6 @@ export interface JournalControlFrame {
         project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
-        /** The journal offers linking a people chat to a mission, and work from it. */
-        people_chat_work?: number;
         people_chat_session?: number;
     };
     kind: "control";
