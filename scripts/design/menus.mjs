@@ -293,6 +293,13 @@ try {
                     }
                     // Coordinator groups use the same separator as the chat menu on every platform.
                     if (name === "coordinator") expected.separator = reference[key].rowctx.separator;
+                    // Close mission sits last, after a separator: the first row is a plain one.
+                    if (name === "mission") {
+                        const plain = reference[key].rowctx;
+                        expected.separator = plain.separator;
+                        expected.row.colour = plain.row.colour;
+                        expected.icon.colour = plain.icon.colour;
+                    }
                     const { rows, missing } = compareMeasures(actual, expected, measurements);
                     const off = rows.filter((r) => r.off);
                     // In addition to the representative row and icons, check the whole run.
