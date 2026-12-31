@@ -9,10 +9,11 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
+import { quoteExcerpt, WHOLE_MESSAGE_CHARS } from "../../quote-lists";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
 import { DocumentEditor, OwnerEditor } from "./DocumentEditor";
-import { DocumentMessage } from "./DocumentMessage";
+import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
 import { hasEditDraft } from "./edit-drafts";
 import { OwnerVersion } from "./OwnerVersion";
@@ -36,12 +37,15 @@ export default function SharedDocument({
     client,
     account,
     target,
+    ask,
     close,
     onChat,
 }: {
     client: MatronJournalClient;
     account: Session;
     target: SharedTarget;
+    /** The agent of the chat it was opened in; null where that has none to ask. Without it the reader picks a chat. */
+    ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
 }) {
@@ -52,6 +56,7 @@ export default function SharedDocument({
     const [editOpen, setEditOpen] = useState(false);
     const [archive, setArchive] = useState(false);
     const [message, setMessage] = useState("");
+    const messageBox = useRef<HTMLTextAreaElement>(null);
     const view = useShareView<Received | OwnerSharing>(
         client,
         account,
@@ -258,12 +263,25 @@ export default function SharedDocument({
                         }
                         initialThread={threadId}
                         onChat={onChat ?? close}
+                        agent={
+                            ask && editing
+                                ? {
+                                      name: ask.name,
+                                      about(passage) {
+                                          setMessage(`“${quoteExcerpt(passage, WHOLE_MESSAGE_CHARS)}”\n`);
+                                          messageBox.current?.focus();
+                                      },
+                                  }
+                                : ask && null
+                        }
                     />
-                    {editing && received && (
+                    {editing && (ask || (received && ask !== null)) && (
                         <DocumentMessage
                             key={`message-${shareId}`}
                             client={client}
-                            doc={received}
+                            doc={{ share_id: shareId, ...value, role: received?.role ?? "edit" }}
+                            ask={ask ?? undefined}
+                            field={messageBox}
                             text={message}
                             setText={setMessage}
                             owner={ownerName ?? "the owner"}

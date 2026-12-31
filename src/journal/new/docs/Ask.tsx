@@ -48,8 +48,11 @@ export function Ask({
     host,
     onComment,
     onAsk,
+    agent,
 }: {
     docs?: ChatDocs;
+    /** Who is asked, where that isn't the chat's own agent. */
+    agent?: string;
     onComment?: (range: Range) => void;
     onAsk?: (text: string, section: string) => void;
     version: Pick<DocVersion, "title" | "id" | "version">;
@@ -122,7 +125,7 @@ export function Ask({
         };
     }, [position, body]);
     if (!position) return null;
-    const action = `Ask ${docs?.agent ?? "Claude"}`;
+    const action = `Ask ${agent ?? docs?.agent ?? "Claude"}`;
     function ask() {
         const live = passageIn(body.current);
         if (!live) return;

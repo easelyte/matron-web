@@ -120,6 +120,7 @@ export function ShareComments({
     onPaused,
     header,
     ask,
+    agent,
     host,
     onChat,
 }: {
@@ -140,6 +141,8 @@ export function ShareComments({
     onPaused?: () => void;
     header?: ReactNode;
     ask?: ChatDocs;
+    /** Takes a passage or comment to the agent of the chat this is open in; null where there is none. */
+    agent?: { name: string; about: (text: string) => void } | null;
     host?: RefObject<HTMLElement | null>;
     onChat?: () => void;
 }) {
@@ -258,6 +261,15 @@ export function ShareComments({
         select(passage);
     }
     function quote(source: NonNullable<typeof picker>, destination?: string) {
+        if (agent) {
+            close();
+            agent.about(
+                "thread" in source
+                    ? (source.thread.comments.filter(({ text }) => text).at(-1)?.text ?? "")
+                    : source.text,
+            );
+            return;
+        }
         if (!destination) {
             pickChat(source);
             return;
@@ -425,13 +437,15 @@ export function ShareComments({
                     )}
                     {thread && !missing && (
                         <div className="mn_DocShare_actions">
-                            <button
-                                type="button"
-                                className="mn_DocsAction mn_DocShare_ask"
-                                onClick={() => quote({ thread }, composer(host) ? ask?.conversationId : undefined)}
-                            >
-                                <AskSparkle /> Ask Claude
-                            </button>
+                            {agent !== null && (
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction mn_DocShare_ask"
+                                    onClick={() => quote({ thread }, composer(host) ? ask?.conversationId : undefined)}
+                                >
+                                    <AskSparkle /> Ask {agent?.name ?? "Claude"}
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 className="mn_DocsAction"
@@ -521,11 +535,14 @@ export function ShareComments({
                         {(ask || writable) && (
                             <Ask
                                 docs={ask}
+                                agent={agent?.name}
                                 version={doc}
                                 body={body}
                                 host={host}
                                 onAsk={
-                                    fullPage && writable ? (text, section) => pickChat({ text, section }) : undefined
+                                    fullPage && writable && agent !== null
+                                        ? (text, section) => quote({ text, section })
+                                        : undefined
                                 }
                                 onComment={
                                     writable
