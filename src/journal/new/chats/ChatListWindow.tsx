@@ -285,8 +285,17 @@ export function ChatListWindow({
             const next = spansNow();
             if (next !== committed.current.spans) flushSync(() => drawSpans(next));
         };
-        // Another width can bring another text size, and a hidden list has just been shown.
-        const onResize = (): void => flushSync(() => redraw((count) => count + 1));
+        // Another width can bring another text size, and a hidden list has just been shown. The first
+        // report only says what the list was drawn at, and a redraw for nothing would also draw
+        // what the rest of the page has waiting, while the browser is still reporting sizes.
+        const sizeNow = (): string => `${scroller.clientWidth} ${scroller.clientHeight}`;
+        let size = committed.current.windowed ? sizeNow() : "";
+        const onResize = (): void => {
+            const before = size;
+            size = sizeNow();
+            if (size === before || !committed.current.windowed || !scroller.clientHeight) return;
+            flushSync(() => redraw((count) => count + 1));
+        };
         scroller.addEventListener("scroll", onScroll, { passive: true });
         const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(onResize);
         observer?.observe(scroller);

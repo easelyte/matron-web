@@ -37,6 +37,7 @@ let container: HTMLDivElement;
 let scroller: HTMLDivElement;
 let root: Root;
 let visible: boolean;
+let widthPx: number;
 let rowPx: number;
 let tall: string | undefined;
 let resized: (() => void)[];
@@ -113,6 +114,7 @@ const scrollTo = (top: number): Promise<void> =>
 
 beforeEach(() => {
     visible = true;
+    widthPx = 390;
     rowPx = ROW_PX;
     tall = undefined;
     resized = [];
@@ -126,6 +128,7 @@ beforeEach(() => {
         return boxOf(this) as DOMRect;
     });
     Object.defineProperty(scroller, "clientHeight", { get: () => (visible ? SCREEN_PX : 0) });
+    Object.defineProperty(scroller, "clientWidth", { get: () => (visible ? widthPx : 0) });
     globalThis.ResizeObserver = class {
         public constructor(callback: ResizeObserverCallback) {
             resized.push(() => callback([], this as unknown as ResizeObserver));
@@ -298,8 +301,34 @@ describe("a long list", () => {
     it("measures again when a resize brings another text size", async () => {
         await draw(day(convos(400)));
         rowPx = 90;
+        widthPx = 690;
         await act(async () => resized.forEach((notify) => notify()));
         expect(contentHeight()).toBe(LABEL_PX + 400 * 90);
+    });
+
+    // The browser reports a size once when it starts watching. A redraw then would draw whatever
+    // else the page has waiting too, in the middle of the browser's own round of size reports.
+    it.each<[string, () => Promise<void>]>([
+        ["a long list whose size is what it was", () => draw(day(convos(400)))],
+        [
+            "a list that draws every row",
+            async () => {
+                await draw(day(convos(DRAW_ALL_ROWS)));
+                widthPx = 690;
+            },
+        ],
+        [
+            "a hidden list",
+            async () => {
+                await draw(day(convos(400)));
+                visible = false;
+            },
+        ],
+    ])("draws nothing for a size report of %s", async (_name, show) => {
+        await show();
+        rendered = [];
+        await act(async () => resized.forEach((notify) => notify()));
+        expect(rendered).toEqual([]);
     });
 });
 
