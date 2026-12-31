@@ -227,10 +227,22 @@ export function ForYouMount({
     const withOwnerChat = useCallback(
         (item: TrackerItem, mapped: ForYouItem): ForYouItem => {
             if (item.consent === "doc_share") return { ...mapped, shareCardId: item.id, kind: "notice" };
+            if (state.projectShareEnabled && item.consent === "share") {
+                const [headline, detail] = item.body.trim().split(/\n\s*\n/, 2);
+                if (headline.includes(" wants to share the whole project “")) {
+                    mapped = {
+                        ...mapped,
+                        title: headline,
+                        latestMessage: detail,
+                        wholeTitle: true,
+                        projectShare: true,
+                    };
+                }
+            }
             const ownerChat = itemOwnerChat(item, conversations, agents);
             return ownerChat ? { ...mapped, ownerChat } : mapped;
         },
-        [conversations, agents],
+        [conversations, agents, state.projectShareEnabled],
     );
     const items = useMemo(
         () => [

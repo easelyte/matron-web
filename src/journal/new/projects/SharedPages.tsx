@@ -25,6 +25,9 @@ import type { MissionDetail, SharedMission } from "../../types";
 import type { MissionTab } from "../mission/model";
 import { MissionScreen, useClosedItems } from "../mission/MissionScreen";
 import { Card } from "../page/parts";
+import { KebabIcon } from "../../icons";
+import { PopoverMenu } from "../primitives/primitives";
+import { ShareModal } from "../sharing/ShareModal";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { finishedAgo } from "./model";
@@ -52,13 +55,33 @@ export function SharedProjectPage({
     backLabel,
     onBack,
     onOpenMission,
+    leave,
+    retry,
 }: {
     group: SharedProjectGroup;
     now: number;
     backLabel: string;
     onBack: () => void;
     onOpenMission: (id: string) => void;
+    leave?: () => Promise<string | null>;
+    retry?: () => void;
 }): React.ReactElement {
+    const [expanded, setExpanded] = useState(false);
+    const [menu, setMenu] = useState<{ x: number; y: number }>();
+    const [confirm, setConfirm] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const done = leave
+        ? [...group.done].sort((a, b) => (b.closed_at ?? b.updated_at) - (a.closed_at ?? a.updated_at))
+        : group.done;
+    const visibleDone = leave && !expanded ? done.slice(0, 20) : done;
+    const stop = async (): Promise<void> => {
+        if (!leave || busy) return;
+        setBusy(true);
+        setError(await leave());
+        setBusy(false);
+    };
     const open = [...group.open].sort((a, b) => sharedActivity(b) - sharedActivity(a));
     const row = (mission: SharedMission, status: string): React.ReactElement => (
         <button
@@ -74,10 +97,38 @@ export function SharedProjectPage({
         </button>
     );
     return (
-        <ProjectSectionFrame section="missions" title={group.project.title} backLabel={backLabel} onBack={onBack}>
-            <p className="mn_PjSentence">
-                Shared by {group.personName} · project #{group.project.num}
-            </p>
+        <ProjectSectionFrame
+            section="missions"
+            title={group.project.title}
+            caption={leave ? `Shared by ${group.personName}, project #${group.project.num}` : undefined}
+            backLabel={backLabel}
+            onBack={onBack}
+            actions={
+                leave && (
+                    <button
+                        type="button"
+                        className="mn_IconButton mn_PjSectionAction"
+                        ref={trigger}
+                        aria-label="Project actions"
+                        aria-haspopup="menu"
+                        aria-expanded={!!menu}
+                        onClick={(event) => {
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            setMenu({ x: rect.right, y: rect.bottom });
+                        }}
+                    >
+                        <KebabIcon />
+                    </button>
+                )
+            }
+        >
+            {retry && <ErrorView retry={retry} />}
+            {!leave && (
+                <p className="mn_PjSentence">
+                    Shared by {group.personName} · project #{group.project.num}
+                </p>
+            )}
+            {leave && !open.length && !done.length && <p className="mn_PjSentence">No missions yet</p>}
             {open.length > 0 && (
                 <section data-mission-state="open">
                     {open.map((mission) => row(mission, oneLine(mission.status?.trim() ?? "") || "No status yet"))}
@@ -86,7 +137,7 @@ export function SharedProjectPage({
             {group.done.length > 0 && (
                 <section data-mission-state="done">
                     <h2 className="mn_PjLabel">Done</h2>
-                    {group.done.map((mission) =>
+                    {visibleDone.map((mission) =>
                         row(
                             mission,
                             oneLine(mission.close_summary?.trim() ?? "") ||
@@ -94,7 +145,64 @@ export function SharedProjectPage({
                                 "Closed",
                         ),
                     )}
+                    {visibleDone.length < done.length && (
+                        <button type="button" onClick={() => setExpanded(true)}>
+                            Show {done.length - visibleDone.length} more
+                        </button>
+                    )}
                 </section>
+            )}
+            {menu && leave && (
+                <PopoverMenu
+                    at={menu}
+                    align="end"
+                    label="Project actions"
+                    anchor={trigger}
+                    items={[
+                        {
+                            label: "Stop seeing this project",
+                            destructive: true,
+                            onSelect: () => {
+                                setError(null);
+                                setConfirm(true);
+                            },
+                        },
+                    ]}
+                    onClose={(reason) => {
+                        setMenu(undefined);
+                        if (reason !== "outside") trigger.current?.focus();
+                    }}
+                />
+            )}
+            {confirm && leave && (
+                <ShareModal
+                    title="Stop seeing this project?"
+                    busy={busy}
+                    close={() => setConfirm(false)}
+                    footer={
+                        <>
+                            <button
+                                type="button"
+                                className="mn_ShareButton"
+                                disabled={busy}
+                                onClick={() => setConfirm(false)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="mn_ShareButton mn_ShareDanger"
+                                disabled={busy}
+                                onClick={() => void stop()}
+                            >
+                                Stop seeing this project
+                            </button>
+                        </>
+                    }
+                >
+                    <p>You’ll lose access to this project. Any missions shared with you one by one stay shared.</p>
+                    {error && <p role="alert">{error}</p>}
+                </ShareModal>
             )}
         </ProjectSectionFrame>
     );

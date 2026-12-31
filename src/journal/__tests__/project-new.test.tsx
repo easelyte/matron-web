@@ -172,7 +172,7 @@ describe("ProjectScreen", () => {
         click(byText('[role="menuitem"]', "Add a mission"));
         expect(text(".mn_Choice_title")).toEqual(["#201 Dense-row mock-ups", "#205 Retire the old status page"]);
         await act(async () => (document.querySelectorAll(".mn_Choice")[1] as HTMLElement).click());
-        expect(onAddMission).toHaveBeenCalledWith("ms_205");
+        expect(onAddMission).toHaveBeenCalledWith("ms_205", expect.objectContaining({ seen: [] }));
         expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
 
@@ -234,7 +234,7 @@ describe("ProjectScreen", () => {
         expect(text(".mn_Choice_title")).toEqual(["Visual refresh", "Release train"]);
         click(document.querySelector(".mn_Choice"));
         await act(async () => byText(".mn_PillButton_danger", "Merge").click());
-        expect(onMerge).toHaveBeenCalledWith("pj_refresh");
+        expect(onMerge).toHaveBeenCalledWith("pj_refresh", false, expect.objectContaining({ seen: [] }));
     });
 
     it("shows loading and retry instead of an empty mission list", () => {
@@ -584,7 +584,7 @@ describe("project summary", () => {
             expect(onOpenSection).toHaveBeenLastCalledWith(section);
         }
         click(container.querySelector('[aria-label="Project actions"]'));
-        click(byText('[role="menuitem"]', "Transfer ownership"));
+        click(byText('[role="menuitem"]', "Transfer ownership…"));
         expect(text(".mn_FootPanel")[0]).toContain("Sharing");
         expect(onTransfer).toHaveBeenCalledTimes(1);
     });
@@ -941,7 +941,7 @@ describe("project timeline reads", () => {
         await act(async () => {
             container.querySelector<HTMLButtonElement>('button[aria-label="Project actions"]')!.click();
         });
-        await act(async () => byText('[role="menuitem"]', "Transfer ownership").click());
+        await act(async () => byText('[role="menuitem"]', "Transfer ownership…").click());
         const dialog = document.querySelector('[role="dialog"]');
         expect(dialog?.querySelector("h2")?.textContent).toBe("Transfer ownership");
         expect(dialog?.textContent).toContain("Updating sharing…");
@@ -1204,4 +1204,149 @@ describe("project timeline reads", () => {
         click(container.querySelector('[title="launch-checklist.pdf"]'));
         expect(focus).toHaveBeenCalledWith("c-191", 6);
     });
+});
+
+it("dismisses New mission when creating is no longer available", () => {
+    const props = render({ onAddMission: jest.fn(), onCreateMission: jest.fn(), onCloseProject: jest.fn() });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Add a mission"));
+    click(byText('[role="dialog"] button', "New mission"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("New mission");
+    render({ ...props, onCreateMission: undefined });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("warns before retrying a merge into an accepted share with offers disabled", async () => {
+    const { detail, projects } = projectFixture(NOW);
+    const client = new MatronJournalClient();
+    const mergeProject = jest
+        .fn()
+        .mockRejectedValueOnce(
+            new JournalApiError("Conflict", 409, "conflict", undefined, { blocked_by: "shared_project" }),
+        )
+        .mockResolvedValue({ project: projects[1] });
+    Object.assign(client, { api: { mergeProject } });
+    jest.spyOn(client, "loadProjects").mockResolvedValue(undefined);
+    render({
+        detail,
+        projects,
+        onMerge: (id, confirmed, filing) => client.mergeTrackerProject(detail.project.id, id, confirmed, filing),
+    });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Merge into…"));
+    click(document.querySelector(".mn_Choice"));
+    await act(async () => byText('[role="dialog"] button', "Merge").click());
+    await act(async () => byText('[role="dialog"] button', "Merge").click());
+    expect(mergeProject.mock.lastCall?.[2]).toBe(true);
+});
+
+it("sends the sharing acknowledgements with a filing", async () => {
+    const client = new MatronJournalClient();
+    const patchMission = jest.fn().mockResolvedValue({});
+    Object.assign(client, { api: { patchMission } });
+    await client.moveTrackerMission("ms_sample", "pj_sample", { seen: ["ct_sam"], changed: jest.fn() });
+    expect(patchMission).toHaveBeenCalledWith(
+        "ms_sample",
+        { project: "pj_sample", shared_seen: ["ct_sam"] },
+        expect.any(String),
+    );
+});
+
+it("requires a fresh tap when a mission filing would expose it to a new recipient", async () => {
+    const client = new MatronJournalClient();
+    const patchMission = jest
+        .fn()
+        .mockRejectedValueOnce(
+            new JournalApiError("Conflict", 409, "shared_project", undefined, {
+                shared_with: [{ name: "Sam", contact_id: "ct_sam", level: "read" }],
+            }),
+        )
+        .mockResolvedValue({});
+    Object.assign(client, { api: { patchMission } });
+    render({ onAddMission: (id, share) => client.moveTrackerMission(id, "pj_sample", share) });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Add a mission"));
+    await act(async () => document.querySelector<HTMLButtonElement>(".mn_Choice")!.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sam will see this mission.");
+    expect(patchMission.mock.calls.map(([, body]) => body.shared_seen)).toEqual([[]]);
+    await act(async () => byText('[role="dialog"] button', "Add mission").click());
+    expect(patchMission.mock.calls.map(([, body]) => body.shared_seen)).toEqual([[], ["ct_sam"]]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("asks again with the current recipients when sharing changes during a merge", async () => {
+    const { detail, projects } = projectFixture(NOW);
+    const bob = { name: "bob", contact_id: "ct_bob", level: "read" } as const;
+    const maya = { name: "Maya", contact_id: "ct_maya", level: "contribute" } as const;
+    const target = { ...projects.find((project) => project.id === "pj_refresh")!, shared_with: [bob] };
+    const client = new MatronJournalClient();
+    const mergeProject = jest
+        .fn()
+        .mockRejectedValueOnce(
+            new JournalApiError("Sharing changed", 409, "shared_project", undefined, {
+                shared_with: [bob, maya],
+            }),
+        )
+        .mockResolvedValue({ project: target });
+    Object.assign(client, { api: { mergeProject } });
+    jest.spyOn(client, "loadProjects").mockResolvedValue(undefined);
+    render({
+        detail,
+        projects: projects.map((project) => (project.id === target.id ? target : project)),
+        onMerge: (id, confirmed, filing) => client.mergeTrackerProject(detail.project.id, id, confirmed, filing),
+    });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Merge into…"));
+    click(document.querySelector(".mn_Choice"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("bob can see eligible missions");
+    await act(async () => byText('[role="dialog"] button', "Merge").click());
+    expect(mergeProject).toHaveBeenCalledTimes(1);
+    expect(mergeProject).toHaveBeenLastCalledWith(detail.project.id, target.id, true, ["ct_bob"]);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("bob, Maya can see eligible missions");
+    await act(async () => byText('[role="dialog"] button', "Merge").click());
+    expect(mergeProject).toHaveBeenLastCalledWith(detail.project.id, target.id, true, ["ct_bob", "ct_maya"]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("can manage and stop an active project share with offers switched off", async () => {
+    const { detail } = projectFixture(NOW);
+    detail.project.shared_with = [{ name: "Sam", contact_id: "ct_sam", level: "contribute" }];
+    const client = new MatronJournalClient();
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: false });
+    jest.spyOn(client, "fetchTimelineProject").mockRejectedValue(new Error("offline"));
+    const reads = jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [
+            {
+                id: "gr_sam",
+                direction: "out",
+                subject_kind: "project",
+                level: "contribute",
+                state: "active",
+                contact_id: "ct_sam",
+                grantee: { name: "Sam" },
+            },
+        ],
+    });
+    jest.spyOn(client, "listGrants").mockResolvedValue([]);
+    const lower = jest
+        .spyOn(client, "changeMissionShare")
+        .mockImplementation(async () => (await client.projectShares(detail.project.id)).grants[0]);
+    const stop = jest.spyOn(client, "removeMissionShare").mockImplementation(async () => {
+        reads.mockResolvedValue({ grants: [] });
+    });
+    const { ShareSurface } = await import("../new/sharing/entry");
+    await ShareSurface.preload();
+    await act(async () => root.render(<ProjectMount client={client} detail={detail} onBack={jest.fn()} />));
+    click(container.querySelector('[aria-label="Project actions"]'));
+    await act(async () => byText('[role="menuitem"]', "Share…").click());
+    const dialog = '[role="dialog"]';
+    expect(text(`${dialog} button`)).not.toContain("Share");
+    click(document.querySelector(`${dialog} [aria-label="More for Sam"]`));
+    await act(async () => byText('[role="menuitemradio"]', "Viewer").click());
+    expect(lower).toHaveBeenCalledWith(detail.project.id, "gr_sam", "read", "project");
+    click(document.querySelector(`${dialog} [aria-label="More for Sam"]`));
+    click(byText('[role="menuitem"]', "Stop sharing"));
+    await act(async () => byText(`${dialog} button`, "Stop sharing").click());
+    expect(stop).toHaveBeenCalledWith(detail.project.id, "gr_sam", "project");
+    expect(document.querySelector(dialog)?.textContent).toContain("Not shared");
 });

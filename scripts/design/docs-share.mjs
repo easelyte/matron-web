@@ -113,7 +113,7 @@ try {
             const shareClose = sheet.getByRole("button", { name: "Close", exact: true });
             const closeBox = await shareClose.boundingBox();
             const titleBox = await sheet.getByRole("heading").boundingBox();
-            assert.equal(closeBox.height, phone ? 44 : 32);
+            assert.equal(closeBox.height, phone ? 44 : 24);
             assert.ok(Math.abs(closeBox.y + closeBox.height / 2 - titleBox.y - titleBox.height / 2) <= 1);
             await shot("share");
             await sheet.getByRole("button", { name: "Share", exact: true }).click();

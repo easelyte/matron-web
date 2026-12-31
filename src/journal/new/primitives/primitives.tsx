@@ -75,7 +75,7 @@ export function PillButton({
     variant = "filled",
     className,
     ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+}: React.ComponentPropsWithRef<"button"> & {
     variant?: "filled" | "outline" | "recommended";
 }): React.ReactElement {
     return <button type="button" className={cx("mn_PillButton", `mn_PillButton_${variant}`, className)} {...props} />;
