@@ -28,7 +28,7 @@ import {
     type DocWords,
     type PeopleDocs,
 } from "./people-docs";
-import { AskCard, askCards, askError, isTheirs, useAnswerAsks } from "./people-asks";
+import { AskCard, askCards, askError, drawnShorter, isTheirs, useAnswerAsks } from "./people-asks";
 import { boxBackToOwn, boxWritesTo, carriedFiles } from "./people-send";
 import { OwnAnswer, usedWords } from "./people-own-answer";
 import { placeTurns, sessionTurns, useOwnSession, withOwnAgent } from "./people-session";
@@ -686,7 +686,16 @@ export function PeopleScreen({
         [state.events],
     );
 
-    const answerAsks = useAnswerAsks(send, applyChat);
+    // One whose words are not all drawn is read on a card first.
+    const [picked, setPicked] = useState<number>();
+    const applyAnswer = useCallback(
+        (after: PeopleChat) => {
+            setPicked(undefined);
+            applyChat(after);
+        },
+        [applyChat],
+    );
+    const answerAsks = useAnswerAsks(send, applyAnswer);
     const canAsk = hasSession && enabled && current.state === "open";
     const menu = useRowContextMenu<JournalEvent>();
     const { rowHandlers } = menu;
@@ -912,6 +921,7 @@ export function PeopleScreen({
         const cards = askCards(
             current,
             hasSession ? state.events.filter((event) => shows(event) && !foldKind(event)) : [],
+            canAsk ? picked : undefined,
         );
         return {
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
@@ -993,6 +1003,7 @@ export function PeopleScreen({
         skin,
         state.events,
         canAsk,
+        picked,
         answerAsks,
         rowHandlers,
     ]);
@@ -1144,14 +1155,20 @@ export function PeopleScreen({
                 <EventRowMenu
                     menu={menu}
                     newLook
-                    first={{
-                        label: `Let ${ownAgentName(current)} do this`,
-                        icon: <CheckIcon aria-hidden />,
-                        run: ({ seq }) =>
-                            void answerAsks([seq], "yes").catch((error: unknown) =>
-                                feedback?.({ message: askError(error, current), failed: true }),
-                            ),
-                    }}
+                    first={
+                        current.level === "strict"
+                            ? undefined
+                            : {
+                                  label: `Let ${ownAgentName(current)} do this`,
+                                  icon: <CheckIcon aria-hidden />,
+                                  run: (event) => {
+                                      if (drawnShorter(event)) return setPicked(event.seq);
+                                      void answerAsks([event.seq], "yes").catch((error: unknown) =>
+                                          feedback?.({ message: askError(error, current), failed: true }),
+                                      );
+                                  },
+                              }
+                    }
                 />
             )}
             {canAttach && attaching && (
