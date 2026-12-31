@@ -84,6 +84,44 @@ const PHONE_ROLES = {
     makeLink: { w: 78, font: "13px" },
     removeTitle: { font: "15px", line: "19.5px" },
 };
+// One size per kind of thing across Settings (design:settings-sizes), over the prototype here too:
+// buttons are 28px with the button radius, a row pads like every other Settings row and takes
+// the body line height, and the notes under a name are 12px.
+const SETTINGS_SIZES = {
+    phone: {
+        contact: { h: 67.78125, pad: "6px 12px", line: "18.2px" },
+        pending: { h: 67.78125 },
+        name: { line: "18.2px" },
+        address: { line: "16.8px" },
+        avatar: { line: "19.6px" },
+        note: { font: "12px" },
+        statusLine: { h: 16.8, line: "16.8px" },
+        more: { w: 28, h: 28, rad: "8px" },
+        invite: { h: 48.984375, pad: "6px 12px" },
+        withdraw: { h: 28 },
+        add: { pad: "6px 12px", line: "18.2px" },
+        addNote: { line: "16.8px" },
+        makeLink: { h: 28 },
+        heading: { h: 40.390625, font: "11px" },
+        empty: { pad: "16px 12px" },
+        retry: { h: 28 },
+    },
+    wide: {
+        contact: { h: 47.59375, line: "16.8px" },
+        pending: { h: 66.390625 },
+        name: { line: "16.8px" },
+        avatar: { line: "16.8px" },
+        note: { font: "12px" },
+        more: { w: 28, h: 28, rad: "8px" },
+        invite: { h: 47.59375 },
+        withdraw: { rad: "8px" },
+        add: { h: 47.59375, line: "16.8px" },
+        addNote: { font: "12px", line: "16.8px" },
+        makeLink: { rad: "8px" },
+        heading: { h: 33.796875 },
+        retry: { h: 28, font: "13px", pad: "0px 12px" },
+    },
+};
 async function compare(page, key, names) {
     const expected = reference[key];
     const phone = key.startsWith("390-");
@@ -114,13 +152,15 @@ async function compare(page, key, names) {
             check(
                 `${key} ${name} ${field}`,
                 measured[field],
-                phone && PHONE_ROLES[name]?.[field] !== undefined
-                    ? PHONE_ROLES[name][field]
-                    : name === "removeTitle" && field === "font"
-                      ? "16px"
-                      : name === "removeTitle" && field === "line"
-                        ? "22px"
-                        : value,
+                SETTINGS_SIZES[phone ? "phone" : "wide"][name]?.[field] !== undefined
+                    ? SETTINGS_SIZES[phone ? "phone" : "wide"][name][field]
+                    : phone && PHONE_ROLES[name]?.[field] !== undefined
+                      ? PHONE_ROLES[name][field]
+                      : name === "removeTitle" && field === "font"
+                        ? "16px"
+                        : name === "removeTitle" && field === "line"
+                          ? "22px"
+                          : value,
             );
     }
 }

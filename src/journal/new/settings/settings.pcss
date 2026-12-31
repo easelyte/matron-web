@@ -1132,7 +1132,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Rows, navigation, search results and Sign out on phones: the 13px body of a secondary screen
-   (type roles, docs/design-tokens.md). Selects stay 16 so iOS does not zoom on focus. */
+   (type roles, docs/design-tokens.md). */
 @media (max-width: 599.9px) {
     [data-look="new"] .mn_Settings .mj_SettingsSheet_row,
     [data-look="new"] .mn_Settings :is(.mn_SetNav_item, .mn_SetResult, .mn_SetSignOut) {
@@ -1143,4 +1143,9 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_Settings .mn_SetResult {
         min-height: var(--matron-height-glass);
     }
+}
+
+/* The line as high as a button puts the text a whole number of pixels down it: otherwise where the row happens to sit rounds one button's text up and its neighbour's down. */
+[data-look="new"] .mn_Settings :is(.mj_SettingsSheet_rowButton, .mn_SetButton, .mn_People_button, .mn_PillButton) {
+    line-height: var(--matron-height-button);
 }

@@ -14,7 +14,9 @@ Please see LICENSE files in the repository root for full details.
  *   - controls end on one right edge, rows start on one left edge, pad alike and are as high
  *     as each other where they hold two lines; a row's chevron ends on that edge with its
  *     drawn stroke, not its box;
- *   - buttons and dropdowns centre their text the same way (flex), to within half a pixel;
+ *   - buttons and dropdowns centre their text the same way (flex), to within half a pixel, and
+ *     the text starts a whole pixel below the control, so no row position rounds one up and its
+ *     neighbour down;
  *   - on a phone a page with one caption does not show it when the header already says it.
  *
  *   node scripts/design/settings-sizes.mjs [--table=out.json] [--shots=dir]
@@ -84,7 +86,7 @@ const collect = (exceptions) => {
             const range = document.createRange();
             range.selectNodeContents(node);
             const t = range.getBoundingClientRect();
-            return round(t.top + t.height / 2 - (r.top + r.height / 2));
+            return { middle: round(t.top + t.height / 2 - (r.top + r.height / 2)), top: t.top - r.top };
         }
         return null;
     };
@@ -112,7 +114,11 @@ const collect = (exceptions) => {
             weight: ["button", "dropdown"].includes(kind) ? s.fontWeight : "",
             radius: ["button", "dropdown"].includes(kind) ? s.borderRadius : "",
             w: round(r.width),
-            drop: ["button", "dropdown"].includes(kind) ? drop(e, r) : null,
+            drop: ["button", "dropdown"].includes(kind) ? (drop(e, r)?.middle ?? null) : null,
+            split:
+                ["button", "dropdown"].includes(kind) &&
+                Math.abs((drop(e, r)?.top ?? 0) % 1) > 0.05 &&
+                `${drop(e, r).top} lh ${s.lineHeight} h ${r.height}`,
             uncentred:
                 ["button", "dropdown"].includes(kind) && !(s.display.endsWith("flex") && s.alignItems === "center"),
             right: round(r.right),
@@ -310,6 +316,10 @@ for (const [width, height] of [
                 `${at}: text centring: ${Math.min(...drops)} to ${Math.max(...drops)}; not flex-centred: ${uncentred.slice(0, 6).join("; ")}`,
             );
         checks++;
+        const split = controls.filter((c) => c.split).map((c) => `${c.group}/${c.name} ${c.split}`);
+        checks++;
+        if (split.length)
+            failures.push(`${at}: text between pixels: ${split.slice(0, 6).join("; ")} (${split.length})`);
         const twice = pages.flatMap((p) => p.twice);
         if (twice.length) failures.push(`${at}: page named twice: ${twice.join(", ")}`);
         check("search font size", [...of(["search"], "font"), { value: pages[0].body, where: "body" }]);
