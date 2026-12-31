@@ -1527,13 +1527,13 @@ export class MatronJournalClient {
         if (this.loggingOut) return;
         this.sessionGen += 1;
         this.loggingOut = true;
+        this.globalSearchAbort?.abort();
+        this.globalSearchAbort = undefined;
         this.emit();
     }
 
     public async logout(message?: string): Promise<void> {
         this.beginLogout();
-        this.globalSearchAbort?.abort();
-        this.globalSearchAbort = undefined;
         this.waitingAnswers?.clear();
         this.peopleReplay?.controller.abort();
         this.peopleReplay = undefined;
@@ -3996,8 +3996,8 @@ export class MatronJournalClient {
         return this.api.answerGrant(grantId, answer, signal);
     }
 
-    public listGrants(): Promise<Grant[]> {
-        return this.deviceAdminApi().grants();
+    public listGrants(direction?: "in"): Promise<Grant[]> {
+        return this.deviceAdminApi().grants(direction);
     }
 
     public shareSubject(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {
@@ -4008,12 +4008,21 @@ export class MatronJournalClient {
         return this.deviceAdminApi().subjectShares(kind, id);
     }
 
-    public changeMissionShare(id: string, grant: string, level: "read" | "contribute"): Promise<Grant> {
-        return this.deviceAdminApi().changeMissionShare(id, grant, level);
+    public projectShares(id: string) {
+        return this.deviceAdminApi().subjectShareDetails("project", id);
     }
 
-    public removeMissionShare(id: string, grant: string): Promise<void> {
-        return this.deviceAdminApi().removeMissionShare(id, grant);
+    public changeMissionShare(
+        id: string,
+        grant: string,
+        level: "read" | "contribute",
+        kind?: "project",
+    ): Promise<Grant> {
+        return this.deviceAdminApi().changeMissionShare(id, grant, level, kind);
+    }
+
+    public removeMissionShare(id: string, grant: string, kind?: "project"): Promise<void> {
+        return this.deviceAdminApi().removeMissionShare(id, grant, kind);
     }
 
     public revokeGrant(id: string): Promise<void> {
@@ -7274,15 +7283,36 @@ export class MatronJournalClient {
         return this.patchTrackerMission(id, fields);
     }
 
+    public keepMissionOut(id: string, kept_out: boolean, share?: import("./types").FilingShare) {
+        return this.patchTrackerMission(id, { kept_out, ...(share && { shared_seen: share.seen }) }, share);
+    }
+
+    public async createProjectMission(
+        project: Project,
+        title: string,
+        convoId: string,
+        key: string,
+        share?: import("./types").FilingShare,
+    ): Promise<string | null> {
+        const api = this.api;
+        const { createProjectMission } = await import("./new/project/create-mission");
+        return createProjectMission(this, this.api === api ? api : undefined, project, title, convoId, key, share);
+    }
+
     private async patchTrackerMission(
         id: number | string,
-        fields: FactsPatch & { title?: string; body?: string },
+        fields: Parameters<JournalApi["patchMission"]>[1],
+        share?: import("./types").FilingShare,
     ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         try {
             await api.patchMission(id, fields, crypto.randomUUID());
         } catch (error) {
+            if (share) {
+                const { filingConflict } = await import("./new/project/filing-error");
+                if (filingConflict(error, share)) return "";
+            }
             return errorMessage(error);
         }
         if (this.api !== api) return null;
@@ -7334,13 +7364,22 @@ export class MatronJournalClient {
      * and the open project page (which it may just have left). Resolves to why it did not move, for
      * the sheet (which stays open over the pane's banner) to show, or null once moved.
      */
-    public async moveTrackerMission(missionId: string, projectId: string): Promise<string | null> {
+    public async moveTrackerMission(
+        missionId: string,
+        projectId: string,
+        share?: import("./types").FilingShare,
+    ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         try {
-            await api.patchMission(missionId, { project: projectId }, crypto.randomUUID());
+            await api.patchMission(
+                missionId,
+                { project: projectId, ...(share && { shared_seen: share.seen }) },
+                crypto.randomUUID(),
+            );
         } catch (error) {
-            return projectFilingFailure(error, "move");
+            const { filingConflict, projectFilingFailure } = await import("./new/project/filing-error");
+            return filingConflict(error, share) ? "" : projectFilingFailure(error, "move");
         }
         if (this.api !== api) return null;
         await Promise.all([
@@ -7359,15 +7398,21 @@ export class MatronJournalClient {
      * only the Coordinator. Resolves to why it did not merge, for the sheet to show (the page
      * stays), or null once merged.
      */
-    public async mergeTrackerProject(sourceId: string, intoId: string): Promise<string | null> {
+    public async mergeTrackerProject(
+        sourceId: string,
+        intoId: string,
+        confirmShared?: boolean,
+        share?: import("./types").FilingShare,
+    ): Promise<string | null> {
         const api = this.api;
         if (!api) return "Not signed in.";
         if (sourceId === intoId) return "A project cannot merge into itself.";
         let into: Project;
         try {
-            ({ project: into } = await api.mergeProject(sourceId, intoId));
+            ({ project: into } = await api.mergeProject(sourceId, intoId, confirmShared, share?.seen));
         } catch (error) {
-            return projectFilingFailure(error, "merge");
+            const { filingConflict, projectFilingFailure } = await import("./new/project/filing-error");
+            return filingConflict(error, share) ? "" : projectFilingFailure(error, "merge");
         }
         if (this.api !== api) return null;
         const shown = this.state.trackerProject?.project;
@@ -8551,6 +8596,7 @@ export class MatronJournalClient {
             features: hello?.features,
             ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
             docsEnabled: flags.docs === true,
+            projectShareEnabled: flags.project_share_v1 === true,
             docsShareEnabled: flags.docs_share_v1 === true,
             docsEditEnabled: flags.docs_edit_v1 === true,
             googleDocsEnabled: flags.google_docs_share_v1 === true,
@@ -9545,30 +9591,6 @@ export function sanitizeBriefingLatest(raw: unknown): BriefingLatest {
         next_refresh_at: finite(value.next_refresh_at) ?? null,
         has_coordinator: value.has_coordinator === true,
     };
-}
-
-/**
- * Why a filing write (move a mission, merge projects) did not happen, in the user's words where
- * the journal says why: a closed project on either end, or a merge only the user or the
- * Coordinator may make. Anything else is the ordinary error message.
- */
-export function projectFilingFailure(error: unknown, write: "move" | "merge"): string {
-    if (error instanceof JournalApiError) {
-        const blockedBy = error.body?.blocked_by;
-        if (error.status === 409 && (blockedBy === "project_closed" || blockedBy === "into_closed")) {
-            return "That project is closed, so nothing can move into it.";
-        }
-        // `closed` names the row the write addresses: the mission on a move, the source on a merge.
-        if (error.status === 409 && blockedBy === "closed") {
-            return write === "move"
-                ? "This mission is closed, so it stays where it is."
-                : "This project is already closed.";
-        }
-        if (error.status === 403 && error.body?.detail === "not_coordinator") {
-            return "Only you or your Coordinator can merge projects.";
-        }
-    }
-    return errorMessage(error);
 }
 
 /** A `/coordinator` body's `convo_id`: the id, null for none, undefined when it says nothing. */

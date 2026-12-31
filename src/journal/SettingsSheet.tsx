@@ -34,6 +34,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { remembersLastChoices, setRememberLastChoices } from "./new-session";
 import { usePinSuccessorHint } from "./pin-successor-hint";
 import { EFFORT_CHOICES } from "./status";
 import type { MatronJournalClient } from "./client";
@@ -172,6 +173,7 @@ function NewChatDefaults({
 }): React.ReactElement {
     const session = useSyncExternalStore(client.subscribe, () => client.getSnapshot().session);
     const [offerPinSuccessor, setOfferPinSuccessor] = usePinSuccessorHint(session);
+    const [, refreshRemember] = useState(0);
     const defaults: DefaultsState | undefined = useSyncExternalStore(
         client.subscribe,
         () => client.getSnapshot().defaults,
@@ -243,24 +245,44 @@ function NewChatDefaults({
                 </>
             )}
             <div className="mj_SettingsSheet_rows">
-                <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                    <span className="mj_SettingsSheet_switchText">
-                        <span id="mj-settings-pin-successor">Offer to move pins to a new session</span>
-                        <span id="mj-settings-pin-successor-help" className="mj_SettingsSheet_help">
-                            Show a suggestion when a pinned chat has a new session.
+                {[
+                    {
+                        id: "pin-successor-hint",
+                        label: "Offer to move pins to a new session",
+                        caption: "Show a suggestion when a pinned chat has a new session.",
+                        checked: offerPinSuccessor,
+                        change: setOfferPinSuccessor,
+                    },
+                    {
+                        id: "remember-last-choices",
+                        label: "Remember my last choices",
+                        caption: "New chat starts with the folder, agent and model you last used on each box.",
+                        checked: remembersLastChoices(session),
+                        change: (enabled: boolean) => {
+                            if (session) setRememberLastChoices(session, enabled);
+                            refreshRemember((version) => version + 1);
+                        },
+                    },
+                ].map(({ id, label, caption, checked, change }) => (
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow" key={id}>
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id={id}>{label}</span>
+                            <span id={`${id}-help`} className="mj_SettingsSheet_help">
+                                {caption}
+                            </span>
                         </span>
-                    </span>
-                    <button
-                        type="button"
-                        role="switch"
-                        className="mj_SettingsSheet_switch"
-                        data-setting="pin-successor-hint"
-                        aria-checked={offerPinSuccessor}
-                        aria-labelledby="mj-settings-pin-successor"
-                        aria-describedby="mj-settings-pin-successor-help"
-                        onClick={() => setOfferPinSuccessor(!offerPinSuccessor)}
-                    />
-                </div>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting={id}
+                            aria-checked={checked}
+                            aria-labelledby={id}
+                            aria-describedby={`${id}-help`}
+                            onClick={() => change(!checked)}
+                        />
+                    </div>
+                ))}
             </div>
         </section>
     );

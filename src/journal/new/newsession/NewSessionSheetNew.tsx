@@ -32,7 +32,13 @@ import { wakeUntilAnswer, type RowWake } from "../../box-wake";
 import { type MatronJournalClient } from "../../client";
 import { CheckIcon, CloseIcon } from "../../icons";
 import { lookAttribute } from "../../look";
-import { type AgentKind, readRememberedDefaults, type SessionOptions } from "../../new-session";
+import {
+    type AgentKind,
+    readLastChoices,
+    readRememberedDefaults,
+    type SessionOptions,
+    writeLastChoices,
+} from "../../new-session";
 import { openStarted } from "../../new-session-ui";
 import { effectiveStatus } from "../../ops/model";
 import { type BoxDefaults, type DeviceDTO } from "../../types";
@@ -85,7 +91,7 @@ type Options =
     | { step: "none" }
     | { step: "loading"; box: DeviceDTO }
     | { step: "error"; box: DeviceDTO }
-    | { step: "form"; box: DeviceDTO; options: SessionOptions };
+    | { step: "form"; box: DeviceDTO; options: SessionOptions; defaultFolder?: string };
 
 /** What the sheet has learnt about a box since it opened: up (it answered) or down (unreachable). */
 type Mark = { up: boolean; at: number };
@@ -158,7 +164,7 @@ function ModelPick({
     const [at, setAt] = useState<{ x: number; y: number } | null>(null);
     const button = useRef<HTMLButtonElement>(null);
     const choices = [
-        ...(options.defaultModel ? [] : [{ value: "", label: "Default" }]),
+        ...(options.defaultModel && value ? [] : [{ value: "", label: "Default" }]),
         ...options.models.map((option) => ({
             value: option.value,
             label: option.value === options.defaultModel ? `${option.label} (box default)` : option.label,
@@ -301,26 +307,35 @@ export function NewSessionSheetNew({
             client.sessionOptions(box.device_id).then(
                 (offer) => {
                     if (!mountedRef.current || request !== requestRef.current) return;
-                    const remembered = readRememberedDefaults(box.device_id);
-                    const preferredFolder = remembered?.folder ?? offer.defaultFolder;
+                    const defaults = readRememberedDefaults(box.device_id);
+                    const last = readLastChoices(client.getSnapshot().session, box.device_id);
+                    const defaultFolder = defaults?.folder || offer.defaultFolder;
+                    const prunePick = (choices: SessionOptions["models"], value?: string): string | undefined =>
+                        value === "" || choices.some((option) => option.value === value) ? value : undefined;
                     setFolder(
-                        preferredFolder && offer.folders.some((entry) => entry.path === preferredFolder)
-                            ? preferredFolder
-                            : (offer.folders[0]?.path ?? ""),
+                        [last?.folder, defaultFolder].find((path) =>
+                            offer.folders.some((entry) => entry.path === path),
+                        ) ??
+                            offer.folders[0]?.path ??
+                            "",
                     );
-                    const preferredAgent = remembered?.agent ?? offer.defaultAgent ?? "claude";
-                    setAgent(offer.agents.includes(preferredAgent) ? preferredAgent : offer.agents[0]);
-                    const rememberedModel =
-                        remembered?.model && offer.models.some((option) => option.value === remembered.model)
-                            ? remembered.model
-                            : undefined;
-                    setModel(rememberedModel ?? offer.defaultModel ?? "");
+                    setAgent(
+                        [last?.agent, defaults?.agent ?? offer.defaultAgent ?? "claude"].find(
+                            (agent) => agent && offer.agents.includes(agent),
+                        ) ?? offer.agents[0],
+                    );
+                    setModel(
+                        prunePick(offer.models, last?.model) ??
+                            (last?.model === "default"
+                                ? ""
+                                : (prunePick(offer.models, defaults?.model || undefined) ?? offer.defaultModel ?? "")),
+                    );
                     setEffort(
-                        remembered?.effort && offer.effortOptions.some((option) => option.value === remembered.effort)
-                            ? remembered.effort
-                            : "",
+                        prunePick(offer.effortOptions, last?.effort) ??
+                            prunePick(offer.effortOptions, defaults?.effort) ??
+                            "",
                     );
-                    setOptions({ step: "form", box, options: offer });
+                    setOptions({ step: "form", box, options: offer, defaultFolder });
                 },
                 (failure: unknown) => {
                     if (!mountedRef.current || request !== requestRef.current) return;
@@ -389,11 +404,6 @@ export function NewSessionSheetNew({
     const form = options.step === "form" ? options : undefined;
     const codex = agent === "codex";
     const locked = starting;
-    const defaultTagFolder = useMemo(() => {
-        if (!form) return undefined;
-        return readRememberedDefaults(form.box.device_id)?.folder ?? form.options.defaultFolder;
-    }, [form]);
-
     const boxes = useMemo(() => {
         if (roster.step !== "ready") return [];
         const defaults = new Map<number, BoxDefaults>(
@@ -436,11 +446,20 @@ export function NewSessionSheetNew({
         };
         const picks = JSON.stringify([box, workdir, withBrowser, choice.agent, choice.model, choice.effort]);
         if (intentRef.current?.picks !== picks) intentRef.current = { key: crypto.randomUUID(), picks };
+        const session = client.getSnapshot().session;
         const outcome = await client.startSessionRpc(box, workdir, withBrowser, {
             ...choice,
             idempotencyKey: intentRef.current.key,
         });
         if (outcome.kind === "created") {
+            if (client.getSnapshot().session === session) {
+                writeLastChoices(session, box, {
+                    folder: workdir,
+                    agent,
+                    model: codex ? undefined : model,
+                    effort: codex ? undefined : effort,
+                });
+            }
             // Runs even if the sheet is already gone: the session exists, the task must follow it.
             void openStarted(client, outcome.convoId, task);
             if (mountedRef.current) close(true);
@@ -645,7 +664,7 @@ export function NewSessionSheetNew({
                                             >
                                                 <FolderIcon />
                                                 <span className="mn_Ns_path">{entry.path}</span>
-                                                {entry.path === defaultTagFolder && (
+                                                {entry.path === form.defaultFolder && (
                                                     <span className="mn_Ns_tag mn_Ns_tag_default">default</span>
                                                 )}
                                                 <span className="mn_Ns_trail">

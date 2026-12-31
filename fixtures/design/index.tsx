@@ -467,19 +467,22 @@ const BOX_PICTURE = "fixture-box-picture";
 
 function stubClient(client: MatronJournalClient): void {
     // Sharing uses only fixture contacts/grants. The default is an empty list in other checks.
-    const contacts: Contact[] = ["alice", "bob", "carol"].map((name, i) => ({
-        id: "ct_" + name,
-        address: i === 1 ? name + "@example.test" : name,
-        peer_user: name,
-        display_name: name,
-        state: "active",
-        accepted_at: 3 - i,
-    }));
+    const projectSharing = params.has("project-sharing");
+    const contacts: Contact[] = (projectSharing ? ["Sam", "Priya", "Maya"] : ["alice", "bob", "carol"]).map(
+        (name, i) => ({
+            id: "ct_" + name,
+            address: i === 1 ? name + "@example.test" : name,
+            peer_user: name,
+            display_name: name,
+            state: "active",
+            accepted_at: 3 - i,
+        }),
+    );
     const fixtureGrant = (name: string, level: Grant["level"], state: Grant["state"]): Grant => ({
         id: "gr_" + name,
         contact_id: "ct_" + name,
         direction: "out",
-        subject_kind: "mission",
+        subject_kind: projectSharing ? "project" : "mission",
         level,
         state,
         grantee: { name, address: contacts.find((c) => c.peer_user === name)?.address },
@@ -494,6 +497,18 @@ function stubClient(client: MatronJournalClient): void {
             : params.get("share-fixture") === "remote"
               ? [fixtureGrant("bob", "contribute", "active")]
               : [];
+    if (params.get("project-sharing") === "shared") {
+        const grant = fixtureGrant("Sam", "read", "active");
+        if (params.has("long-share-name") && grant.grantee) grant.grantee.name = "Sam".repeat(75);
+        grants = [grant];
+    }
+    client.projectShares = async () => ({
+        grants: grants.filter((row) => row.subject_kind === "project"),
+        preview: { missions: 12, finished: 5, kept_out: 2 },
+    });
+    client.listGrants = async () => grants;
+    client.createProjectMission = async () => null;
+    client.keepMissionOut = async () => null;
     let sessions: SessionShare[] = [];
     client.listSubjectShares = async (kind) => grants.filter((row) => row.subject_kind === kind);
     client.listSessionShares = async () => sessions;
@@ -505,7 +520,7 @@ function stubClient(client: MatronJournalClient): void {
         }
         return client.getSnapshot().conversations.map((c) => c.id);
     };
-    if (params.has("share-fixture")) {
+    if (projectSharing || params.has("share-fixture")) {
         client.listContacts = async () => contacts;
         client.shareSubject = async (kind, _id, body) => {
             const row = { ...fixtureGrant(body.contact.replace("ct_", ""), body.level, "pending"), subject_kind: kind };
@@ -920,11 +935,11 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         pendingMessages: [],
         connection: "online",
     };
+    if (params.has("project-sharing")) state.projectShareEnabled = true;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    // The Projects sidebar stands beside the mission and project pages too.
     const timeline = timelineFixture(now);
     const timelineStub = client as unknown as Record<string, unknown>;
     // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
@@ -940,6 +955,31 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     // Shared with you: none unless asked for.
     const sharedParam = params.get("shared");
     const shares = sharedParam === "legacy" ? legacySharedFixture(now) : sharedParam ? sharedFixture(now) : [];
+    if (sharedParam === "project") {
+        state.projectShareEnabled = true;
+        const mission = shares[0];
+        client.listGrants = async () => [
+            {
+                id: "gr_project",
+                subject_kind: "project",
+                direction: "in",
+                state: "active",
+                level: "contribute",
+                owner: mission.owner,
+                project: mission.owner_project!,
+            },
+            {
+                id: "gr_empty",
+                subject_kind: "project",
+                direction: "in",
+                state: "active",
+                level: "contribute",
+                owner: { name: "Sam", user_id: 22 },
+                project: { id: "pj_empty", num: 23, title: "Release checklist" },
+            },
+        ];
+        client.revokeGrant = async () => undefined;
+    }
     client.fetchSharedMissions = async () => {
         if (sharedParam === "error") throw new JournalApiError("Bad request", 400);
         return shares;
@@ -962,6 +1002,12 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        if (params.has("project-sharing")) {
+            state.projectShareEnabled = true;
+            state.conversations = [{ id: "chat-example", title: "Plan the release" } as Conversation];
+            project.detail.project.shared_with =
+                params.get("project-sharing") === "shared" ? [{ name: "Sam", level: "read" }] : [];
+        }
         if (params.has("psuggestions")) {
             state.features = { project_suggestions_v1: true };
             state.session = { ...SESSION, serverUrl: window.location.origin };
@@ -1150,6 +1196,15 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
+        if (params.get("project-sharing") === "kept-out") {
+            detail.mission.kept_out = true;
+            const source = others.find((row) => row.id === detail.mission.project_id);
+            if (source)
+                source.shared_with = [
+                    { name: "Sam", contact_id: "ct_sam", level: "read" },
+                    { name: "Priya", contact_id: "ct_priya", level: "contribute" },
+                ];
+        }
         if (params.has("missionDocs")) {
             state.docsEnabled = true;
             state.session = { ...SESSION, serverUrl: window.location.origin };
@@ -3814,7 +3869,21 @@ async function mountScreen(): Promise<void> {
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     Object.assign(state, approvalSetupFixture(approvalSetupMode, SESSION));
-    tracker.inboxItems = inboxItems;
+    if (params.get("project-sharing") === "offer" && open[0]) {
+        state.projectShareEnabled = true;
+        Object.assign(open[0], {
+            consent: "share",
+            title: "Sam wants to share the whole project “Release checklist” with you.",
+            body: "Sam wants to share the whole project “Release checklist” with you.\n\nYou will see its 12 missions, and new ones as they are added.",
+            latest_message: "You will see its 12 missions, and new ones as they are added.",
+            actions: ["Accept", "Decline"],
+            mission_id: null,
+            mission_num: null,
+            origin_device_id: undefined,
+            comment_count: 0,
+        });
+    }
+    tracker.inboxItems = params.get("project-sharing") === "offer" ? open.slice(0, 1) : inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
     tracker.missions = data.missions.map((m) => ({
         id: `ms_${m.number}`,
