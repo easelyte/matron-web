@@ -203,20 +203,22 @@ describe("Settings → People chats", () => {
         expect(group().textContent).toContain("For chats with Priya and Ana.");
     });
 
-    it("turns the options off when nobody is covered", async () => {
+    const nobody = "Nobody you chat with is on a server you trust yet, so every chat is Strict.";
+    const onlyTheSentence = (): void => {
+        expect(group().querySelector(".mj_SettingsSheet_group")!.textContent).toBe(`People chats${nobody}`);
+        expect(group().querySelector("input, select, button")).toBeNull();
+    };
+
+    it("says only that every chat is strict when nobody is covered", async () => {
         journal = answer(CAREFUL, []);
         await openPage();
-        expect(group().textContent).toContain(
-            "Nobody you chat with is on a server you trust yet, so every chat is Strict.",
-        );
-        for (const value of ["open", "careful", "strict"]) expect(radio(value).disabled).toBe(true);
-        expect(adjust().disabled).toBe(true);
+        onlyTheSentence();
     });
 
-    it("turns the rows off too when the last covered contact goes while they are open", async () => {
+    it("takes the options away when the last covered contact goes while they are open", async () => {
         await openPage();
         await act(async () => adjust().click());
         await act(async () => internal().handleFrame({ kind: "control", op: "settings", settings: answer(OPEN, []) }));
-        for (const key of ["own", "theirs", "posts"] as const) expect(select(key).disabled).toBe(true);
+        onlyTheSentence();
     });
 });

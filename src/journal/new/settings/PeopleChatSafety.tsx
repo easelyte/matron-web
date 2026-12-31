@@ -93,23 +93,31 @@ export function PeopleChatSafety({ client }: { client: MatronJournalClient }): R
     if (!mix) return null;
     const save = (next: PeopleChatMix): void => void client.patchUserSettings({ people_chat: next });
     const names = peopleChatNames(covered ?? []);
-    const off = !names;
     const level = levelOf(mix);
     const choices =
         level === "custom"
             ? [...LEVELS, { value: "custom", label: "Custom", help: "Your own mix, set below.", mix }]
             : LEVELS;
     const titleId = "mj-settings-people-chats";
+    const title = (
+        <h3 id={titleId} className="mj_SettingsSheet_groupTitle">
+            People chats
+        </h3>
+    );
+    if (!names) {
+        return (
+            <section className="mj_SettingsSheet_group" aria-labelledby={titleId}>
+                {title}
+                <p className="mj_SettingsSheet_help">
+                    Nobody you chat with is on a server you trust yet, so every chat is Strict.
+                </p>
+            </section>
+        );
+    }
     return (
         <section className="mj_SettingsSheet_group" aria-labelledby={titleId}>
-            <h3 id={titleId} className="mj_SettingsSheet_groupTitle">
-                People chats
-            </h3>
-            <p className="mj_SettingsSheet_help">
-                {names
-                    ? `For chats with ${names}. With anyone else, it's always Strict.`
-                    : "Nobody you chat with is on a server you trust yet, so every chat is Strict."}
-            </p>
+            {title}
+            <p className="mj_SettingsSheet_help">For chats with {names}. With anyone else, it&apos;s always Strict.</p>
             <div className="mj_SettingsSheet_rows" role="radiogroup" aria-labelledby={titleId}>
                 {choices.map((choice) => (
                     <label key={choice.value} className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
@@ -125,7 +133,6 @@ export function PeopleChatSafety({ client }: { client: MatronJournalClient }): R
                             value={choice.value}
                             data-setting="people-chat-level"
                             checked={level === choice.value}
-                            disabled={off}
                             aria-describedby={`${titleId}-${choice.value}-help`}
                             onChange={() => save(choice.mix)}
                         />
@@ -142,7 +149,6 @@ export function PeopleChatSafety({ client }: { client: MatronJournalClient }): R
                         className="mj_SettingsSheet_rowButton"
                         data-setting="people-chat-adjust"
                         aria-expanded={adjusting}
-                        disabled={off}
                         onClick={() => setAdjusting(!adjusting)}
                     >
                         {adjusting ? "Hide" : "Adjust"}
@@ -161,7 +167,6 @@ export function PeopleChatSafety({ client }: { client: MatronJournalClient }): R
                                 data-setting={`people-chat-${row.key}`}
                                 value={mix[row.key]}
                                 options={row.choices}
-                                disabled={off}
                                 onChange={(value) => save({ ...mix, [row.key]: value } as PeopleChatMix)}
                             />
                         </label>
