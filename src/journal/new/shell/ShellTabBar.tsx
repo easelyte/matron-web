@@ -19,6 +19,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, use
 
 import type { NavCounts, NavKey } from "../../NavRail";
 import type { MatronJournalClient } from "../../client";
+import { LinkIcon } from "../../icons";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import {
     ChatBubbleIcon,
@@ -52,6 +53,7 @@ export interface ShellTabBarProps {
     onCoordinator: () => void;
     onSelect: (key: NavKey) => void;
     onSettings: () => void;
+    onIntegrations?: () => void;
     onMore?: () => void;
 }
 
@@ -127,6 +129,7 @@ export function ShellTabBar({
     onCoordinator,
     onSelect,
     onSettings,
+    onIntegrations,
     onMore,
 }: ShellTabBarProps): React.ReactElement {
     const navigation = useContext(MoreNavigationContext);
@@ -231,6 +234,23 @@ export function ShellTabBar({
                             </button>
                         );
                     })}
+                    {onIntegrations && (
+                        <button
+                            type="button"
+                            className="mn_ShellMore_row"
+                            data-nav="integrations"
+                            aria-label="Integrations"
+                            onClick={() => choose(onIntegrations)}
+                        >
+                            <span className="mn_ShellMore_glyph" aria-hidden="true">
+                                <LinkIcon />
+                            </span>
+                            <span className="mn_ShellMore_label">
+                                Integrations<small>Connected services and tools</small>
+                            </span>
+                            <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
+                        </button>
+                    )}
                     <button
                         type="button"
                         className="mn_ShellMore_row"

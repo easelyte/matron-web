@@ -231,6 +231,7 @@ jobs:
             # tile sizes and pitch, hairlines, badges, rings, state colours and each glyph's drawing.
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
+            - run: pnpm design:integrations
             - run: pnpm design:settings-screen --strict
             - run: pnpm design:sheet-titles --strict
             # Text sizes per screen and sheet against the type roles (docs/design-tokens.md), phone and

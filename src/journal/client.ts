@@ -3797,7 +3797,7 @@ export class MatronJournalClient {
     // selection. `null ?? prev` would resolve to prev, so the clear needs the explicit === null arm.
     public openTrackerView(
         opts: {
-            view?: "missions" | "inbox" | "memories" | "search" | "settings";
+            view?: TrackerViewState["view"];
             itemId?: number | null;
             missionId?: number | null;
             memoryName?: string | null;
@@ -4375,6 +4375,10 @@ export class MatronJournalClient {
     // new briefing with an old "The Coordinator is busy". `keepRefreshError` is for the 409 path's
     // own refetch, whose message explains why the card is about to go. A 429's `retryAt` stays: it
     // is the journal's own retry time and lapses by itself.
+    public readIntegrations(signal: AbortSignal): Promise<unknown> | undefined {
+        return this.api?.json("/box-integrations", { signal, cache: "no-store" });
+    }
+
     // ── User settings (GET/PATCH /settings, kept live by `hello_ok` and the `settings` frame) ──
 
     public async loadSettings(): Promise<void> {

@@ -36,7 +36,7 @@ import { useWindowAtMost, SHELL_PHONE_MAX } from "../shell/shell-layout";
 import { DetailBack } from "../shell/BackHistory";
 import { ShellHistoryArrows } from "../shell/HistoryArrows";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
-import { FIRST_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
+import { FIRST_GROUP, INTEGRATIONS_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
 import "../legacy-palette.pcss";
 import "./settings.pcss";
 
@@ -61,7 +61,7 @@ export function SettingsLayout({
     onListPageChange,
     fullscreen = false,
 }: {
-    groups: Record<SettingsGroupKey, React.ReactNode>;
+    groups: Record<Exclude<SettingsGroupKey, "integrations">, React.ReactNode> & { integrations?: React.ReactNode };
     initialGroup?: SettingsGroupKey;
     phoneDeveloper?: React.ReactNode;
     onClose: () => void;
@@ -84,9 +84,17 @@ export function SettingsLayout({
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
     const inline = fullscreen && phone && !opened && !searching;
     useEffect(() => onListPageChange?.(!opened && !searching), [opened, searching, onListPageChange]);
-    const matches = matchGroups(deferredQuery);
-    const single = searching && matches.length === 1 ? matches[0] : undefined;
-    const current = searching ? single : SETTINGS_GROUPS.find((group) => group.key === selected);
+    const integrations = !phone && Boolean(groups.integrations);
+    const available = integrations
+        ? SETTINGS_GROUPS.flatMap((group) => (group.key === "coordinator" ? [group, INTEGRATIONS_GROUP] : [group]))
+        : SETTINGS_GROUPS;
+    const matches = matchGroups(deferredQuery, available);
+    const active = selected === "integrations" && !integrations ? FIRST_GROUP : selected;
+    const current = searching
+        ? matches.length === 1
+            ? matches[0]
+            : undefined
+        : available.find((group) => group.key === active);
 
     // Whether Sign out is asking for confirmation in place of its button.
     const [confirmingSignOut, setConfirmingSignOut] = useState(false);
@@ -169,7 +177,7 @@ export function SettingsLayout({
                         type="button"
                         className="mn_SetNav_item"
                         data-group={group.key}
-                        aria-current={!inline && !searching && group.key === selected ? "page" : undefined}
+                        aria-current={!inline && !searching && group.key === current?.key ? "page" : undefined}
                         onClick={() => open(group.key)}
                     >
                         <span className="mn_SetNav_label">{group.label}</span>
