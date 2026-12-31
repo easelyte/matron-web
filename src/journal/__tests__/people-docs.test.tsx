@@ -291,3 +291,44 @@ test("the other person's document opens through its share", async () => {
     await view.click(view.card()!);
     expect(view.request.mock.calls.map(([path]) => path)).toContain("/docs/shared-with-me/sh_9");
 });
+
+const changed = (seq: number, id: string, version: number, by = "peer"): JournalEvent =>
+    event(seq, "journal", "Priya changed a document.", {
+        silent: true,
+        notice: { kind: "chat.doc", weight: "fold" },
+        doc: { id, version, by },
+    });
+const talk = (seq: number, body: string, via: "user" | "agent" = "user"): JournalEvent =>
+    event(seq, "person:Priya", body, { via, to: "own", notice: { kind: "chat.own_agent", weight: "fold" } });
+const prices = { ...mine, id: "cd_2", share_id: "sh_2", title: "Prices" };
+
+test.each([
+    ["one change", [changed(5, "cd_1", 2)], [mine], "Priya changed “Launch plan”"],
+    ["her agent's change", [changed(5, "cd_1", 2, "peer_agent")], [mine], "Priya changed “Launch plan”"],
+    [
+        "a change among messages",
+        [talk(5, "add prices"), changed(6, "cd_1", 2), talk(7, "Done.", "agent"), changed(8, "cd_1", 3)],
+        [mine],
+        "Priya changed “Launch plan”",
+    ],
+    ["two documents", [changed(5, "cd_1", 2), changed(6, "cd_2", 5)], [mine, prices], "Priya changed 2 documents"],
+    ["messages alone", [talk(5, "hi"), talk(6, "Hello.", "agent")], [mine], "Priya and their agent · 2 messages"],
+    ["a title nobody knows", [changed(5, "cd_1", 2)], [], "Priya changed a document"],
+])("the folded line says %s", async (_what, events, docs, words) => {
+    const view = await open([plan, ...events, event(9, "user:Sam", "thanks", { to: "own" })], docs);
+    const lines = [...view.node.querySelectorAll(".mj_SystemGroup summary > span")];
+    expect(lines.map((line) => line.textContent)).toEqual([words]);
+});
+
+test("the opened line shows a change as one small row", async () => {
+    const view = await open([plan, talk(5, "add prices"), changed(6, "cd_1", 2)], [mine]);
+    const fold = view.node.querySelector<HTMLDetailsElement>(".mj_SystemGroup")!;
+    await act(async () => {
+        fold.open = true;
+        fold.dispatchEvent(new Event("toggle"));
+    });
+    const rows = [...fold.querySelectorAll("ol > li")];
+    expect(rows).toHaveLength(2);
+    expect(rows[1].textContent).toBe("Launch plan · v2 · 2:16 PM");
+    expect(rows[1].querySelector(".mj_QuietLine")).not.toBeNull();
+});

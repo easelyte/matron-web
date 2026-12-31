@@ -57,11 +57,11 @@ export function readersLine(chat: PeopleChat, addressed = false): string {
     return `Only you and ${peer} can read this chat. Your agents read it only when you ask.`;
 }
 
-/** Which folded line an event belongs in: the journal's updates, or the other person talking with their agent. */
+/** Which folded line an event belongs in: the journal's updates, or what the other person does with their agent. */
 export function foldKind(event: JournalEvent): "updates" | "agent" | undefined {
     const notice = event.payload.notice as { kind?: unknown; weight?: unknown } | null | undefined;
     if (event.type !== "text" || notice?.weight !== "fold") return;
-    if (event.sender === "journal") return "updates";
+    if (event.sender === "journal") return notice.kind === "chat.doc" ? "agent" : "updates";
     if (event.sender.startsWith("person:") && notice.kind === "chat.own_agent") return "agent";
 }
 

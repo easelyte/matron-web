@@ -15,8 +15,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { JournalApiError } from "./api";
 import type { MatronJournalClient } from "./client";
+import { formatClockTime } from "./date-format";
 import { ChatDocsContext, type ChatDocs } from "./new/docs/context";
 import type { DocSummary } from "./new/docs/source";
+import { Row } from "./people-chat-row";
 import { cleanPeopleChatText, noticeKind } from "./people-chat-model";
 import type { JournalEvent } from "./types";
 
@@ -85,6 +87,33 @@ export function changedDoc(event: JournalEvent): { id: string; version?: number 
     const doc = event.payload.doc as { id?: unknown; version?: unknown } | null | undefined;
     if (noticeKind(event) !== "chat.doc") return;
     return { id: String(doc?.id), version: typeof doc?.version === "number" ? doc.version : undefined };
+}
+
+/** What the other person and their agent did, in the line it is folded into. */
+export function foldWords(events: readonly JournalEvent[], docs: PeopleDocs["byId"], peer: string): string {
+    const changed = new Set(events.flatMap((event) => changedDoc(event)?.id ?? []));
+    if (changed.size > 1) return `${peer} changed ${changed.size} documents`;
+    if (changed.size) {
+        const title = docs.get([...changed][0])?.summary?.title;
+        return `${peer} changed ${title ? `“${title}”` : "a document"}`;
+    }
+    return `${peer} and their agent · ${events.length} message${events.length === 1 ? "" : "s"}`;
+}
+
+/** One change, in the opened line. */
+export function DocChange({ event, docs }: { event: JournalEvent; docs: PeopleDocs["byId"] }): React.ReactElement {
+    const { id, version } = changedDoc(event)!;
+    return (
+        <Row kind="mj_EventTile_systemNotice" seq={event.seq}>
+            <div className="mj_QuietLine">
+                <span dir="auto">
+                    {[docs.get(id)?.summary?.title ?? "Document", version && `v${version}`, formatClockTime(event.ts)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </span>
+            </div>
+        </Row>
+    );
 }
 
 export function usePeopleDocs(

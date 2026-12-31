@@ -26,7 +26,10 @@ import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPick
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
 import { rememberedTo } from "./people-mention-drafts";
 import {
+    changedDoc,
+    DocChange,
     docError,
+    foldWords,
     messageDocs,
     PeopleDocCard,
     PeopleDocsHeader,
@@ -753,6 +756,7 @@ export function PeopleScreen({
         const row: PeopleTimeline["row"] = (event, key, continuation) => {
             if (work && workLine(event))
                 return <WorkRow key={key} event={event} work={work} shown={!!lines?.shown.has(event.seq)} />;
+            if (changedDoc(event)) return <DocChange key={key} event={event} docs={docs.byId} />;
             if (isOwnAnswer(event)) {
                 const agent = current.agents.find(({ ref, mine }) => mine && ref === event.payload.agent_ref);
                 return (
@@ -857,12 +861,13 @@ export function PeopleScreen({
             pending: (message, key) => <PeoplePendingRow key={key} client={client} message={message} />,
             fold: ({ events, key }, open) => {
                 const agent = foldKind(events[0]) === "agent";
-                const count = (noun: string): string => `${events.length} ${noun}${events.length === 1 ? "" : "s"}`;
                 return (
                     <Fold
                         key={key}
                         label={
-                            agent ? `${peerOf(current).name} and their agent · ${count("message")}` : count("update")
+                            agent
+                                ? foldWords(events, docs.byId, peerOf(current).name)
+                                : `${events.length} update${events.length === 1 ? "" : "s"}`
                         }
                         ts={events[0].ts}
                         expanded={open === true || events.some((event) => event.seq === open)}
