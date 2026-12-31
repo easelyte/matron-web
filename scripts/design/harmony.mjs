@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *   control: true   also compare the height
  *   bubble: true    compare the painted box round the text (padding, gap, radius), not the text's own
  *   above: true     also compare the space to whatever is above it
+ *   within: ".bar"  also compare how far its top is below the top of what holds it
  *   only: 390       the piece exists at this width only
  *   part: "::placeholder"   read that part of the element
  *   keep: { property: "why it differs" }   the one way to let a difference stand
@@ -31,6 +32,7 @@ const answer = (part) => `.mj_EventTile[data-self="false"]:has-text("Here is the
 const card = (part) => `.mj_PeopleAgentCard:has(button) ${part}`;
 const question = (part) => `.mj_AskCard:has-text("Continue reviewing") ${part}`;
 const QUOTED = "the words are a quote from the chat, drawn as quotes are";
+const file = (self, part = "") => `.mj_EventTile[data-self="${self}"] :is(.mn_FileCard, .mj_File)${part}`;
 const same = (piece, selector, options) => [piece, selector, selector, options];
 
 const PAIRS = [
@@ -138,6 +140,62 @@ const PAIRS = [
             ["button", card(".mj_PromptOptions button"), question(".mj_PromptOptions button"), { control: true }],
         ],
     },
+    {
+        name: "people chat work = chat work",
+        here: "peopleChat=session-parts",
+        there: "harmony=work",
+        pieces: [
+            same("steps", ".mn_StepsCard", { control: true, above: true }),
+            same("steps, words", ".mn_StepsCard .mj_TurnCard_toggle", { control: true }),
+            same("steps, stopped", ".mn_StepsEnded"),
+            same("answer", other("Change anything you like."), { bubble: true }),
+            same("file", file(false), { control: true, above: true }),
+            same("own file", file(true), { control: true, above: true }),
+            same("message bar, plus", ".mj_ComposerAttach", { control: true }),
+            same("message bar, microphone", ".mj_ComposerMic", { control: true }),
+        ],
+    },
+    {
+        name: "people chat documents = chat documents",
+        here: "peopleChat=session-doc",
+        there: "docs=home",
+        pieces: [
+            same("document", ".mn_DocCard", {
+                control: true,
+                above: true,
+                keep: { "space above": ["6px", "here it hangs under one message, as a file does"] },
+            }),
+            same("document, title", ".mn_DocCard strong"),
+            same("document, second line", ".mn_DocCard small"),
+            same("header, documents", ".mn_DocsTrigger", {
+                control: true,
+                within: ".mj_HeaderControls",
+                only: 1440,
+            }),
+            same("header, documents on a phone", ".mn_DocsTrigger", {
+                control: true,
+                within: ".mj_HeaderControls",
+                only: 390,
+                keep: { padding: ["0px 0px 0px 8px", "first in the pill here; there Search is, with room of its own"] },
+            }),
+            same("header, documents, sign", ".mn_DocsTrigger > svg", { control: true, within: ".mj_HeaderControls" }),
+            same("header, documents, count", ".mn_DocsCount", { control: true, within: ".mj_HeaderControls" }),
+        ],
+    },
+    {
+        name: "people chat request = chat card",
+        here: "peopleChat=session-price",
+        there: "parts=cards",
+        pieces: [
+            ["card", ".mj_PeopleAsk", question(""), { above: true }],
+            ["heading row", ".mj_PeopleAsk .mj_PromptHeader", question(".mj_PromptHeader"), { control: true }],
+            ["heading", ".mj_PeopleAsk .mj_PromptLabel", question(".mj_PromptLabel")],
+            ["sign", ".mj_PeopleAsk .mj_PromptGlyph", question(".mj_PromptGlyph"), { control: true }],
+            ["button", ".mj_PeopleAsk button", question(".mj_PromptOptions button"), { control: true }],
+            ["second button", ".mj_PeopleAsk button + button", question("button + button"), { control: true }],
+            ["line below", ".mj_PeopleAsk .mj_PromptBody", question(".mj_PromptBody")],
+        ],
+    },
 ];
 
 const WIDTHS = [390, 1440];
@@ -147,7 +205,7 @@ const pairs = process.argv.includes("--only") ? PAIRS.filter((pair) => pair.name
 const show = process.argv.includes("--show");
 
 /** Reads one piece in the page. */
-function read(node, { bubble, above, control, part }) {
+function read(node, { bubble, above, control, part, within }) {
     const type = getComputedStyle(node, part);
     let box = node;
     if (bubble)
@@ -167,6 +225,7 @@ function read(node, { bubble, above, control, part }) {
     Object.assign(got, { padding: css.padding, gap: css.gap, radius: css.borderRadius, fill: css.backgroundColor });
     const rect = box.getBoundingClientRect();
     if (control) got.height = round(rect.height);
+    if (within) got["space to the top"] = round(rect.top - box.closest(within).getBoundingClientRect().top);
     if (above) {
         const seen = (element) => element.getBoundingClientRect().height > 1;
         let from = box;
@@ -206,6 +265,8 @@ async function measure(query, side, pieces, width, platform) {
         return await Promise.all(
             pieces.map(async ([, ...selectors]) => {
                 const found = body.locator(selectors[side]).first();
+                // Some pieces come in a chunk of their own, or with an answer from the journal.
+                await found.waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
                 return (await found.count()) ? found.evaluate(read, selectors[2] ?? {}) : undefined;
             }),
         );

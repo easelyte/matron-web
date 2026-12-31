@@ -29,6 +29,8 @@ import Panel from "./panel";
 import { JournalDocs } from "./journal";
 import type { DocsSource } from "./source";
 
+export { ui };
+
 interface Props {
     client: MatronJournalClient;
     conversationId: string;

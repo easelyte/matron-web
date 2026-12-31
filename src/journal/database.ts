@@ -220,6 +220,8 @@ async function applyEventToConversation(
         }
         if (event.payload.people_chat)
             conversation.people_chat = event.payload.people_chat as Conversation["people_chat"];
+        if (typeof event.payload.people_chat_session === "string")
+            conversation.people_chat_session = event.payload.people_chat_session;
         if (event.payload.people_chat_agent)
             conversation.people_chat_agent = event.payload.people_chat_agent as Conversation["people_chat_agent"];
         if (typeof event.payload.auto_title === "string" || event.payload.auto_title === null) {
@@ -293,7 +295,9 @@ async function applyEventToConversation(
         // Snippet and last_ts advance together, so the displayed "last
         // message" line can never dangle out of sync with the row's slot.
         conversation.last_ts = Math.max(conversation.last_ts ?? 0, event.ts);
-        conversation.snippet = eventSnippet(event.type, event.payload ?? {});
+        // What the other person and their own agent say to each other is folded in the chat.
+        const notice = event.payload?.notice as { kind?: unknown } | null | undefined;
+        if (notice?.kind !== "chat.own_agent") conversation.snippet = eventSnippet(event.type, event.payload ?? {});
         const step = event.sender.startsWith("user:") || event.payload == null ? null : eventToStep(event);
         if (step) {
             // Capped: only a sentence is ever derived from it (the last argument of a read).
@@ -754,15 +758,21 @@ export class JournalDatabase {
         return typeof savedAt === "number" && value !== undefined ? { savedAt, value } : undefined;
     }
 
+    /** As `conversations` last found them: the sessions behind people chats, and their helpers. */
+    public peopleSessions: Conversation[] = [];
+
     public async conversations(): Promise<Conversation[]> {
         const transaction = this.database.transaction("conversations", "readonly");
         const conversations = (await requestResult(
             transaction.objectStore("conversations").getAll(),
         )) as Conversation[];
         await transactionDone(transaction);
+        const sessions = new Set(conversations.flatMap((row) => (row.people_chat_session ? row.id : [])));
+        const inside = (row: Conversation): boolean => sessions.has(row.id) || sessions.has(row.parent_convo_id ?? "");
+        this.peopleSessions = conversations.filter(inside);
         // The private activity log stays in the store for a future explicit activity link.
         return conversations
-            .filter((row) => !row.people_chat_agent && !row.system?.startsWith("people_chat_agent:"))
+            .filter((row) => !row.people_chat_agent && !row.system?.startsWith("people_chat_agent:") && !inside(row))
             .sort((left, right) => {
                 const activity = (right.last_ts ?? right.created_at) - (left.last_ts ?? left.created_at);
                 // Tie-break by the immutable id, NOT last_seq: last_seq advances on

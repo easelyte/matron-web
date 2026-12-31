@@ -147,6 +147,13 @@ it("shows a four by four sample and full data row and column counts", async () =
     expect(container.querySelectorAll("td")[1].textContent).toBe("2,3");
 });
 
+it("counts one row and one column as one", async () => {
+    source = "name\nPrint";
+    await mount("one.csv");
+    await near();
+    expect(container.textContent).toContain("1 row · 1 column");
+});
+
 it.each([false, true])("gates above the size limit (phone=%s)", async (narrow) => {
     phone = narrow;
     await mount("notes.md", (phone ? PHONE_AUTO_FILE_MAX_BYTES : AUTO_FILE_MAX_BYTES) + 1);

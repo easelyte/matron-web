@@ -92,6 +92,17 @@ export function isTurnBoundary(event: JournalEvent): boolean {
     return isOperatorEvent(event) && event.type !== "prompt_reply";
 }
 
+/** What ran when the operator tapped Stop (`!esc`), told as stopped: Claude reports it as failed. */
+export function markStopped(events: readonly JournalEvent[]): JournalEvent[] {
+    let stopped = false;
+    return events.map((event) => {
+        if (isOperatorEvent(event)) stopped = /^!(esc|stop)$/.test(asString(event.payload.body));
+        return stopped && event.payload.exit_code === 1 && !event.payload.denied
+            ? { ...event, payload: { ...event.payload, exit_code: null } }
+            : event;
+    });
+}
+
 /** A Codex generic completed item the bridge publishes as a one-token code span. */
 const CODEX_ITEM_TEXT = /^`([A-Z][A-Za-z0-9 ]{0,79})`$/;
 
@@ -264,7 +275,7 @@ export function assembleTurns(
         speakerSession = undefined;
     };
 
-    for (const event of events) {
+    for (const event of markStopped(events)) {
         if (foldStart?.(event)) {
             finish();
             const fold = emptyTurn(event);

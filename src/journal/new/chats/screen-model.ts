@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { isSystemNoticeEvent } from "../../system-notice";
 import { displaySender, type ConnectionState, type JournalEvent, type SessionStatus } from "../../types";
-import { changedFiles, classify, isShellStep, stepsOf, type TurnItem } from "../../turn-grouping";
+import { changedFiles, classify, isShellStep, stepsOf, type Step, type TurnItem } from "../../turn-grouping";
 
 /** "Sent" marks the reader's own messages that this page sent and the server has echoed back,
  * as the prototype draws it: earlier history carries no status, and neither an outbox entry
@@ -82,12 +82,47 @@ function plural(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`;
 }
 
+function wentWrong({ status, exit, source }: Step): string | undefined {
+    const payload = (source as JournalEvent | undefined)?.payload;
+    // A command that ran well and printed the word "permission" comes marked as denied too.
+    if (status !== "failed" || (payload?.denied && exit === 0)) return;
+    return payload?.denied || payload?.status === "declined" ? "refused" : "failed";
+}
+
+/**
+ * What did not go well in work, for where it is folded: how it ended, by its last step once it is
+ * `done`, and how many of the other steps were refused or failed, which the agent got past.
+ */
+export function workTrouble(steps: readonly Step[], done = true): [ended?: string, others?: string] {
+    const last = done ? steps.at(-1) : undefined;
+    const end = last && wentWrong(last);
+    const ways = steps.map((step) => step !== last && wentWrong(step));
+    const others = ["refused", "failed"].flatMap((way) => {
+        const count = ways.filter((other) => other === way).length;
+        return count ? `${count} ${end ? "earlier " : ""}step${count > 1 ? "s" : ""} ${way}` : [];
+    });
+    const alone = end === "failed" ? "Failed" : "Refused";
+    return [
+        last?.status === "stopped" ? "Stopped" : end && (steps.length > 1 ? `Last step ${end}` : alone),
+        others.join(", "),
+    ];
+}
+
+/** Whether a step made or changed a Matron document. */
+export const isDocStep = (step: Step): boolean => /__docs_(create|edit|shared_edit)$/.test(step.tool);
+
+/** What it did; its description is the document's title. */
+export function docSentence({ tool, input }: Step): string {
+    return `${tool.endsWith("create") ? "Wrote" : "Changed"} ${input.description ? `“${input.description}”` : "a document"}`;
+}
+
 /**
  * The words after "N steps" on a folded run of tool calls: what the run did, in the
- * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps.
+ * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps; one that
+ * was refused or failed did nothing.
  */
 export function stepsSummary(items: readonly TurnItem[]): string {
-    const steps = stepsOf(items);
+    const steps = stepsOf(items).filter((step) => !wentWrong(step));
     let commands = 0;
     let reads = 0;
     let searches = 0;
@@ -101,11 +136,14 @@ export function stepsSummary(items: readonly TurnItem[]): string {
         else if (key === "helper") helpers += 1;
         else if (key !== "change" && isShellStep(step)) commands += 1;
     }
-    const changed = changedFiles(items).length;
+    const changed = changedFiles(steps).length;
+    const docs = steps.filter(isDocStep);
+    const titles = new Set(docs.map((step) => step.input.description)).size;
     const parts = [
         searches && (searches === 1 ? "Searched code" : `Searched code ${searches} times`),
         reads && `Read ${plural(reads, "file", "files")}`,
         changed && `Changed ${plural(changed, "file", "files")}`,
+        titles && (titles === 1 ? docSentence(docs[0]) : `Changed ${titles} documents`),
         commands && (commands === 1 ? "Ran a command" : `Ran ${commands} commands`),
         web && `Looked up ${plural(web, "page", "pages")}`,
         helpers && `Started ${plural(helpers, "helper", "helpers")}`,

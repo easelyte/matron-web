@@ -16,20 +16,22 @@ import type { JournalEvent, PeopleChat } from "./types";
 /**
  * The agents known to work in this chat: the header counts them, the details list them, and the box is for the
  * reader's own when it is one. A journal can't say whether the other person's agent is set up, so that one counts
- * once it has worked here: its state says so on a shared journal, its messages (`events`) on another one.
+ * once it has worked here: its state says so on a shared journal, its messages (`events`) on another one. The
+ * reader's own is there from the start where a session would answer.
  */
 export function agentsHere(chat: PeopleChat, events: readonly JournalEvent[] = []): PeopleChat["agents"] {
     if (chat.state !== "open") return [];
     return chat.agents.filter(
-        ({ mine, ref, state }) =>
+        ({ mine, ref, state, session }) =>
             state === "active" ||
+            (mine && !!session) ||
             (!mine && events.some(({ payload }) => (payload.agent as { ref?: unknown } | undefined)?.ref === ref)),
     );
 }
 
 /** What the reader's own agent is called in a sentence. */
 export function ownAgentName(chat: PeopleChat): string {
-    const agent = chat.agents.find((row) => row.mine && row.state === "active");
+    const agent = agentsHere({ ...chat, state: "open" }).find((row) => row.mine);
     const name = agent && agentName(agent);
     return !name || name === "Your agent" ? "your agent" : name;
 }
@@ -57,21 +59,25 @@ export function readersLine(chat: PeopleChat, addressed = false): string {
     return `Only you and ${peer} can read this chat. Your agents read it only when you ask.`;
 }
 
-/** Which folded line an event belongs in: the journal's updates, or the other person talking with their agent. */
+/** Which folded line an event belongs in: the journal's updates, or what the other person does with their agent. */
 export function foldKind(event: JournalEvent): "updates" | "agent" | undefined {
     const notice = event.payload.notice as { kind?: unknown; weight?: unknown } | null | undefined;
     if (event.type !== "text" || notice?.weight !== "fold") return;
-    if (event.sender === "journal") return "updates";
+    if (event.sender === "journal") return notice.kind === "chat.doc" ? "agent" : "updates";
     if (event.sender.startsWith("person:") && notice.kind === "chat.own_agent") return "agent";
 }
 
 /** The reader's newest message to their own agent, while neither an answer nor a line about it has come. */
 export function unansweredAsk(events: readonly JournalEvent[]): JournalEvent | undefined {
+    const handled = new Set<unknown>();
     for (let index = events.length - 1; index >= 0; index--) {
         const event = events[index];
         const { payload, sender, type } = event;
-        if (type === "text" && payload.to === "own" && sender.startsWith("user:")) return event;
+        if (type === "text" && payload.to === "own" && sender.startsWith("user:"))
+            return handled.has(event.seq) ? undefined : event;
         const kind = noticeKind(event);
+        // A line about the agent's work answers the message it is about.
+        if (sender === "journal" && payload.ask_seq !== undefined) handled.add(payload.ask_seq);
         if (
             (type === "text" && sender.startsWith("agent:")) ||
             (type === "item" && payload.consent === "people_chat_card" && payload.action === "created") ||

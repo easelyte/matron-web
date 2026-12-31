@@ -58,8 +58,9 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
-import { harmonyChat } from "./harmony";
+import { harmonyChat, harmonyWork } from "./harmony";
 import { peopleChatCards, peopleChatFixture } from "./people-chat";
+import { peopleSessionFixture } from "./people-chat-session";
 import { projectArtwork } from "./project-art";
 import { queuedItem } from "./queued-item";
 import { queuedReplyStates } from "./queued-item-data";
@@ -3030,10 +3031,11 @@ function mountChats(): void {
     }
     const requestsCase = params.get("quietreq");
     if (requestsCase) coordinatorRequestsFixture(client, state, selected, requestsCase);
-    if (params.has("harmony")) harmonyChat(state, selected);
+    if (params.has("harmony")) (params.get("harmony") === "work" ? harmonyWork : harmonyChat)(state, selected);
     const peopleChat = params.get("peopleChat");
     if (peopleChat) {
-        peopleChatFixture(state, peopleChat, params.has("list"));
+        if (peopleChat.startsWith("session-")) peopleSessionFixture(client, state, peopleChat);
+        else peopleChatFixture(state, peopleChat, params.has("list"));
         if (["open", "cards", "start", "no-contacts"].includes(peopleChat)) {
             const setState = (value: Partial<ClientState>): void =>
                 (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);

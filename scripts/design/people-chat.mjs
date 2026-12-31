@@ -211,6 +211,116 @@ async function checkRecipient(width) {
     }
 }
 
+/** The reader's own agent is a session here: what the other person asks of it waits for a yes. */
+async function checkSession(width, theme) {
+    const phone = width === 390;
+    const { context, page, errors } = await visit(width, theme, "session-price-more");
+    const shot = (name) => page.screenshot({ path: `${shots}/${name}-${width}-${theme}.png` });
+    try {
+        const card = page.locator(".mj_PeopleAsk");
+        await card.waitFor();
+        assert.equal(await card.getByRole("button").count(), 7);
+        const chat = page.locator(".mj_ChatView_body");
+        assert.ok(await chat.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), "requests: overflow");
+        // The line on top is as wide as the messages.
+        const column = await page.locator(".mj_DateDivider").boundingBox();
+        const readers = await page.locator(".mj_PeopleReaders").boundingBox();
+        assert.ok(Math.abs(readers.x - column.x) <= 0.5 && Math.abs(readers.width - column.width) <= 0.5);
+        await shot("session-requests");
+        const message = page.locator('.mj_PeopleMessage[data-self="false"]', { hasText: "ones from May" });
+        await message.locator(".mj_Markdown").click({ button: "right" });
+        const menu = page.getByRole("menu");
+        await menu.getByRole("menuitem", { name: "Let Claude do this" }).waitFor();
+        await shot("session-menu");
+        await page.keyboard.press("Escape");
+        await card.getByRole("button", { name: "Yes to these 3" }).click();
+        await page.locator('html[data-people-request="POST /asks"]').waitFor({ state: "attached" });
+        assert.deepEqual(errors, []);
+        if (!phone) return;
+        await page.locator(".mj_ComposerAttach").click();
+        await page.getByRole("menuitem", { name: "Document…" }).click();
+        await page.getByRole("dialog").getByText("Budget").waitFor();
+        await shot("session-documents");
+    } finally {
+        await context.close();
+    }
+}
+
+/** The agent of the chat can be asked right where its document is read, and files that stay behind say so. */
+async function checkDocumentAndFiles(width, theme) {
+    const shot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-${theme}.png` });
+    for (const [variant, own] of [
+        ["session-doc-priya", "Codex"],
+        ["session-doc", "Claude"],
+    ]) {
+        const { context, page, errors } = await visit(width, theme, variant);
+        try {
+            await page.locator(".mn_DocCard").click();
+            const ask = page.getByRole("textbox", { name: `Ask ${own} to change this…` });
+            await ask.waitFor();
+            await page.getByText("We open on Monday 15 June").waitFor();
+            const box = await page.locator(".mn_DocMessage").boundingBox();
+            assert.ok(box.x >= 0 && box.x + box.width <= width, `${variant}: the box is off the screen`);
+            await shot(page, `${variant}-window`);
+            assert.deepEqual(errors, []);
+        } finally {
+            await context.close();
+        }
+    }
+    const { context, page, errors } = await visit(width, theme, "session-far");
+    try {
+        await page.getByText("To Priya · Priya got the name, not the file").waitFor();
+        await page.getByText("Priya gets the name, not the file.").waitFor();
+        await shot(page, "session-far");
+        assert.deepEqual(errors, []);
+    } finally {
+        await context.close();
+    }
+}
+
+/** What the agent asks and shows is drawn as in any chat, and folded work says what went wrong in it. */
+async function checkSessionEvents(width, theme) {
+    const scene = async (variant, check) => {
+        const { context, page, errors } = await visit(width, theme, variant);
+        try {
+            await check(page.locator(".mj_ChatView_messageList"), page);
+            for (const row of await page.locator(".mj_ChatView_messageList .mj_EventTile").all())
+                assert.ok((await row.innerText()).trim(), `${variant}: an empty row`);
+            await page.screenshot({ path: `${shots}/${variant}-${width}-${theme}.png` });
+            assert.deepEqual(errors, []);
+        } finally {
+            await context.close();
+        }
+    };
+    for (const [variant, agent, peer] of [
+        ["session-woken", "Claude", "Priya"],
+        ["session-woken-priya", "Codex", "Sam"],
+    ])
+        await scene(variant, async (list) => {
+            const card = list.locator(".mj_PromptCard");
+            await card
+                .getByText(`${agent} used private files for this. Change “Launch plan”? ${peer} can see it.`)
+                .waitFor();
+            assert.deepEqual(await card.getByRole("button").allInnerTexts(), ["Allow", "Deny"]);
+            await list.locator(".mj_EventTile_systemNotice", { hasText: "Session was idle" }).waitFor();
+            assert.equal(await list.locator(".mj_PeopleMessage").count(), 1);
+        });
+    await scene("session-refused", async (list) => {
+        const headers = list.locator(".mj_TurnCard_metaVisible");
+        await headers.nth(1).waitFor();
+        assert.deepEqual(await headers.allTextContents(), [
+            "2 steps · 1 step refused · Wrote “Launch plan”",
+            "Last step failed · Read 1 file",
+        ]);
+    });
+    await scene("session-ended-priya", async (list) => {
+        const line = list.getByText("The chat ended, so this is no longer shared.");
+        await line.waitFor();
+        assert.ok(await line.evaluate((node) => node.scrollWidth <= node.clientWidth), "ended: the line is cut off");
+        await list.locator(".mj_SenderName_displayName", { hasText: "Codex" }).waitFor();
+    });
+}
+
 async function checkNewSurfaces(width) {
     const phone = width === 390;
     const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
@@ -698,6 +808,9 @@ try {
             }
         }
         await checkRecipient(width);
+        await checkSession(width, width === 390 ? "dark" : "light");
+        await checkDocumentAndFiles(width, width === 390 ? "light" : "dark");
+        await checkSessionEvents(width, "light");
         await checkNewSurfaces(width);
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {

@@ -126,7 +126,7 @@ export function FileCard({ client, mediaId, filename, contentType, size, caption
                     if (!rows.length) throw new Error("Empty table");
                     const columns = rows.reduce((max, row) => Math.max(max, row.length), 0);
                     result = {
-                        meta: `${rows.length - 1} rows · ${columns} columns`,
+                        meta: `${rows.length - 1} ${rows.length === 2 ? "row" : "rows"} · ${columns} ${columns === 1 ? "column" : "columns"}`,
                         rows: rows.slice(0, 4).map((row) => row.slice(0, 4)),
                     };
                 } else {

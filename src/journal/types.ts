@@ -224,6 +224,13 @@ export interface PeopleMention {
 /** Who a message in a people chat is for, seen from its author: their own agent, or the other person. */
 export type MessageTo = "own" | "peer";
 
+export interface PeopleChatSession {
+    convo_id: string | null;
+    /** `none`: it would answer, and nothing was asked of it yet. */
+    state: "none" | "ready" | "starting" | "box_off" | "unavailable";
+    kind: string;
+}
+
 export interface PeopleChat {
     id: string;
     convo_id: string;
@@ -240,8 +247,12 @@ export interface PeopleChat {
         state?: string;
         box?: string;
         agent_convo_id?: string;
+        /** The session that is the reader's own agent here; its `convo_id` is null until it runs. */
+        session?: PeopleChatSession;
     }[];
     readers?: string[];
+    /** Messages of the other person for the reader's own agent, which wait for the reader's yes. */
+    asks?: { seq: number }[];
     updated_at: number;
 }
 
@@ -276,6 +287,8 @@ export interface Conversation {
     chat_kind?: "people" | null;
     people_chat?: PeopleChat;
     people_chat_agent?: { chat_id: string };
+    /** The people chat this conversation is the session of: drawn inside that chat, and in no list. */
+    people_chat_session?: string;
     /** Journal-created conversation (e.g. People). */
     system?: string | null;
     /** The number of the conversation's current mission (null when none, or one this device may
@@ -503,6 +516,7 @@ export interface JournalControlFrame {
         project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
+        people_chat_session?: number;
     };
     kind: "control";
     op: string;
@@ -812,6 +826,13 @@ export interface PendingMessage {
     tab?: string;
     /** Set on an attachment sent together with others from one composer message. */
     batch?: AttachmentBatchTag;
+    /** Uploaded files a message to a people chat carries. */
+    files?: PeopleFile[];
+}
+
+export interface PeopleFile {
+    blob_ref: string;
+    name: string;
 }
 
 export type ConnectionState = "offline" | "connecting" | "online";

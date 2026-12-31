@@ -6,27 +6,51 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { PeopleActivity, PeopleChatPanel } from "./PeopleChatPanel";
-import { Portrait, PortraitFace } from "./people-portrait";
+import { NameLine, Row } from "./people-chat-row";
+import { Portrait } from "./people-portrait";
 import { PeopleMentionPicker, type PeoplePickerProps } from "./PeopleMentionPicker";
 import { PeopleChatCard, isPeopleCardMarker } from "./PeopleChatCard";
 import { rememberedTo } from "./people-mention-drafts";
+import {
+    changedDoc,
+    DocChange,
+    docError,
+    DocumentSheet,
+    foldWords,
+    messageDocs,
+    PeopleDocCard,
+    PeopleDocsHeader,
+    useDocWindow,
+    usePeopleDocs,
+    type DocWords,
+    type PeopleDocs,
+} from "./people-docs";
+import { AskCard, askCards, askError, isTheirs, useAnswerAsks } from "./people-asks";
+import { boxBackToOwn, boxWritesTo, carriedFiles } from "./people-send";
+import { OwnAnswer, usedWords } from "./people-own-answer";
+import { placeTurns, sessionTurns, useOwnSession, withOwnAgent } from "./people-session";
 import { messageMentions } from "./people-mentions";
 import { JournalApi } from "./api";
+import { useChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
-import { HeaderShell, MessageTime } from "./components";
+import { useRowContextMenu } from "./context-menu";
+import { EventContent, EventRowMenu, HeaderShell, MessageTime, type TimelineRow } from "./components";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import { MarkdownBody, RichTextContext } from "./markdown";
 import { DeviceSheet } from "./DevicesSettings";
-import { PromptPeopleGlyph } from "./icons";
+import { useFeedback } from "./feedback";
+import { CheckIcon, PromptPeopleGlyph } from "./icons";
 import { relativeAge } from "./new/chats/model";
 import { PillButton } from "./new/primitives/primitives";
 import { rowPreviewText } from "./plain-text";
+import { isVoiceNote } from "./voice-note-fold";
 import {
     agentName,
     expiredPeopleInvite,
+    filesCross,
     firstMessageDraftEvents,
     messageAuthor,
     noticeKind,
@@ -34,6 +58,7 @@ import {
     peerServer,
     peopleChatError,
     peopleMessageTime,
+    withoutRecording,
 } from "./people-chat-model";
 import {
     agentsHere,
@@ -44,6 +69,7 @@ import {
     readersLine,
     unansweredAsk,
 } from "./people-chat-to";
+import { isOperatorEvent, type Turn } from "./turn-assembly";
 import type { ClientState, Conversation, JournalEvent, MessageTo, PendingMessage, PeopleChat } from "./types";
 import "./people-chat.pcss";
 
@@ -60,6 +86,12 @@ export interface PeopleTimeline {
     pending(message: PendingMessage, key: string): React.ReactNode;
     /** `open` is whether the row shows its messages, or the one message that opens it. */
     fold(row: { events: JournalEvent[]; key: string }, open: boolean | number | undefined): React.ReactNode;
+    /** The session of the reader's own agent, once there is one, and its work between the messages. */
+    session?: Conversation;
+    turns(events: readonly JournalEvent[]): Turn[];
+    /** What the media viewer goes through: files here are parts of messages. */
+    media: JournalEvent[];
+    place(chat: TimelineRow[], work: TimelineRow[]): TimelineRow[];
 }
 
 export interface PeopleComposer {
@@ -69,7 +101,15 @@ export interface PeopleComposer {
     picker: PeoplePickerProps;
     disabledReason?: string;
     sendBlocked: boolean;
+    /** The reader's own agent works on something now. */
+    running: boolean;
+    /** Opens the list of the reader's documents. Absent where a message carries no documents, files or voice. */
+    attachDocument?: () => void;
+    /** Under the box while files wait in it. */
+    trayNote?: React.ReactNode;
 }
+
+export { sendPeopleVoice } from "./people-send";
 
 export function PeopleSection({
     rows,
@@ -205,55 +245,36 @@ function MessageText({ body, mentions, id }: { body: string; mentions: unknown; 
     return <MarkdownBody text={body} label={id} chatMessage remarkPlugins={plugins} />;
 }
 
-/** A row of the timeline, in the markup every chat's rows have. */
-function Row({
-    kind = "mj_EventTile_lastInSection",
-    self = false,
-    seq,
-    before,
-    time,
-    children,
-    after,
-}: {
-    kind?: string;
-    self?: boolean;
-    seq?: number;
-    before?: React.ReactNode;
-    time?: React.ReactNode;
-    children: React.ReactNode;
-    after?: React.ReactNode;
-}) {
-    return (
-        <li className={`mj_EventTile ${kind}`} data-layout="bubble" data-self={self} data-event-id={seq}>
-            {before}
-            <div className="mj_EventTile_line">
-                {time}
-                <div className="mj_TextBody mj_EventTile_content">
-                    <div className="markdown-body">{children}</div>
-                </div>
-            </div>
-            {after}
-        </li>
-    );
-}
-
 const ANSWER_LIMIT = 35 * 60_000;
 
 /** Under a message to the reader's own agent until something answers it. One timer, for the moment the words change. */
-function AgentWait({ since, name, peer }: { since: number; name: string; peer: string }) {
+function AgentWait({
+    since,
+    name,
+    peer,
+    starting,
+}: {
+    since: number;
+    name: string;
+    peer: string;
+    /** Its session shows the rest, so nothing here runs out. */
+    starting: boolean;
+}) {
     const [, setLapsed] = useState(false);
     const left = since + ANSWER_LIMIT - Date.now();
-    const waiting = left > 0;
+    const waiting = starting || left > 0;
     useEffect(() => {
-        if (!waiting) return;
+        if (!waiting || starting) return;
         const timer = setTimeout(() => setLapsed(true), since + ANSWER_LIMIT - Date.now());
         return () => clearTimeout(timer);
-    }, [since, waiting]);
+    }, [since, waiting, starting]);
     return (
         <span className="mj_SendingLabel">
-            {waiting
-                ? `Waiting for ${name}…`
-                : `${capitalised(name)} didn't answer. Send it again, or tap Talk to ${peer}.`}
+            {starting
+                ? `${capitalised(name)} is starting…`
+                : waiting
+                  ? `Waiting for ${name}…`
+                  : `${capitalised(name)} didn't answer. Send it again, or tap Talk to ${peer}.`}
         </span>
     );
 }
@@ -264,6 +285,31 @@ let selecting = false;
 let tapped = false;
 const textSelected = (): boolean => getSelection()?.isCollapsed === false;
 
+const NO_REPLIES: ReadonlyMap<string, { choice?: string }> = new Map();
+
+const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/**
+ * Whether what was said in the reader's own voice note stayed out of its message, because it wasn't
+ * written down in time. Undefined for any other message.
+ */
+function useWordless(client: MatronJournalClient, event: JournalEvent): boolean | undefined {
+    const files = carriedFiles(event);
+    const recording = files.length === 1 && isVoiceNote(files[0]);
+    const { auto_body: auto, body } = event.payload;
+    const ref = recording && auto !== true ? String(files[0].payload.blob_ref) : "";
+    const lookups = client.voiceNoteLookups;
+    const lookup = useSyncExternalStore(lookups.subscribe, () => (ref ? lookups.get(ref) : undefined));
+    useEffect(() => {
+        if (ref) lookups.request(ref);
+    });
+    if (!recording) return;
+    if (auto === true || lookup?.state === "transcribing") return true;
+    // No answer at all says nothing about the words.
+    if (lookup?.state === "none") return !lookup.unanswered;
+    return lookup?.state === "words" && !flat(String(body)).includes(flat(lookup.words));
+}
+
 const PeopleMessage = React.memo(function PeopleMessage({
     chat,
     event,
@@ -272,7 +318,12 @@ const PeopleMessage = React.memo(function PeopleMessage({
     closed,
     continuation,
     waiting,
+    starting,
     reply,
+    docs,
+    words,
+    menu,
+    hasSession,
 }: {
     chat: PeopleChat;
     event: JournalEvent;
@@ -281,16 +332,32 @@ const PeopleMessage = React.memo(function PeopleMessage({
     closed: boolean;
     continuation: boolean;
     waiting: boolean;
+    starting: boolean;
     /** Switches the box to the other person; `undo` takes that back. Absent when it can't. */
     reply?: (undo?: boolean) => void;
+    /** The chat's documents, for a message that carries some. */
+    docs?: PeopleDocs;
+    words?: DocWords;
+    /** Opens the menu of a message the reader's own agent can be given. */
+    menu?: ReturnType<typeof useRowContextMenu<JournalEvent>>["rowHandlers"];
+    /** The reader's own agent works in this chat itself. */
+    hasSession: boolean;
 }) {
+    const wordless = useWordless(client, event);
     if (isPeopleCardMarker(event))
         return (
             <Row>
-                <PeopleChatCard event={event} client={client} online={online} closed={closed} />
+                <PeopleChatCard
+                    event={event}
+                    client={client}
+                    online={online}
+                    closed={closed}
+                    coordinator={!hasSession}
+                />
             </Row>
         );
-    const body = typeof event.payload.body === "string" ? event.payload.body : "";
+    const written = typeof event.payload.body === "string" ? event.payload.body : "";
+    const body = event.sender.startsWith("person:") ? withoutRecording(written) : written;
     if (event.sender === "journal") {
         return (
             <Row kind="mj_EventTile_systemNotice" seq={event.seq}>
@@ -307,71 +374,102 @@ const PeopleMessage = React.memo(function PeopleMessage({
     const peer = peerOf(chat).name;
     const forPeer = event.payload.to === "peer";
     const tap = author.mine || (author.agent && foldKind(event)) ? undefined : reply;
-    return (
-        <Row
-            kind={`${continuation ? "mj_EventTile_continuation " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
-            self={self}
-            seq={event.seq}
-            time={self && time}
-            before={
-                <>
-                    {!self && !continuation && (
-                        <span className="mj_SenderName">
-                            <span className="mn_SenderInitial" aria-hidden="true">
-                                <PortraitFace name={author.label} agent={author.agent} />
-                            </span>
-                            <span className="mj_SenderName_displayName" dir="auto">
-                                {author.label}
-                            </span>
-                            {server && <span className="mj_SenderName_detail">{server}</span>}
-                            {author.badge && <span className="mj_SenderName_side">{author.badge}</span>}
-                            {forPeer && author.agent && !author.mine && (
-                                <span className="mj_SenderName_side">For you</span>
-                            )}
-                            {time}
-                        </span>
-                    )}
-                    {tap && (
-                        <button type="button" className="mj_ScreenReaderOnly mj_PeopleReply" onClick={() => tap()}>
-                            Reply to {peer}
-                        </button>
-                    )}
-                </>
-            }
-            after={
-                <>
-                    {self && forPeer && <span className="mj_SendingLabel">To {peer}</span>}
-                    {forPeer && author.agent && author.mine && (
-                        <span className="mj_SendingLabel mj_PeopleNote">{peer} gets a notification</span>
-                    )}
-                    {waiting && <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} />}
-                </>
+    const files = docs && words ? carriedFiles(event) : [];
+    const auto = event.payload.auto_body === true;
+    // A recording has its words under it, as in any chat.
+    const spoken = files.length > 0 && wordless === false;
+    const kept = author.mine && files.length > 0 && !spoken && !filesCross(chat);
+    const nameOnly = wordless ? `${peer} gets no words for the voice note` : `${peer} got the name, not the file`;
+    // Each in a row of its own under the words, as the next message of the same writer.
+    const cards =
+        docs && words
+            ? [
+                  ...messageDocs(event).map((id) => <PeopleDocCard key={id} id={id} docs={docs} words={words} />),
+                  ...files.map((file) => (
+                      // By its own id: a later version takes the place of this one.
+                      <EventContent
+                          key={String(file.payload.id ?? file.payload.blob_ref)}
+                          client={client}
+                          event={file}
+                          answeredPromptReplies={NO_REPLIES}
+                          voiceNoteWords={spoken ? body : undefined}
+                      />
+                  )),
+              ]
+            : [];
+    const after = (
+        <>
+            {self && (forPeer || kept) && (
+                <span className="mj_SendingLabel">
+                    {[forPeer && `To ${peer}`, kept && nameOnly].filter(Boolean).join(" · ")}
+                </span>
+            )}
+            {kept && !self && <span className="mj_SendingLabel mj_PeopleNote">{nameOnly}</span>}
+            {forPeer && author.agent && author.mine && (
+                <span className="mj_SendingLabel mj_PeopleNote">{peer} gets a notification</span>
+            )}
+            {waiting && <AgentWait since={event.ts} name={ownAgentName(chat)} peer={peer} starting={starting} />}
+        </>
+    );
+    const text = (
+        <div
+            className={`mj_Markdown${author.agent ? "" : " mj_PeopleTyped"}`}
+            dir="auto"
+            onPointerDown={tap && (() => (selecting = textSelected()))}
+            onClick={
+                tap &&
+                ((click) => {
+                    const undo = tapped && click.detail > 1;
+                    tapped = false;
+                    if (selecting || (click.target as Element).closest("a, button")) return;
+                    // The second click of a double click selects a word: the first was no reply.
+                    if (textSelected()) {
+                        if (undo) tap(true);
+                    } else if (click.detail <= 1) {
+                        tapped = true;
+                        tap();
+                    }
+                })
             }
         >
-            <div
-                className={`mj_Markdown${author.agent ? "" : " mj_PeopleTyped"}`}
-                dir="auto"
-                onPointerDown={tap && (() => (selecting = textSelected()))}
-                onClick={
-                    tap &&
-                    ((click) => {
-                        const undo = tapped && click.detail > 1;
-                        tapped = false;
-                        if (selecting || (click.target as Element).closest("a, button")) return;
-                        // The second click of a double click selects a word: the first was no reply.
-                        if (textSelected()) {
-                            if (undo) tap(true);
-                        } else if (click.detail <= 1) {
-                            tapped = true;
-                            tap();
-                        }
-                    })
-                }
-            >
-                <MessageText id={`${event.convo_id}:${event.seq}`} body={body} mentions={event.payload.mentions} />
-            </div>
-        </Row>
+            <MessageText id={`${event.convo_id}:${event.seq}`} body={body} mentions={event.payload.mentions} />
+        </div>
     );
+    // Words the journal put in for a reader without cards, or that stand under the recording.
+    const parts = cards.length && (auto || spoken || !body.trim()) ? cards : [text, ...cards];
+    return parts.map((part, index) => (
+        <Row
+            key={part.key ?? index}
+            kind={`${continuation || index ? "mj_EventTile_continuation " : ""}${index ? "mj_PeopleAttached " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
+            self={self}
+            seq={index ? undefined : event.seq}
+            time={self && !index && time}
+            menu={menu && !index ? (row) => menu(event, row) : undefined}
+            before={
+                !index && (
+                    <>
+                        {!self && !continuation && (
+                            <NameLine name={author.label} agent={author.agent} time={time}>
+                                {server && <span className="mj_SenderName_detail">{server}</span>}
+                                {author.badge && <span className="mj_SenderName_side">{author.badge}</span>}
+                                {forPeer && author.agent && !author.mine && (
+                                    <span className="mj_SenderName_side">For you</span>
+                                )}
+                            </NameLine>
+                        )}
+                        {tap && (
+                            <button type="button" className="mj_ScreenReaderOnly mj_PeopleReply" onClick={() => tap()}>
+                                Reply to {peer}
+                            </button>
+                        )}
+                    </>
+                )
+            }
+            after={index === parts.length - 1 && after}
+        >
+            {part}
+        </Row>
+    ));
 });
 
 function PeoplePendingRow({ client, message }: { client: MatronJournalClient; message: PendingMessage }) {
@@ -400,7 +498,14 @@ function PeoplePendingRow({ client, message }: { client: MatronJournalClient; me
                 {attachment ? (
                     name
                 ) : (
-                    <MessageText id={message.localId} body={message.body} mentions={message.mentions} />
+                    <>
+                        {message.body && (
+                            <MessageText id={message.localId} body={message.body} mentions={message.mentions} />
+                        )}
+                        {message.files?.map((file) => (
+                            <p key={file.blob_ref}>{file.name}</p>
+                        ))}
+                    </>
                 )}
             </div>
         </Row>
@@ -446,8 +551,27 @@ function Fold({
     );
 }
 
-function visible(event: JournalEvent): boolean {
-    return event.type === "text" && ["journal", "user", "agent", "person"].includes(event.sender.split(":", 1)[0]);
+/** What the reader's own agent told only them. */
+const isOwnAnswer = (event: JournalEvent): boolean => noticeKind(event) === "chat.private";
+
+function visible({ type, sender, payload }: JournalEvent): boolean {
+    return (
+        type === "text" &&
+        /^(journal|user|agent|person)(:|$)/.test(sender) &&
+        // Without words or anything with them it would be an empty bubble.
+        !!(String(payload.body ?? "").trim() || payload.docs || payload.files)
+    );
+}
+
+/** What the end of the chat does to the documents in it. */
+function endsDocs(docs: PeopleDocs["byId"], peer: string): string {
+    const open = [...docs.values()].filter(({ state }) => state === "open");
+    return [
+        open.some(({ docId }) => docId) && ` ${peer} can no longer open the documents shared here.`,
+        open.some(({ docId }) => !docId) && ` You can no longer open the documents ${peer} shared here.`,
+    ]
+        .filter(Boolean)
+        .join("");
 }
 
 const switchedOff = "People chats are turned off on this Matron.";
@@ -465,13 +589,20 @@ export function PeopleScreen({
     state: ClientState;
     reloadDraft: (convoId: string) => void;
     draftRevisions: React.RefObject<Map<string, number>>;
-    render: (header: React.ReactNode, timeline: PeopleTimeline, composer: PeopleComposer) => React.ReactNode;
+    render: (
+        header: React.ReactNode,
+        timeline: PeopleTimeline,
+        composer: PeopleComposer,
+        /** What the timeline draws from. */
+        state: ClientState,
+    ) => React.ReactNode;
 }) {
     const [busy, setBusy] = useState<Action>();
     const pending = useRef(false);
     const [confirm, setConfirm] = useState<"block" | "end">();
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [desktopOpen, setDesktopOpen] = useState(true);
+    const [attaching, setAttaching] = useState(false);
     const [activity, setActivity] = useState<{ name: string; id: string }>();
     const [actionError, setFailure] = useState<{ chat: PeopleChat; failure: ReturnType<typeof peopleChatError> }>();
     // Expiring an invite broadcasts its ended metadata as well as returning the HTTP error.
@@ -479,9 +610,11 @@ export function PeopleScreen({
         actionError && (actionError.chat === chat || actionError.failure.message === expiredPeopleInvite)
             ? actionError.failure
             : undefined;
-    const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat; action: Action }>();
+    const [response, setResponse] = useState<{ before: PeopleChat; after: PeopleChat; action?: Action }>();
     const header = useRef<HTMLElement>(null);
-    const current = response?.before === chat ? response.after : chat;
+    const latest = response?.before === chat ? response.after : chat;
+    const own = useOwnSession(client, state, latest);
+    const current = useMemo(() => withOwnAgent(latest, own?.kind, state.events), [latest, own?.kind, state.events]);
     const peer = peerOf(current);
     const online = state.connection === "online";
     const available = state.peopleChatEnabled === true;
@@ -491,6 +624,10 @@ export function PeopleScreen({
     const ended = current.state === "ended";
     const enabled = online && available && !failure?.readOnly;
     const session = state.session;
+    const skin = useChatsSkin();
+    const hasSession = !!own;
+    const { convo: ownConvo, running = false } = own ?? {};
+    const shown = own?.state ?? state;
     useEffect(() => {
         if (!session) return;
         const events = firstMessageDraftEvents(session);
@@ -515,14 +652,66 @@ export function PeopleScreen({
         if (!enabled || ended) setConfirm(undefined);
     }, [ended, enabled]);
 
+    const send = useCallback(
+        async (
+            method: "GET" | "PUT" | "POST" | "DELETE",
+            path: string,
+            body?: object,
+            signal?: AbortSignal,
+        ): Promise<unknown> => {
+            if (!session) throw new Error("Not signed in.");
+            const api = new JournalApi(session.serverUrl, session.token);
+            const out = await api.request(`/people-chats/${encodeURIComponent(chat.id)}${path}`, {
+                method,
+                body,
+                signal,
+            });
+            return JSON.parse(new TextDecoder().decode(out.body));
+        },
+        [session, chat.id],
+    );
+    const applyChat = useCallback(
+        (after: PeopleChat) => {
+            if (client.getSnapshot().session === session) setResponse({ before: chat, after });
+        },
+        [client, session, chat],
+    );
+    // Answers only the reader saw that they sent on to the other person: the answer says so itself, so the
+    // message that took it there is left out while the answer is on screen.
+    const [sentOn, ownAnswers] = useMemo(
+        () => [
+            new Set(state.events.map((event) => event.payload.work_shown)),
+            new Set<unknown>(state.events.filter(isOwnAnswer).map((event) => event.seq)),
+        ],
+        [state.events],
+    );
+
+    const answerAsks = useAnswerAsks(send, applyChat);
+    const canAsk = hasSession && enabled && current.state === "open";
+    const menu = useRowContextMenu<JournalEvent>();
+    const { rowHandlers } = menu;
+    const feedback = useFeedback();
+
+    const docs = usePeopleDocs(client, send, hasSession, state.events);
+    const askAgent = useMemo(
+        () =>
+            hasSession && current.state === "open" && ownAgentReady(current)
+                ? { name: ownAgentName(current), convoId: current.convo_id }
+                : null,
+        [hasSession, current],
+    );
+    const [openDoc, docWindow] = useDocWindow(client, session, peer.name, askAgent);
+    const docWords = useMemo<DocWords>(
+        () => ({ agent: capitalised(ownAgentName(current)), peer: peer.name, ended, open: openDoc }),
+        [current, peer.name, ended, openDoc],
+    );
+
     const act = async (action: Action): Promise<void> => {
         if (pending.current || !enabled || !session) return;
         pending.current = true;
         setBusy(action);
         setFailure(undefined);
         try {
-            const api = new JournalApi(session.serverUrl, session.token);
-            const base = `/people-chats/${encodeURIComponent(current.id)}`;
             let result: { people_chat?: PeopleChat };
             if (action === "block" && !invited) {
                 const address = peer.address ?? peer.name;
@@ -532,13 +721,11 @@ export function PeopleScreen({
                 await client.contactAction(contact.id, "block");
                 result = { people_chat: { ...current, state: "ended" } };
             } else {
-                const response = await api.request(
-                    action === "end" ? base : action === "retry" ? `${base}/retry` : `${base}/answer`,
-                    action === "end"
-                        ? { method: "DELETE" }
-                        : { method: "POST", body: action === "retry" ? {} : { decision: action } },
-                );
-                result = JSON.parse(new TextDecoder().decode(response.body));
+                result = (await (action === "end"
+                    ? send("DELETE", "")
+                    : action === "retry"
+                      ? send("POST", "/retry", {})
+                      : send("POST", "/answer", { decision: action }))) as typeof result;
             }
             if (client.getSnapshot().session !== session) return;
             if (result.people_chat?.id !== current.id) throw new Error("Missing people chat in response");
@@ -552,6 +739,8 @@ export function PeopleScreen({
             setConfirm(undefined);
         }
     };
+    const unreachable =
+        hasSession && current.agents.some((agent) => agent.mine && agent.session?.state === "unavailable");
     const stillUndelivered =
         response?.action === "retry" &&
         retry &&
@@ -575,7 +764,9 @@ export function PeopleScreen({
                     ? `${deliveryPrefix}${peer.name}'s Matron can't take people chats yet.`
                     : retry
                       ? `${deliveryPrefix}Some messages haven’t reached ${peer.name} yet.`
-                      : undefined;
+                      : unreachable
+                        ? `${capitalised(ownAgentName(current))} can't be reached from this chat right now.`
+                        : undefined;
     const cooldown =
         failure?.cooldown || (ended && state.events.some((event) => noticeKind(event) === "chat.cooldown"));
     const disabledReason = off
@@ -593,13 +784,21 @@ export function PeopleScreen({
                   : undefined;
     const addressed = state.peopleChatTo ?? (session !== undefined && rememberedTo(session));
     const [to, setTo] = useState<MessageTo>(addressed && ownAgentReady(current) ? "own" : "peer");
+    useEffect(() => boxWritesTo(chat.convo_id, to), [chat.convo_id, to]);
     const replyRef = useRef<(undo?: boolean) => void>(null);
     const reply = useCallback((undo?: boolean) => replyRef.current?.(undo), []);
     const canReply = addressed && !disabledReason;
-    const waitingSeq = useMemo(
-        () => (addressed && current.state === "open" ? unansweredAsk(state.events)?.seq : undefined),
-        [addressed, current.state, state.events],
-    );
+    const waitingSeq = useMemo(() => {
+        const seq = addressed && current.state === "open" ? unansweredAsk(state.events)?.seq : undefined;
+        // The first thing its session does, or says about itself, takes the place of the wait.
+        const live =
+            running ||
+            shown.events.some(
+                (event) => event.seq > (seq ?? 0) && event.convo_id !== chat.convo_id && !isOperatorEvent(event),
+            );
+        return live ? undefined : seq;
+    }, [addressed, current.state, state.events, shown.events, running, chat.convo_id]);
+    const canAttach = hasSession && enabled && !disabledReason && current.state === "open";
     const label = `Message ${to === "own" ? ownAgentName(current) : peer.name}`;
     const mine = current.agents.find((agent) => agent.mine);
     const phone = useWindowAtMost(SHELL_PHONE_MAX);
@@ -615,6 +814,7 @@ export function PeopleScreen({
         enabled: enabled && !busy,
         end: () => setConfirm("end"),
         block: () => setConfirm("block"),
+        hasSession,
         activity: (name: string, id: string) => setActivity({ name, id }),
     };
     const address = peer.address && peer.address !== peer.name ? peer.address : undefined;
@@ -635,47 +835,126 @@ export function PeopleScreen({
             ),
         [state.events],
     );
+    const media = useMemo(
+        () => shown.events.flatMap((event) => (event.payload.files ? carriedFiles(event) : event)),
+        [shown.events],
+    );
     const timeline = useMemo<PeopleTimeline>(() => {
-        const row: PeopleTimeline["row"] = (event, key, continuation) => (
-            <PeopleMessage
-                key={key}
-                chat={current}
-                client={client}
-                online={online}
-                closed={closedCards.has(event.payload.item_id)}
-                event={event}
-                continuation={continuation}
-                waiting={event.seq === waitingSeq}
-                reply={canReply ? reply : undefined}
-            />
-        );
+        const row: PeopleTimeline["row"] = (event, key, continuation) => {
+            if (changedDoc(event)) return <DocChange key={key} event={event} docs={docs.byId} />;
+            if (isOwnAnswer(event))
+                return (
+                    <OwnAnswer
+                        key={key}
+                        event={event}
+                        name={capitalised(ownAgentName(current))}
+                        text={String(event.payload.body ?? "")}
+                        peer={peerOf(current).name}
+                        used={usedWords(event.payload.used)}
+                        shown={sentOn.has(event.seq)}
+                        show={
+                            enabled && current.state === "open"
+                                ? () => send("POST", "/show", { seq: event.seq })
+                                : undefined
+                        }
+                        say={(error) =>
+                            docError(error, peerOf(current).name) ??
+                            peopleChatError(error, peerOf(current).name).message
+                        }
+                    >
+                        {hasSession &&
+                            messageDocs(event).map((id) => (
+                                <PeopleDocCard key={id} id={id} docs={docs} words={docWords} />
+                            ))}
+                    </OwnAnswer>
+                );
+            const message = (
+                <PeopleMessage
+                    key={key}
+                    chat={current}
+                    client={client}
+                    online={online}
+                    closed={closedCards.has(event.payload.item_id)}
+                    event={event}
+                    continuation={continuation}
+                    waiting={event.seq === waitingSeq}
+                    starting={hasSession}
+                    hasSession={hasSession}
+                    reply={canReply ? reply : undefined}
+                    docs={hasSession && (event.payload.docs || event.payload.files) ? docs : undefined}
+                    words={docWords}
+                    menu={canAsk && isTheirs(current, event) && !foldKind(event) ? rowHandlers : undefined}
+                />
+            );
+            const asks = cards.get(event.seq);
+            return asks ? (
+                <React.Fragment key={key}>
+                    {message}
+                    <AskCard chat={current} asks={asks} answer={canAsk ? answerAsks : undefined} />
+                </React.Fragment>
+            ) : (
+                message
+            );
+        };
         // What the name line says.
         const heading = (event: JournalEvent): string =>
             JSON.stringify([event.sender, foldKind(event), messageAuthor(current, event), event.payload.to === "peer"]);
-        const continues: PeopleTimeline["continues"] = (previous, event) => heading(previous) === heading(event);
+        const continues: PeopleTimeline["continues"] = (previous, event) =>
+            !cards.has(previous.seq) &&
+            !isOwnAnswer(previous) &&
+            !isOwnAnswer(event) &&
+            heading(previous) === heading(event);
+        const shows: PeopleTimeline["visible"] = (event) =>
+            event.convo_id === current.convo_id &&
+            !ownAnswers.has(event.payload.work_shown) &&
+            ((visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
+                (available && isPeopleCardMarker(event) && event.payload.action === "created"));
+        const cards = askCards(
+            current,
+            hasSession ? state.events.filter((event) => shows(event) && !foldKind(event)) : [],
+        );
         return {
             emptyLabel: current.state === "open" ? "No messages yet." : undefined,
-            visible: (event) =>
-                (visible(event) && !(invited && noticeKind(event) === "chat.invited")) ||
-                (available && isPeopleCardMarker(event) && event.payload.action === "created"),
+            visible: shows,
             folds: foldKind,
+            session: ownConvo,
+            media,
+            turns: (events) =>
+                hasSession
+                    ? sessionTurns(
+                          events,
+                          current.convo_id,
+                          (event) => shows(event) && !foldKind(event),
+                          running,
+                          skin,
+                          shown.events,
+                      )
+                    : [],
+            place: (chatRows, workRows) =>
+                placeTurns(
+                    chatRows,
+                    workRows,
+                    skin && ((rows) => skin.groupTimelineRows(rows, shown.events, shown.events, client, running)),
+                ),
             announce: (event) => {
                 if (foldKind(event) || typeof event.payload.body !== "string") return;
+                if (isOwnAnswer(event)) return `Only you see this: ${event.payload.body}`;
                 if (event.sender === "journal") return event.payload.body;
                 const author = messageAuthor(current, event);
-                return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${event.payload.body}`;
+                return `${author.label}${author.badge ? ` · ${author.badge}` : ""}: ${withoutRecording(event.payload.body)}`;
             },
             continues,
             row,
             pending: (message, key) => <PeoplePendingRow key={key} client={client} message={message} />,
             fold: ({ events, key }, open) => {
                 const agent = foldKind(events[0]) === "agent";
-                const count = (noun: string): string => `${events.length} ${noun}${events.length === 1 ? "" : "s"}`;
                 return (
                     <Fold
                         key={key}
                         label={
-                            agent ? `${peerOf(current).name} and their agent · ${count("message")}` : count("update")
+                            agent
+                                ? foldWords(events, docs.byId, peerOf(current).name)
+                                : `${events.length} update${events.length === 1 ? "" : "s"}`
                         }
                         ts={events[0].ts}
                         expanded={open === true || events.some((event) => event.seq === open)}
@@ -690,7 +969,33 @@ export function PeopleScreen({
                 );
             },
         };
-    }, [current, invited, available, closedCards, client, online, waitingSeq, canReply, reply]);
+    }, [
+        current,
+        invited,
+        available,
+        closedCards,
+        client,
+        online,
+        waitingSeq,
+        canReply,
+        reply,
+        sentOn,
+        ownAnswers,
+        enabled,
+        send,
+        docs,
+        docWords,
+        hasSession,
+        ownConvo,
+        media,
+        running,
+        shown.events,
+        skin,
+        state.events,
+        canAsk,
+        answerAsks,
+        rowHandlers,
+    ]);
 
     const chatContent = render(
         <>
@@ -713,6 +1018,7 @@ export function PeopleScreen({
                     persistentControls={
                         available && (
                             <>
+                                <PeopleDocsHeader docs={docs} words={docWords} />
                                 <button
                                     className="mj_IconButton mj_PeopleDetailsDesktop"
                                     type="button"
@@ -794,6 +1100,8 @@ export function PeopleScreen({
                     (message) =>
                         message.convoId === current.convo_id &&
                         message.peopleDeviceId !== undefined &&
+                        // The box can't take files back: their row keeps the reason.
+                        !message.files &&
                         message.errorMessage,
                 ),
                 recipient: disabledReason ? undefined : { addressed, to, change: setTo, reply: replyRef },
@@ -801,7 +1109,15 @@ export function PeopleScreen({
             disabledReason,
             // Text for the own agent waits for a journal that can say so.
             sendBlocked: !!disabledReason || !online || !available || (!addressed && to === "own"),
+            running,
+            attachDocument: canAttach ? () => setAttaching(true) : undefined,
+            trayNote: filesCross(current) ? (
+                to === "own" && <div className="mj_PeopleTrayNote">{peer.name} can open this too.</div>
+            ) : (
+                <div className="mj_PeopleTrayNote">{peer.name} gets the name, not the file.</div>
+            ),
         },
+        shown,
     );
     return (
         <div className="mj_PeopleLayout" data-panel={available && desktopOpen ? "" : undefined}>
@@ -823,6 +1139,30 @@ export function PeopleScreen({
                     <PeopleChatPanel {...panelProps} />
                 </DeviceSheet>
             )}
+            {docWindow}
+            {canAsk && menu.state && (
+                <EventRowMenu
+                    menu={menu}
+                    newLook
+                    first={{
+                        label: `Let ${ownAgentName(current)} do this`,
+                        icon: <CheckIcon aria-hidden />,
+                        run: ({ seq }) =>
+                            void answerAsks([seq], "yes").catch((error: unknown) =>
+                                feedback?.({ message: askError(error, current), failed: true }),
+                            ),
+                    }}
+                />
+            )}
+            {canAttach && attaching && (
+                <DocumentSheet
+                    send={send}
+                    to={to}
+                    chat={current}
+                    posted={() => session && boxBackToOwn(session, chat.convo_id)}
+                    close={() => setAttaching(false)}
+                />
+            )}
             {available && activity && session && (
                 <PeopleActivity {...activity} session={session} close={() => setActivity(undefined)} />
             )}
@@ -841,6 +1181,7 @@ export function PeopleScreen({
                         {confirm === "block"
                             ? "This ends the chat and removes this person from your contacts."
                             : `This ends the chat for you and ${peer.name}.`}
+                        {endsDocs(docs.byId, peer.name)}
                     </p>
                     <div className="mj_UploadConfirm_actions">
                         <button type="button" data-autofocus disabled={!!busy} onClick={() => setConfirm(undefined)}>

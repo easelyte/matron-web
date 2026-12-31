@@ -80,6 +80,7 @@ import {
     needsYouByConversation,
     projectsNeedsYou,
     effectiveUnread,
+    hasOwnSession,
 } from "./client";
 import { type DraftStore, type DraftDurability, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
@@ -144,7 +145,6 @@ import type { VoiceNoteLookups } from "./voice-note-lookups";
 import { useGoToNumberShortcut } from "./goto-number";
 import { type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
-import { SlashPaletteRow } from "./SlashPaletteRow";
 import {
     dispatchShortcutCommand,
     shortcutLabel,
@@ -215,12 +215,17 @@ import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
+/** Loaded once the first screen is up: a message has to begin with "/" to need it. */
+const SlashCommandPalette = deferred(
+    () => import("./SlashCommandPalette").then((m) => m.SlashCommandPalette),
+    () => null,
+);
 const FindInChatBar = deferred(
     () => import("./find-in-chat").then((m) => m.FindInChatBar),
     () => null,
     false,
 );
-const EventRowMenu = deferred(
+export const EventRowMenu = deferred(
     () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
     () => null,
     false,
@@ -343,7 +348,6 @@ import {
     applyArgument,
     applyCommand,
     applyFolder,
-    type ArgSuggestion,
     argSuggestions,
     type BotCommand,
     CLAUDE_BRIDGE_COMMANDS,
@@ -352,6 +356,9 @@ import {
     isCommandMode,
     makeRecentFoldersStore,
     recentFolderArgument,
+    SLASH_LISTBOX_ID,
+    slashRowId,
+    type PaletteSuggestion,
 } from "./slash-palette";
 import { conversationSummary } from "./summary";
 import { HEADER_MODEL_IN_DEVELOPER, QuietFolds, showsTheWork, useDisplayMode } from "./display-mode";
@@ -5302,6 +5309,7 @@ function PromptCard({
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
     const questionId = useId();
     const [locallyAnswered, setLocallyAnswered] = useState(false);
+    const [localChoice, setLocalChoice] = useState<string>();
     const [confirmationTimedOut, setConfirmationTimedOut] = useState(false);
     const [nowMs, setNowMs] = useState(() => Date.now());
     const question = permission
@@ -5338,13 +5346,16 @@ function PromptCard({
     const disabled = resolved || pending;
     const answer = (choice?: string, text?: string): void => {
         if (disabled) return;
-        if (client.sendPromptReply(event.seq, choice, text)) {
+        if (client.sendPromptReply(event.seq, choice, text, event.convo_id)) {
             setLocallyAnswered(true);
+            setLocalChoice(choice);
             setConfirmationTimedOut(false);
         }
     };
-    const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
-    const durablyDenied = permission && resolved && normalizedAnsweredChoice === "deny";
+    // A bridge can ask for leave with an ordinary question, whose options have values of their own.
+    const denial = permission ? "deny" : options.find(({ label }) => DENIES.test(label))?.value;
+    const chosen = (answeredChoice ?? localChoice)?.trim().toLowerCase();
+    const durablyDenied = resolved && !!denial && chosen === denial.toLowerCase();
     const durablyAllowed = permission && resolved && !durablyDenied;
     const resolutionStyle = durablyDenied
         ? { color: "var(--mj-color-text-critical-primary)" }
@@ -5522,6 +5533,7 @@ function PromptCard({
 
 // §10.2 alignment grid: SVG glyphs in the 24px prompt-card gutter (never inline emoji,
 // which make the text's left edge a function of glyph width). Stroke inherits currentColor.
+const DENIES = /^(deny|don[’']t allow)$/i;
 const PROMPT_AFFIRMATIVE = /^(send|yes|continue|confirm|ok|okay|approve|proceed|accept)\b/i;
 
 function PromptMailGlyph(): React.ReactElement {
@@ -8001,7 +8013,7 @@ function useMinDisplayDuration(active: boolean): boolean {
     return active || held;
 }
 
-type TimelineRow =
+export type TimelineRow =
     | { key: string; kind: "divider"; timestamp: number }
     | {
           key: string;
@@ -8110,7 +8122,8 @@ function Timeline({
     const canFollowTail = useCallback(() => followingTail.current, []);
     const [sourceEvent, setSourceEvent] = useState<JournalEvent>();
     const displayMode = useDisplayMode(client);
-    const showTheWork = showsTheWork(displayMode);
+    // The work done for a people chat always has its cards there.
+    const showTheWork = !people && showsTheWork(displayMode);
     const turnsRef = useRef<Turn[]>([]);
     // Show the work toggled: re-render instantly, keeping the operator message nearest the top
     // where it was (GENERATIVE-SYSTEM §7). Captured during render, while the DOM still shows the
@@ -8125,10 +8138,8 @@ function Timeline({
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
     // Media viewer: the corpus is every image/file event in this conversation;
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
-    const mediaCorpus = useMemo<MediaItem[]>(
-        () => buildMediaCorpus(state.events, !!chatsSkin),
-        [state.events, chatsSkin],
-    );
+    const media = people?.media ?? state.events;
+    const mediaCorpus = useMemo<MediaItem[]>(() => buildMediaCorpus(media, !!chatsSkin), [media, chatsSkin]);
     const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
     selectedConversationId.current = state.selectedConversationId;
 
@@ -8331,34 +8342,41 @@ function Timeline({
         return out;
     }, [timeline, state.selectedConversationId, zone, people]);
     const queueEvents = state.events;
-    const sessionRunning = !people && client.selectedConversation()?.session_state === "running";
+    // In a people chat: the session of the reader's own agent, whose work is drawn between the messages.
+    const working = people ? people.session : client.selectedConversation();
+    const sessionState = working?.session_state;
+    const sessionRunning = sessionState === "running";
     // Inside a helper's own thread the turn's steps read as headlines (AgentTurnRow).
     const selectedForHeadlines = client.selectedConversation();
     const helperWorker =
         selectedForHeadlines && isSubChat(selectedForHeadlines) ? workerKind(selectedForHeadlines) : undefined;
     const helperThread = useMemo(() => (helperWorker === undefined ? null : { worker: helperWorker }), [helperWorker]);
-    const sessionState = client.selectedConversation()?.session_state;
+
+    // The work done for a people chat is all there is to see of it.
+    const quietTurns = quietMode && !helperThread && !people;
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
         () =>
-            showTheWork || people
-                ? []
-                : assembleTurns(
-                      visibleEvents,
-                      chatsSkin && ((event) => chatsSkin.quietSystemEvent(event, batchQuiet)),
-                      chatsSkin?.mediaMessage,
-                      quietPlan && ((event) => quietPlan.folded.has(event.seq)),
-                      batchQuiet,
-                  ),
-        [showTheWork, visibleEvents, chatsSkin, quietPlan, batchQuiet, people],
+            people
+                ? people.turns(unfoldedEvents)
+                : showTheWork
+                  ? []
+                  : assembleTurns(
+                        visibleEvents,
+                        chatsSkin && ((event) => chatsSkin.quietSystemEvent(event, batchQuiet)),
+                        chatsSkin?.mediaMessage,
+                        quietPlan && ((event) => quietPlan.folded.has(event.seq)),
+                        batchQuiet,
+                    ),
+        [showTheWork, visibleEvents, unfoldedEvents, chatsSkin, quietPlan, batchQuiet, people],
     );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
     // turn — or, with Developer view on, the event — they were started in.
     const helperChildren = useMemo(
-        () => childrenOf(state.conversations, state.selectedConversationId),
-        [state.conversations, state.selectedConversationId],
+        () => childrenOf(state.conversations, people ? working?.id : state.selectedConversationId),
+        [state.conversations, state.selectedConversationId, people, working?.id],
     );
     const turnHelpers = useMemo(
         () =>
@@ -8495,7 +8513,7 @@ function Timeline({
     const unfoldedRows = useMemo((): TimelineRow[] => {
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
-        if (people) return eventRows;
+        if (people && !turns.length) return eventRows;
         if (showTheWork) {
             if (eventHelpers.size === 0) return eventRows;
             for (const row of eventRows) {
@@ -8520,7 +8538,7 @@ function Timeline({
             if (
                 quietMode &&
                 (row.kind === "turn"
-                    ? !helperThread && quietTurnEmpty(row.turn)
+                    ? quietTurns && quietTurnEmpty(row.turn)
                     : !quietPlan?.folded.has(row.event.seq) && quietHidden(row.event))
             )
                 return;
@@ -8547,6 +8565,7 @@ function Timeline({
                 lastInSection: !sameSenderAs(next, row),
             });
         });
+        if (people) return people.place(eventRows, out);
         for (const row of eventRows) {
             if (row.kind !== "pending") continue;
             divide(row.message.createdAt);
@@ -8558,6 +8577,7 @@ function Timeline({
         people,
         showTheWork,
         eventRows,
+        turns,
         turnRows,
         eventHelpers,
         state.selectedConversationId,
@@ -8565,7 +8585,7 @@ function Timeline({
         quietMode,
         quietHidden,
         quietPlan,
-        helperThread,
+        quietTurns,
     ]);
     const displayRows = useMemo(() => {
         if (people) return unfoldedRows;
@@ -9124,13 +9144,8 @@ function Timeline({
         rowHandlers: menu.rowHandlers,
     };
 
-    const stopTurn = !people && !isReadOnly && state.selectedConversationId && (
-        <StopTurnButton
-            key={state.selectedConversationId}
-            client={client}
-            conversationId={state.selectedConversationId}
-            running={sessionRunning}
-        />
+    const stopTurn = !isReadOnly && working && (
+        <StopTurnButton key={working.id} client={client} conversationId={working.id} running={sessionRunning} />
     );
     const jumpToLastOwn = !isFollowingTail && (
         <button
@@ -9192,7 +9207,7 @@ function Timeline({
                                     key={row.key}
                                     {...rowProps}
                                     turn={row.turn}
-                                    header={row.header}
+                                    header={people ? null : row.header}
                                     live={
                                         row.turn === lastTurn
                                             ? lastTurnLive
@@ -9207,7 +9222,7 @@ function Timeline({
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
-                                    quiet={quietMode && !helperThread}
+                                    quiet={quietTurns}
                                     findMatches={findMatches}
                                 />
                             );
@@ -9269,7 +9284,9 @@ function Timeline({
                             );
                         }
                         if (row.kind === "event") {
-                            if (people) return people.row(row.event, row.key, row.continuation);
+                            // What the reader's own agent asks or shows in its session is drawn as in any chat.
+                            if (people && row.event.convo_id === state.selectedConversationId)
+                                return people.row(row.event, row.key, row.continuation);
                             return (
                                 <MemoEventRow
                                     key={row.key}
@@ -9279,7 +9296,7 @@ function Timeline({
                                     findMatches={findMatches}
 
                                     findMatch={findMatches?.get(row.event.seq)}
-                                    continuation={row.continuation}
+                                    continuation={row.continuation || !!people}
                                     lastInSection={row.lastInSection}
                                     voiceNoteWords={voiceNotes.words.get(row.event.seq)}
                                 />
@@ -9462,86 +9479,6 @@ function Timeline({
                 </QuietTimeline.Provider>
             </CardDetailsContext.Provider>
         </MediaViewerContext.Provider>
-    );
-}
-
-const SLASH_LISTBOX_ID = "mj_SlashPalette_listbox";
-const slashRowId = (index: number): string => `${SLASH_LISTBOX_ID}_opt_${index}`;
-
-// The palette's second mode, for a fully typed command: its arguments first (few and short), then
-// any recent folders (up to eight), as the Mac composer orders them.
-type PaletteSuggestion = { kind: "argument"; argument: ArgSuggestion } | { kind: "folder"; path: string };
-
-function SlashCommandPalette({
-    commands,
-    suggestions,
-    highlighted,
-    onHighlight,
-    onSelectCommand,
-    onSelectSuggestion,
-}: {
-    commands: BotCommand[];
-    suggestions: PaletteSuggestion[];
-    highlighted: number | null;
-    onHighlight: (index: number | null) => void;
-    onSelectCommand: (command: BotCommand) => void;
-    onSelectSuggestion: (suggestion: PaletteSuggestion) => void;
-}): React.ReactElement {
-    const highlightedRow = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (highlighted !== null) highlightedRow.current?.scrollIntoView({ block: "nearest" });
-    }, [highlighted]);
-
-    const rowProps = (
-        index: number,
-        onClick: () => void,
-    ): React.HTMLAttributes<HTMLDivElement> & {
-        ref?: React.Ref<HTMLDivElement>;
-    } => ({
-        className: `mj_SlashPalette_row${highlighted === index ? " mj_SlashPalette_row_highlighted" : ""}`,
-        id: slashRowId(index),
-        ref: highlighted === index ? highlightedRow : undefined,
-        role: "option",
-        "aria-selected": highlighted === index,
-        onMouseEnter: () => onHighlight(index),
-        onMouseDown: (event) => event.preventDefault(),
-        onClick,
-    });
-
-    return (
-        <div className="mj_SlashPalette" id={SLASH_LISTBOX_ID} role="listbox" aria-label="Suggestions">
-            {suggestions.length > 0
-                ? suggestions.map((suggestion, index) =>
-                      suggestion.kind === "argument" ? (
-                          <div
-                              key={`arg:${suggestion.argument.value}`}
-                              {...rowProps(index, () => onSelectSuggestion(suggestion))}
-                          >
-                              <span className="mj_SlashPalette_trigger">
-                                  {suggestion.argument.label ?? suggestion.argument.value}
-                              </span>
-                              {suggestion.argument.summary && (
-                                  <span className="mj_SlashPalette_summary">{suggestion.argument.summary}</span>
-                              )}
-                          </div>
-                      ) : (
-                          <div
-                              key={`dir:${suggestion.path}-${index}`}
-                              {...rowProps(index, () => onSelectSuggestion(suggestion))}
-                          >
-                              <span className="mj_SlashPalette_trigger">{suggestion.path}</span>
-                          </div>
-                      ),
-                  )
-                : commands.map((command, index) => (
-                      <SlashPaletteRow
-                          key={command.trigger}
-                          command={command}
-                          {...rowProps(index, () => onSelectCommand(command))}
-                      />
-                  ))}
-        </div>
     );
 }
 
@@ -9841,11 +9778,14 @@ function Composer({
     const tray = convoId ? (state.composerAttachments[convoId] ?? []) : [];
     // The quotes waiting to go in front of the text (Reply with a quote): chips above the field.
     const quoteDraft = quoteDraftKey(state.session, convoId);
+    const takesFiles = !people || !!people.attachDocument;
     // The message text a send carries: the quotes, a blank line, then what was typed (quotedSend).
     const withQuotes = (cid: string, typed: string) =>
         quotedSend(quoteDraftKey(client.getSnapshot().session, cid), typed);
     // A send already uploading, or a file that can never upload, holds the send until it's done or removed.
     const trayHeld = tray.some((item) => item.unsendable || item.state === "queued" || item.state === "uploading");
+    const holdSend = trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0);
+    const VoiceBar = chatsSkin?.NewVoiceRecordingBar ?? VoiceRecordingBar;
     // With files in the tray the text leaves with them, as one turn: it rides on the first file.
     const sendStaged = async (cid: string, submitted: string): Promise<void> => {
         const staged = client.getSnapshot().composerAttachments[cid] ?? [];
@@ -9886,7 +9826,7 @@ function Composer({
             await sendStaged(cid, submitted);
             return;
         }
-        if (!submitted.trim()) return;
+        if (holdSend) return;
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
         const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
@@ -9895,7 +9835,7 @@ function Composer({
             if (await (picker ? picker.send(submitted) : client.sendMessage(quoted.text, cid))) {
                 quoted.drop();
                 // Recall gives back what was typed, not the quotes in front of it.
-                sentHistory.record(submitted.trim(), cid);
+                if (submitted.trim()) sentHistory.record(submitted.trim(), cid);
                 const folder = people ? undefined : recentFolderArgument(submitted);
                 if (folder) store.record(folder);
                 clearSentDraft(cid, submittedRevision);
@@ -9920,7 +9860,11 @@ function Composer({
                 className="mj_Composer_wrapper"
                 data-look={chatsSkin ? "new" : undefined}
                 // The new look's working line along the bar runs while the chat's agent works.
-                data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
+                data-running={
+                    chatsSkin && (people?.running ?? client.selectedConversation()?.session_state === "running")
+                        ? ""
+                        : undefined
+                }
             >
                 {dismissError && (
                     <div className="mj_ConnectionError">
@@ -9946,7 +9890,7 @@ function Composer({
                         change={setBodyDraft}
                     />
                 )}
-                {!people && <VoiceErrorBanner recorder={voice} />}
+                {takesFiles && <VoiceErrorBanner recorder={voice} />}
                 {durability !== "ok" && (
                     <div className="mj_DraftNonDurable" role="status">
                         {durability === "quota"
@@ -9965,7 +9909,7 @@ function Composer({
                     />
                 )}
                 {!people && quoteDraft && <QuoteTray draft={quoteDraft} field={textarea} />}
-                {!people && convoId && tray.length > 0 && (
+                {convoId && tray.length > 0 && (
                     <AttachmentTray
                         attachments={tray}
                         onRemove={(id) => {
@@ -9976,16 +9920,15 @@ function Composer({
                         onRetry={() => void send()}
                     />
                 )}
-                {!people && chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
-                    <chatsSkin.NewVoiceRecordingBar recorder={voice} />
-                ) : !people && (voiceState === "recording" || voiceState === "review") ? (
-                    <VoiceRecordingBar recorder={voice} />
+                {takesFiles && (voiceState === "recording" || voiceState === "review") ? (
+                    <VoiceBar recorder={voice} />
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
-                        {!people && (
+                        {takesFiles && (
                             <ComposerAttach
                                 onFiles={(files) => client.stageFiles(files)}
+                                onDocument={people?.attachDocument}
                                 glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
                                 phoneMenu={Boolean(chatsSkin)}
                                 contextKey={convoId}
@@ -10102,7 +10045,7 @@ function Composer({
                                         }
                                     }}
                                     onPaste={(event) => {
-                                        if (people) return;
+                                        if (!takesFiles) return;
                                         const files = namedPastedFiles(event.clipboardData);
                                         if (files.length > 0) {
                                             event.preventDefault();
@@ -10120,7 +10063,7 @@ function Composer({
                                 />
                             </div>
                         </div>
-                        {!people && (
+                        {takesFiles && (
                             <VoiceMicButton
                                 recorder={voice}
                                 className="mj_ComposerControl mj_ComposerMic"
@@ -10130,16 +10073,12 @@ function Composer({
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
                         {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}
-                        {(body.trim() || (!people && tray.length > 0) || chatsSkin || people) && (
+                        {(body.trim() || tray.length > 0 || chatsSkin || people) && (
                             <button
                                 className="mj_ComposerSend"
                                 data-people-send-blocked={people?.sendBlocked ? "" : undefined}
                                 type="button"
-                                disabled={
-                                    people
-                                        ? people.sendBlocked || !body.trim()
-                                        : trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
-                                }
+                                disabled={people?.sendBlocked || holdSend}
                                 onClick={() => void send()}
                                 aria-label="Send message"
                             >
@@ -10148,6 +10087,7 @@ function Composer({
                         )}
                     </div>
                 )}
+                {tray.length > 0 && people?.trayNote}
                 {/* The old hint row's instructions, kept for assistive tech only (the Mac shows none). */}
                 <span id="mj-composer-hint" className="mj_ScreenReaderOnly">
                     {people ? "Shift+Enter for newline" : "/ commands · shift+enter for newline"}
@@ -11217,7 +11157,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const composerVisible = connectionInChat && !childMode && !(narrowDocs && docs?.reading);
     const operationError = dismissedErrorSeq !== state.connectionErrorSeq ? state.connectionError : undefined;
     const dismissError = operationError ? () => setDismissedErrorSeq(state.connectionErrorSeq) : undefined;
-    const dropAllowed = !peopleChat && (!chatsSkin || (!shellSteps.phone && !childMode));
+    const dropAllowed =
+        (!peopleChat || hasOwnSession(state, peopleChat)) && (!chatsSkin || (!shellSteps.phone && !childMode));
     const drop = useFileDrop(
         dropAllowed,
         (files) => {
@@ -11260,11 +11201,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         draftRevisions={draftRevisions}
                         client={client}
                         state={state}
-                        render={(header, timeline, composer) => (
+                        render={(header, timeline, composer, shown) => (
                             <>
                                 <ChatHeader client={client} state={state} peopleHeader={header} />
                                 {connectionInChat && connectionBanner}
-                                <Timeline client={client} state={state} people={timeline} />
+                                <Timeline client={client} state={shown} people={timeline} />
                                 <Composer
                                     client={client}
                                     state={state}

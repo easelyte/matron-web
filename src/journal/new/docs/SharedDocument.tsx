@@ -9,10 +9,11 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
+import { quoteExcerpt, WHOLE_MESSAGE_CHARS } from "../../quote-lists";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
 import { DocumentEditor, OwnerEditor } from "./DocumentEditor";
-import { DocumentMessage } from "./DocumentMessage";
+import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
 import { hasEditDraft } from "./edit-drafts";
 import { OwnerVersion } from "./OwnerVersion";
@@ -24,7 +25,8 @@ import { shareRevision, useShareView } from "./share-view";
 import "./docs-panel.pcss";
 
 export interface SharedTarget {
-    shareId: string;
+    /** Null for a document of the reader's own that isn't shared: its last thread, if any, shows. */
+    shareId: string | null;
     docId?: string;
     threadId?: string;
     card?: ShareCard;
@@ -35,29 +37,34 @@ export default function SharedDocument({
     client,
     account,
     target,
+    ask,
     close,
     onChat,
 }: {
     client: MatronJournalClient;
     account: Session;
     target: SharedTarget;
+    /** The agent of the chat it was opened in; null where that has none to ask. Without it the reader picks a chat. */
+    ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
 }) {
     const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
-    const { shareId, docId, threadId, card } = target;
-    const path = docId ? docPath(docId) + "/sharing" : receivedPath(shareId);
+    const { shareId: given, docId, threadId, card } = target;
+    const asked = given ?? "";
+    const path = docId ? docPath(docId) + "/sharing" : receivedPath(asked);
     const [editOpen, setEditOpen] = useState(false);
     const [archive, setArchive] = useState(false);
     const [message, setMessage] = useState("");
+    const messageBox = useRef<HTMLTextAreaElement>(null);
     const view = useShareView<Received | OwnerSharing>(
         client,
         account,
-        path + (archive ? "?archive=" + encodeURIComponent(shareId) : ""),
+        path + (archive ? "?archive=" + encodeURIComponent(asked) : ""),
         docId
             ? {
                   docId,
-                  onEnd: () => clearShareDrafts(account, shareId),
+                  onEnd: () => clearShareDrafts(account, asked),
                   accept(value) {
                       if (!("share" in value) || !value.share) return true;
                       const known = shareRevision(account, value.share.share_id);
@@ -65,10 +72,10 @@ export default function SharedDocument({
                   },
               }
             : {
-                  shareId,
+                  shareId: asked,
                   onEnd() {
-                      clearShareDrafts(account, shareId);
-                      clearShareQuotes(account, shareId);
+                      clearShareDrafts(account, asked);
+                      clearShareQuotes(account, asked);
                       setEditOpen(false);
                       document.getSelection()?.removeAllRanges();
                       revoke.current?.();
@@ -78,6 +85,7 @@ export default function SharedDocument({
               },
     );
     const value = view.state.value;
+    const shareId = given ?? (value && "thread_share_id" in value ? value.thread_share_id : null) ?? "";
     const revoke = useRef<(() => void) | undefined>(undefined);
     const download = useRef<Received | OwnerSharing | undefined>(undefined);
     useLayoutEffect(() => () => revoke.current?.(), []);
@@ -93,7 +101,7 @@ export default function SharedDocument({
         if (value.thread_share_id !== shareId && value.archives.some((entry) => entry.share_id === shareId))
             setArchive(true);
     }, [docId, archive, value, shareId]);
-    const authorized = !!value && (!("thread_share_id" in value) || value.thread_share_id === shareId);
+    const authorized = !!value && (!("thread_share_id" in value) || (value.thread_share_id ?? "") === shareId);
     useLayoutEffect(() => {
         if (!card?.unread || !(authorized || view.state.paused || view.state.failed)) return;
         const request = new AbortController();
@@ -255,12 +263,25 @@ export default function SharedDocument({
                         }
                         initialThread={threadId}
                         onChat={onChat ?? close}
+                        agent={
+                            ask && editing
+                                ? {
+                                      name: ask.name,
+                                      about(passage) {
+                                          setMessage(`“${quoteExcerpt(passage, WHOLE_MESSAGE_CHARS)}”\n`);
+                                          messageBox.current?.focus();
+                                      },
+                                  }
+                                : ask && null
+                        }
                     />
-                    {editing && received && (
+                    {editing && (ask || (received && ask !== null)) && (
                         <DocumentMessage
                             key={`message-${shareId}`}
                             client={client}
-                            doc={received}
+                            doc={{ share_id: shareId, ...value, role: received?.role ?? "edit" }}
+                            ask={ask ?? undefined}
+                            field={messageBox}
                             text={message}
                             setText={setMessage}
                             owner={ownerName ?? "the owner"}

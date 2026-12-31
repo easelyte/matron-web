@@ -395,6 +395,26 @@ describe("an item on a mission somebody shares", () => {
         expect(api.item).toHaveBeenCalledTimes(2);
     });
 
+    it("a comment sent again after a lost answer keeps its key; the next one gets its own", async () => {
+        await openItem("Editor");
+        const send = async (words: string): Promise<void> => {
+            await type(words);
+            await press("Send reply");
+            await settle();
+        };
+        api.postItemComment.mockRejectedValueOnce(new TypeError("offline"));
+        await send("Looks good.");
+        api.postItemComment.mockResolvedValue({});
+        await press("Send reply");
+        await settle();
+        await send("Looks good.");
+        const [lost, again, next] = api.postItemComment.mock.calls.map(([, , key]) => key as string);
+        expect(api.postItemComment).toHaveBeenCalledTimes(3);
+        expect(lost).toMatch(/^.{8,128}$/);
+        expect(again).toBe(lost);
+        expect(next).not.toBe(lost);
+    });
+
     it("an Editor closes it, and reopens it", async () => {
         await openItem("Editor");
         await press("Item actions");

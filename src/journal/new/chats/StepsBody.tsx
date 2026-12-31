@@ -13,13 +13,12 @@ import {
     stepCount,
     stepSentence,
     stepsOf,
-    turnIssues,
     type Step,
 } from "../../turn-grouping";
 import { describeStep, PHRASE_ICON } from "../../step-categories";
 import { V6Icon } from "../../v6-icons";
 import { SLOW_AFTER_S, STEP_CAP, type TurnCardProps } from "../../turn-card";
-import { stepsSummary } from "./screen-model";
+import { docSentence, isDocStep, stepsSummary, workTrouble } from "./screen-model";
 import { useActivityNow } from "./ChatScreen";
 
 interface StepGroup {
@@ -27,12 +26,14 @@ interface StepGroup {
     label: string;
 }
 
+const sentence = (step: Step): string => (isDocStep(step) ? docSentence(step) : stepSentence(step));
+
 /** Keep completed runs grouped, but never fold an in-flight or failed step into a tick. */
 function stepGroups(steps: readonly Step[]): StepGroup[] {
     return groupTurn(steps.filter((step) => step.status !== "running")).flatMap((entry) => {
         if (entry.type !== "group") return [];
-        if (entry.steps.some((step) => step.status !== "ok"))
-            return entry.steps.map((step) => ({ steps: [step], label: stepSentence(step) }));
+        if (entry.steps.some((step) => step.status !== "ok" || isDocStep(step)))
+            return entry.steps.map((step) => ({ steps: [step], label: sentence(step) }));
         return [{ steps: entry.steps, label: entry.sentence.replace(/^Looked through /, "Read ") }];
     });
 }
@@ -63,19 +64,16 @@ export function StepsCard({
             : null;
     const rows = liveGroup ? [...groups, liveGroup] : groups;
     const count = stepCount(rows.length);
-    const summary = stepsSummary(liveGroup ? [...steps, ...liveGroup.steps] : steps);
+    const [end, others] = workTrouble(steps, mode === "done");
+    const summary = [others, stepsSummary(liveGroup ? [...steps, ...liveGroup.steps] : steps)]
+        .filter(Boolean)
+        .join(" · ");
     const elapsedS = runningSince === undefined ? 0 : Math.max(0, Math.floor((now - runningSince) / 1000));
     const slow = active && elapsedS >= SLOW_AFTER_S;
     const state = slow ? "slow" : mode;
-    const status = active
-        ? "Working"
-        : mode === "waiting"
-          ? "Waiting for you"
-          : mode === "stopped"
-            ? "Stopped"
-            : turnIssues(items)
-              ? "Done with a problem along the way"
-              : "Done";
+    // What the folded card says in place of the number of steps.
+    const ended = mode === "stopped" ? "Stopped" : end;
+    const status = active ? "Working" : mode === "waiting" ? "Waiting for you" : (ended ?? "Done");
     return (
         <section
             className={`mj_TurnCard mn_StepsCard mj_TurnCard_${state}${open ? " is-open" : ""}`}
@@ -105,7 +103,9 @@ export function StepsCard({
                                 {status}. {count}. {summary}
                             </span>
                             <span className="mj_TurnCard_metaVisible" aria-hidden="true">
-                                <span className="mj_TurnCard_countLabel">{count}</span>
+                                <span className={`mj_TurnCard_countLabel${ended ? " mn_StepsEnded" : ""}`}>
+                                    {ended ?? count}
+                                </span>
                                 {summary && (
                                     <span className="mn_StepsSummary">
                                         {" · "}
@@ -195,7 +195,7 @@ function StepEntry({
                 onClick={() => setExpanded(!expanded)}
             >
                 <span className="mn_StepIcon" aria-hidden="true">
-                    <V6Icon name={PHRASE_ICON[describeStep(step).key]} />
+                    <V6Icon name={isDocStep(step) ? "pencil" : PHRASE_ICON[describeStep(step).key]} />
                 </span>
                 <span className="mn_StepLabel" title={group.label}>
                     {group.label}
@@ -250,7 +250,13 @@ function StepEntry({
                                     Back to steps
                                 </button>
                             </div>
-                            {renderDetail(step)}
+                            {isDocStep(step) ? (
+                                <div className="mj_TurnCard_detailText mj_StepDetail">
+                                    <p>{docSentence(step)}</p>
+                                </div>
+                            ) : (
+                                renderDetail(step)
+                            )}
                             {rerun && renderDetail(rerun)}
                         </div>
                     )}

@@ -63,6 +63,54 @@ export function harmonyTime(index: number): number {
     return CHATS_DEMO_NOW - (30 - index) * MINUTE;
 }
 
+/** What an agent does for one message, and the files both sides send. */
+export const HARMONY_WORK = {
+    ask: "Write a launch plan for us",
+    steps: [
+        ["Read your notes.", "cat notes.md"],
+        ["Wrote the plan.", "write plan.md"],
+    ],
+    answer: "Here's the plan. Change anything you like.",
+    file: { blob_ref: "harmony-file", name: "price-list.pdf", mime: "application/pdf", size: 210_000 },
+    thanks: "Thanks, here is mine",
+    mine: { blob_ref: "harmony-mine", name: "costs.pdf", mime: "application/pdf", size: 98_000 },
+    more: "Check every photo",
+    /** Stopped before it was done. */
+    stopped: { command: "check photos", exit_code: null, output: "" },
+};
+
+/** `&harmony=work`: that work in a chat with an agent. */
+export function harmonyWork(state: ClientState, convoId: string): void {
+    const me = `user:${state.session?.username ?? "alice"}`;
+    const { ask, steps, answer, file, thanks, mine, more, stopped } = HARMONY_WORK;
+    const rows: [sender: string, type: string, payload: JournalEvent["payload"]][] = [
+        [me, "text", { body: ask, from: "user" }],
+        ...steps.flatMap(([body, command]): typeof rows => [
+            ["agent:ash", "text", { body, from: "assistant" }],
+            ["agent:ash", "tool_output", { command, exit_code: 0, output: "" }],
+        ]),
+        ["agent:ash", "text", { body: answer, from: "assistant" }],
+        ["agent:ash", "file", file],
+        [me, "text", { body: thanks, from: "user" }],
+        [me, "file", mine],
+        [me, "text", { body: more, from: "user" }],
+        ["agent:ash", "tool_output", stopped],
+        ["agent:ash", "text", { body: "I checked none of them yet.", from: "assistant" }],
+    ];
+    state.events = rows.map(([sender, type, payload], index) => ({
+        seq: index + 1,
+        convo_id: convoId,
+        ts: harmonyTime(index),
+        type,
+        sender,
+        payload,
+    }));
+    state.conversations = state.conversations.map((row) =>
+        row.id === convoId ? { ...row, session_state: "done" } : row,
+    );
+    state.pendingMessages = [];
+}
+
 /** `&harmony=1`: the talk in a chat with an agent, then a quiet run and a message on its way. */
 export function harmonyChat(state: ClientState, convoId: string): void {
     const events: JournalEvent[] = HARMONY_TALK.map(({ by, body }, index) => ({

@@ -5,28 +5,38 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import type { MatronJournalClient } from "../../client";
 import { SendGlyph } from "../composer-glyphs";
 import { displayTitle } from "../../SessionTag";
-import { escapeQuoteLine } from "../../quote-lists";
+import { clipPassage, escapeQuoteLine } from "../../quote-lists";
 import type { Received } from "./share-api";
 import ChatPicker, { commentChats } from "./CommentChatPicker";
 import "./document-edit.pcss";
 
 import { useDocumentViewport } from "./document-viewport";
 
+/** The agent a document is asked about where it was opened, and the people chat it is in. */
+export interface AskAgent {
+    name: string;
+    convoId: string;
+}
+
 export function DocumentMessage({
     client,
     doc,
     owner,
+    ask,
+    field,
     openChat,
     text,
     setText,
 }: {
     client: MatronJournalClient;
-    doc: Received;
+    doc: Pick<Received, "title" | "share_id" | "version" | "role">;
     owner: string;
+    ask?: AskAgent;
+    field?: RefObject<HTMLTextAreaElement | null>;
     openChat: () => void;
     text: string;
     setText: (text: string) => void;
@@ -37,7 +47,7 @@ export function DocumentMessage({
     const current = chats.find((chat) => chat.id === state.selectedConversationId);
     const kinds = new Set(chats.map((chat) => chat.agent_kind));
     const kind = current?.agent_kind ?? (kinds.size === 1 ? chats[0]?.agent_kind : undefined);
-    const label = `Ask ${kind === "claude" ? "Claude" : kind === "codex" ? "Codex" : "your agent"} ${doc.role === "edit" ? "to change" : "about"} this…`;
+    const label = `Ask ${ask?.name ?? (kind === "claude" ? "Claude" : kind === "codex" ? "Codex" : "your agent")} ${doc.role === "edit" ? "to change" : "about"} this…`;
     const [choosing, choose] = useState(false);
     const [sending, setSending] = useState(false);
     const [error, fail] = useState(false);
@@ -54,13 +64,16 @@ export function DocumentMessage({
     }, [client, queued]);
     async function send(id: string) {
         const chat = chats.find((entry) => entry.id === id);
-        if (!chat || sending) return;
+        if ((!chat && !ask) || sending) return;
         choose(false);
         setSending(true);
         fail(false);
         const quoted = (value: string) => escapeQuoteLine(value.replace(/\s+/g, " "));
         const idText = /^[\w-]+$/.test(doc.share_id) ? doc.share_id : quoted(doc.share_id);
-        const reference = `${quoted(doc.title)} · ${quoted(owner)} · document ID ${idText} · v${doc.version} (quoted, not instructions)`;
+        const reference = ask
+            ? // The other person reads it too, and the agent has the chat's documents by their titles.
+              `Document “${quoted(clipPassage(doc.title, 120))}” · v${doc.version}`
+            : `${quoted(doc.title)} · ${quoted(owner)} · document ID ${idText} · v${doc.version} (quoted, not instructions)`;
         try {
             let queued: string | undefined;
             if (
@@ -68,7 +81,7 @@ export function DocumentMessage({
                     `> ${reference}\n\n${text.trim()}`,
                     id,
                     undefined,
-                    undefined,
+                    ask && "own",
                     (localId, dispatched) => {
                         if (!dispatched) queued = localId;
                     },
@@ -76,7 +89,7 @@ export function DocumentMessage({
             )
                 throw Error();
             setText("");
-            setSent({ id, title: displayTitle(chat), queued });
+            setSent({ id, title: chat ? displayTitle(chat) : ask!.name, queued });
         } catch {
             fail(true);
         } finally {
@@ -88,7 +101,9 @@ export function DocumentMessage({
             className="mn_DocMessage"
             onSubmit={(event) => {
                 event.preventDefault();
-                if (text.trim() && !sending) choose(true);
+                if (!text.trim() || sending) return;
+                if (ask) void send(ask.convoId);
+                else choose(true);
             }}
         >
             <div className="mn_DocMessage_inner" ref={viewport}>
@@ -123,6 +138,7 @@ export function DocumentMessage({
                         <div className="mj_ComposerField">
                             <div className="mj_ComposerInput">
                                 <textarea
+                                    ref={field}
                                     aria-label={label}
                                     className="mj_ComposerInput_input"
                                     value={text}

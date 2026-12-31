@@ -69,18 +69,11 @@ Please see LICENSE files in the repository root for full details.
 /* The strips under the header, as the ones of any chat (.mj_CompactNudge). */
 [data-look="new"] .mj_PeopleReaders,
 [data-look="new"] .mj_PeopleBanner {
-    margin: var(--matron-space-4) var(--matron-space-6) 0;
+    margin: var(--matron-space-4) var(--mn-frame-gutter) 0;
     padding: var(--matron-space-3) var(--matron-space-4);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
     overflow-wrap: anywhere;
-}
-
-@container mj-chat (width > 700px) {
-    [data-look="new"] .mj_PeopleReaders,
-    [data-look="new"] .mj_PeopleBanner {
-        margin-inline: var(--mn-frame-gutter);
-    }
 }
 
 [data-look="new"] .mj_PeopleReaders {
@@ -236,6 +229,11 @@ Please see LICENSE files in the repository root for full details.
         padding-inline: var(--matron-space-4);
     }
 
+    /* First in the pill: the room at its edge that the portraits have at theirs. */
+    [data-look="new"] .mj_PeopleHead .mj_ChatHeader .mj_HeaderControls .mn_DocsTrigger {
+        padding-inline-start: var(--matron-space-4);
+    }
+
     [data-look="new"] .mj_PeopleDetailsPhone .mj_PeoplePortrait {
         inline-size: var(--matron-height-pill);
         block-size: var(--matron-height-pill);
@@ -382,6 +380,25 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
 }
 
+/* The buttons come first here, right under the heading. */
+[data-look="new"] .mj_ChatView_timeline .mj_PeopleAsk > .mj_PromptHeader + .mj_PromptOptions {
+    padding-block-start: var(--matron-space-small-gap);
+}
+
+[data-look="new"] .mj_PeopleAsk small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* The message itself is above: enough of it to tell one from another. */
+[data-look="new"] .mj_PeopleAsk blockquote {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+}
+
 [data-look="new"].mn_Menu.mj_PeopleNewMenu {
     width: min(var(--matron-width-menu-comfortable), calc(100vw - 2 * var(--matron-space-4)));
 }
@@ -475,8 +492,8 @@ Please see LICENSE files in the repository root for full details.
     outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
 }
 
-/* Other chats open a menu on a long press; these have none, so it selects text. */
-[data-look="new"] .mj_PeopleMessage .mj_Markdown {
+/* A long press selects text, except on a message that opens a menu, as in other chats. */
+[data-look="new"] .mj_PeopleMessage:not([data-menu]) .mj_Markdown {
     -webkit-touch-callout: default;
     -webkit-user-select: text;
     user-select: text;
@@ -489,4 +506,81 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_PeopleTyped p br {
     display: none;
+}
+
+/* An answer only the reader sees, until they show it. */
+[data-look="new"] .mj_PeoplePrivate {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_PeoplePrivate svg {
+    flex: none;
+    inline-size: var(--matron-size-glyph-medium);
+    block-size: var(--matron-size-glyph-medium);
+}
+
+[data-look="new"] .mj_PeopleAnswer {
+    display: grid;
+    justify-items: start;
+    gap: var(--matron-space-3);
+    margin-block-start: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_PeopleAnswer:empty {
+    display: none;
+}
+
+[data-look="new"] .mj_PeopleAnswer > small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* Whom the files in the box are for besides the agent. */
+[data-look="new"] .mj_PeopleTrayNote {
+    padding: 0 var(--matron-space-5) var(--matron-space-3);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* What a message carries hangs close under it. */
+[data-look="new"] .mj_ChatView_timeline li.mj_EventTile[data-self] + .mj_EventTile_continuation.mj_PeopleAttached {
+    margin-block-start: var(--matron-space-3);
+}
+
+/* An own document sits bare in the row, as an own file does. */
+[data-look="new"] .mj_PeopleMessage[data-self="true"]:has(.mn_DocCard) .mj_EventTile_line {
+    inline-size: var(--mn-pending-bubble-max);
+    padding: 0;
+    background: transparent;
+}
+
+[data-look="new"] .mj_PeopleMessage[data-self="true"] .mj_EventTile_content:has(.mn_DocCard) {
+    inline-size: 100%;
+}
+
+[data-look="new"] .mj_PeopleMessage[data-self="true"] .mn_DocCard {
+    margin-inline-start: auto;
+}
+
+/* A helper of the agent here has no chat to open: its work is in the card. */
+[data-look="new"] .mj_PeopleLayout .mj_TurnCard_helperOpen {
+    display: none;
+}
+
+@media (width <= 600px) {
+    [data-look="new"] .mj_PeopleAnswer > .mn_PillButton {
+        position: relative;
+        margin-block: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mj_PeopleAnswer > .mn_PillButton::after {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline: 0;
+        block-size: var(--matron-size-hit-target);
+        transform: translateY(-50%);
+        content: "";
+    }
 }

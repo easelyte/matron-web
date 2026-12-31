@@ -34,7 +34,7 @@ import {
 } from "./event-labels";
 import { stepsOf } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
-import { messageAgentName } from "./screen-model";
+import { messageAgentName, workTrouble } from "./screen-model";
 
 const NON_SYSTEM_TYPES = new Set([
     "text",
@@ -873,7 +873,15 @@ export function groupSystemRows<
                             (last.ts - ((steps[0].source as JournalEvent | undefined)?.ts ?? turn.startTs)) / 1000,
                         ),
                     );
-                    const summary = `Ran ${steps.length} step${steps.length === 1 ? "" : "s"} · ${duration}`;
+                    const [ended, others] = workTrouble(steps);
+                    const summary = [
+                        ended,
+                        `Ran ${steps.length} step${steps.length === 1 ? "" : "s"}`,
+                        others,
+                        duration,
+                    ]
+                        .filter(Boolean)
+                        .join(" · ");
                     row = {
                         ...row,
                         kind: "event",

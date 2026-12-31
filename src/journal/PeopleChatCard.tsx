@@ -21,11 +21,14 @@ export function PeopleChatCard({
     client,
     online,
     closed,
+    coordinator = true,
 }: {
     event: JournalEvent;
     client: MatronJournalClient;
     online: boolean;
     closed: boolean;
+    /** Whether a question can go on to the reader's Coordinator. */
+    coordinator?: boolean;
 }) {
     const [item, setItem] = useState<TrackerItem>();
     const [loadFailed, setLoadFailed] = useState(false);
@@ -102,7 +105,7 @@ export function PeopleChatCard({
             {item?.state === "open" && !closed && !answered && (
                 <div className="mj_PromptOptions">
                     {actions
-                        .filter((label) => item.actions?.includes(label))
+                        .filter((label) => item.actions?.includes(label) && (coordinator || label !== ASK_COORDINATOR))
                         .map((label, index) => (
                             <button
                                 key={label}

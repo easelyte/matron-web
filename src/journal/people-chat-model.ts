@@ -34,6 +34,14 @@ export function peerServer(chat: PeopleChat): string | undefined {
     if (address?.includes("@")) return address.slice(address.lastIndexOf("@") + 1) || undefined;
 }
 
+/** Whether files reach the other person: a Matron can't open those of another one, and gets their names. */
+export const filesCross = (chat: PeopleChat): boolean => !peerServer(chat);
+
+const CANT_OPEN = /\n?^voice-note\.(?:webm|m4a|ogg) is ready\. Your Matron can't open files here yet\.$/gm;
+
+/** An older message without the line about a recording that can't be opened, where its words are there. */
+export const withoutRecording = (body: string): string => body.replace(CANT_OPEN, "").trimEnd() || body;
+
 export function agentName(agent: PeopleChat["agents"][number]): string {
     return agent.label && agent.label.toLowerCase() !== "your agent" ? agent.label : agent.name || "Your agent";
 }

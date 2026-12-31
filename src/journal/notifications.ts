@@ -384,7 +384,8 @@ export function classifyEvent(
         if (
             (person && (payload.via !== "agent" || payload.to === "peer")) ||
             (sender === "agent:chat" && payload.agent_ref) ||
-            (sender === "journal" && payload.notice === "chat.invited")
+            // Why the agent's work did not come to an answer.
+            (sender === "journal" && (payload.notice === "chat.invited" || payload.notice === "chat.work"))
         )
             return { kind: "attention", people: true };
     }
@@ -999,6 +1000,12 @@ export class DesktopNotifier {
         if (!this.snapshot.enabled) return;
         const now = this.env.now();
         if (typeof event.ts === "number" && event.ts < now - STALE_EVENT_MS) return;
+        // The session behind a people chat asks from that chat, and nothing else of it notifies.
+        if (previous?.people_chat_session) {
+            previous = this.client.peopleChatAround(event.convo_id);
+            if (!previous || (event.type !== "prompt" && event.type !== "permission_request")) return;
+            event = { ...event, convo_id: previous.id };
+        }
         // A subagent's child conversation never notifies (the journal never pushes for one either).
         if (previous?.parent_convo_id || typeof event.payload.parent_convo_id === "string") return;
         if (previous?.people_chat?.hidden || previous?.system?.startsWith("people_chat_agent:")) return;

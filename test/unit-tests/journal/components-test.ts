@@ -700,7 +700,7 @@ describe("permission request cards", () => {
                 ?.click();
         });
 
-        expect(sendPromptReply).toHaveBeenCalledWith(request.seq, "allow", undefined);
+        expect(sendPromptReply).toHaveBeenCalledWith(request.seq, "allow", undefined, expect.any(String));
         expect(card?.querySelector(".mj_PromptResolved_pending")?.textContent).toBe("Sending…");
         expect(card?.querySelector(".mj_PromptResolved_allowed, .mj_PromptResolved_denied")).toBeNull();
 
@@ -839,7 +839,7 @@ describe("permission request cards", () => {
         expect(buttons.map((button) => button.textContent)).toEqual(["Allow", "Deny"]);
         expect(buttons.every((button) => !button.disabled)).toBe(true);
         await act(async () => buttons.find((button) => button.textContent === label)?.click());
-        expect(sendPromptReply).toHaveBeenCalledWith(42, choice, undefined);
+        expect(sendPromptReply).toHaveBeenCalledWith(42, choice, undefined, expect.any(String));
     });
 
     it("keeps a reply pending when only its advisory client deadline passes", async () => {
@@ -879,7 +879,7 @@ describe("permission request cards", () => {
         jest.setSystemTime(new Date("2026-08-06T12:00:01.000Z"));
         await act(async () => allow?.click());
 
-        expect(sendPromptReply).toHaveBeenCalledWith(42, "allow", undefined);
+        expect(sendPromptReply).toHaveBeenCalledWith(42, "allow", undefined, expect.any(String));
         expect(card?.querySelector(".mj_PromptResolved_pending")?.textContent).toBe("Sending…");
         const buttons = [...card!.querySelectorAll<HTMLButtonElement>("button")];
         expect(buttons).toHaveLength(2);
@@ -978,7 +978,7 @@ describe("multi-select question cards", () => {
         await act(async () => send.click());
 
         expect(sendPromptReply).toHaveBeenCalledTimes(1);
-        expect(sendPromptReply).toHaveBeenCalledWith(50, "lint, shots", undefined);
+        expect(sendPromptReply).toHaveBeenCalledWith(50, "lint, shots", undefined, expect.any(String));
         expect(card.querySelector(".mj_PromptOptions")).toBeNull();
         expect(card.querySelector(".mj_PromptResolved")?.textContent).toBe("Answered");
     });
@@ -1008,7 +1008,7 @@ describe("multi-select question cards", () => {
         await act(async () => byLabel(card, "Green").click());
         await act(async () => byLabel(card, "Send").click());
 
-        expect(sendPromptReply).toHaveBeenCalledWith(50, "Green, Blue", undefined);
+        expect(sendPromptReply).toHaveBeenCalledWith(50, "Green, Blue", undefined, expect.any(String));
     });
 
     it("keeps the ticks when the reply could not be sent", async () => {
@@ -1048,7 +1048,7 @@ describe("multi-select question cards", () => {
 
         expect(card.querySelector(".mj_PromptOption_toggle")).toBeNull();
         await act(async () => byLabel(card, "Unit tests").click());
-        expect(sendPromptReply).toHaveBeenCalledWith(50, "unit", undefined);
+        expect(sendPromptReply).toHaveBeenCalledWith(50, "unit", undefined, expect.any(String));
     });
 });
 

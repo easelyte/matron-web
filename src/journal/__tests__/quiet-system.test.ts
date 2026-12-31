@@ -1321,6 +1321,48 @@ test("steps-only turns join adjacent rendered events", () => {
 });
 
 test.each([
+    [
+        "stopped",
+        [
+            { command: "a", exit_code: 0 },
+            { command: "b", exit_code: null },
+        ],
+        "Stopped · Ran 2 steps · 1 s",
+    ],
+    ["failed", [{ command: "a", exit_code: 1 }], "Failed · Ran 1 step · 0 s"],
+    [
+        "got past",
+        [
+            { command: "a", exit_code: 1 },
+            { command: "b", exit_code: 0 },
+        ],
+        "Ran 2 steps · 1 step failed · 1 s",
+    ],
+    [
+        "refused, then failed",
+        [
+            { command: "a", exit_code: 1, denied: true },
+            { command: "b", exit_code: 1 },
+        ],
+        "Last step failed · Ran 2 steps · 1 earlier step refused · 1 s",
+    ],
+    ["said the word permission", [{ command: "a", exit_code: 0, denied: true }], "Ran 1 step · 0 s"],
+])("a line of steps alone says how they ended: %s", (_how, runs, summary) => {
+    const steps = runs.map((run, index) => ({ ...event(index + 1, "tool_output", run), ts: index * 1000 }));
+    const rows = [{ key: "turn", kind: "turn", turn: assembleTurns(steps)[0] }];
+    const [row] = groupSystemRows(rows, steps);
+    const line = "events" in row ? row.events[0] : (row as unknown as { event: JournalEvent }).event;
+    expect(line.payload.body).toBe(summary);
+});
+
+test("what ran when the operator stopped the agent is told as stopped, a later failure is not", () => {
+    const user = (seq: number, body: string) => ({ ...event(seq, "text", { body }), sender: "user:alice" });
+    const failed = (seq: number) => event(seq, "tool_output", { command: "check", exit_code: 1 });
+    const turns = assembleTurns([user(1, "go"), user(2, "!esc"), failed(3), user(4, "again"), failed(5)]);
+    expect(turns.flatMap(({ items }) => items)).toMatchObject([{ status: "stopped" }, { status: "failed" }]);
+});
+
+test.each([
     ["Could not deliver your message", true],
     ["Could not deliver your answer", true],
     ["The session couldn’t resume", true],

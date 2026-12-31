@@ -21,6 +21,7 @@ export function PeopleChatPanel({
     end,
     block,
     activity,
+    hasSession,
 }: {
     chat: PeopleChat;
     /** The ones that work here, as the header counts them. */
@@ -31,6 +32,8 @@ export function PeopleChatPanel({
     end: () => void;
     block: () => void;
     activity: (name: string, id: string) => void;
+    /** The reader's own agent works in this chat itself, with all it has elsewhere. */
+    hasSession: boolean;
 }) {
     const peer = peerOf(chat).name;
     const people = [...chat.people].sort((a, b) => Number(b.me) - Number(a.me));
@@ -72,8 +75,12 @@ export function PeopleChatPanel({
                                 <p>
                                     {addressed
                                         ? agent.mine
-                                            ? `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
-                                            : `Only ${peer} can ask it.`
+                                            ? hasSession
+                                                ? `Gets what you write unless you tap ${peer}. ${name} can work as in your other chats. If it uses your mail, memories or other chats, you see the answer first. ${peer} can read everything it posts.`
+                                                : `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
+                                            : hasSession
+                                              ? `${peer}'s agent does things for you only when ${peer} says yes.`
+                                              : `Only ${peer} can ask it.`
                                         : agent.mine
                                           ? `Joins only when you @mention it. It can only reply here, or send you a card. It can't see your other chats, files or memories. ${peer} reads everything it posts.`
                                           : `Only ${peer} can ask it in.`}

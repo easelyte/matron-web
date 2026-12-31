@@ -44,7 +44,7 @@ class VersionAssetPlugin {
 
 // Lazy chunks fetched on first use rather than at idle, by webpackChunkName. They go in the shell
 // so an installed app can still open them offline.
-const SHELL_ON_FIRST_USE = ["media-viewer", "keyboard"];
+const SHELL_ON_FIRST_USE = ["media-viewer", "keyboard", "event-row-menu"];
 
 // Writes the offline shell list into sw.js: the page ("./"), the main entry's bundles, the
 // chunks named in SHELL_ON_FIRST_USE and the woff2 fonts, all with content hashes (shell-list.mjs).
@@ -179,7 +179,7 @@ export default (_environment, arguments_) => {
                     projectSharing: {
                         name: "people-shared",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]sharing[\/](?:ProjectShareWarning|ShareSurface|SharingCard)\.tsx$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]sharing[\/](?:(?:ProjectShareWarning|ShareSurface|SharingCard)\.tsx|address\.ts)$/,
                         minChunks: 1,
                         minSize: 0,
                         priority: 20,
@@ -399,7 +399,7 @@ export default (_environment, arguments_) => {
                     projectScreens: {
                         name: "project-screens",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission|page)[\/](?!ProjectSections|segment\.pcss)[^/\\]+\.(?:tsx?|pcss)|new[\/]sharing[\/](?:filing\.ts|FilingWarning\.tsx)|tracker[\/](?:ProjectFiling\.tsx|projectActivity\.ts|projectsFilter\.ts|projects\.pcss))$/,
+                        test: /[\/]src[\/]journal[\/](?:new[\/](?:projects|project|mission|page)[\/](?!ProjectSections|segment\.pcss)[^/\\]+\.(?:tsx?|pcss)|new[\/]sharing[\/](?:filing\.ts|FilingWarning\.tsx)|tracker[\/](?:ProjectFiling\.tsx|project-filing\.pcss|project-summary\.ts|projectActivity\.ts|projectsFilter\.ts|projects\.pcss))$/,
                         minChunks: 1,
                         minSize: 0,
                         priority: 12,

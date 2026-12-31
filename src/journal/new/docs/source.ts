@@ -15,6 +15,8 @@ export interface DocSummary {
     updated_at: number;
     updated_by: "agent" | "user" | "recipient" | "recipient_agent";
     bytes: number;
+    /** Who changed it last, where the documents of a list are not all one agent's. */
+    by?: string;
 }
 export interface DocVersion extends DocSummary {
     markdown: string;

@@ -10,6 +10,7 @@ import { completePeopleMentions, editMentions, mentionQuery, namesPerson, sameAp
 import { agentName, checkPeopleChatText, peerOf, sessionDrafts } from "./people-chat-model";
 import { capitalised, ownAgentName, ownAgentReady } from "./people-chat-to";
 import { CloseIcon } from "./icons";
+import { boxBackToOwn, boxOnScreen, uploadTray } from "./people-send";
 import { Portrait } from "./people-portrait";
 import type { MatronJournalClient } from "./client";
 import {
@@ -21,7 +22,7 @@ import {
     rememberTo,
     writePeopleMentions,
 } from "./people-mention-drafts";
-import type { MessageTo, PendingMessage, PeopleChat, PeopleMention, Session } from "./types";
+import type { MessageTo, PendingMessage, PeopleChat, PeopleMention } from "./types";
 
 export interface MentionPickerHandle {
     keyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean;
@@ -56,9 +57,6 @@ export interface MentionPickerProps extends PeoplePickerProps {
     change: (body: string) => void;
     ref: React.Ref<MentionPickerHandle>;
 }
-
-/** The box on screen: a send that outlived its own box resets this one. */
-let shown: { session: Session | null | undefined; convoId: string; reset: () => void } | undefined;
 
 const rank = (option: { kind: string; mine: boolean }): number => (option.mine ? 0 : option.kind === "person" ? 1 : 2);
 
@@ -245,18 +243,14 @@ export function PeopleMentionPicker({
     }, [session, convoId]);
 
     useLayoutEffect(() => {
-        const box = {
+        return boxOnScreen({
             session,
             convoId,
             reset: () => {
                 saved.current.pick = undefined;
                 settle("");
             },
-        };
-        shown = box;
-        return () => {
-            if (shown === box) shown = undefined;
-        };
+        });
     });
 
     useEffect(() => {
@@ -326,14 +320,28 @@ export function PeopleMentionPicker({
             setQuery(mentionQuery(next, textarea.current?.selectionStart ?? next.length, mentions));
         },
         async send(text) {
-            const error = checkPeopleChatText(text);
+            const to = recipient?.to;
+            const attached = !!client.getSnapshot().composerAttachments[convoId]?.length;
+            const error = attached && !text.trim() ? undefined : checkPeopleChatText(text);
             setError(error);
             if (error) return false;
+            const tray = attached ? await uploadTray(client, convoId) : undefined;
+            if (tray && !tray.files) {
+                setError(tray.error);
+                return false;
+            }
             const explicit = draft.current.body === text ? draft.current.mentions : [];
             const mentions = completePeopleMentions(text, explicit, agent);
-            const ok = await (addressed && recipient
-                ? client.sendMessage(text, convoId, mentions, recipient.to)
-                : client.sendMessage(text, convoId, ...(mentions.length ? ([mentions] as const) : [])));
+            let ok = false;
+            try {
+                ok = await (addressed && recipient
+                    ? tray
+                        ? client.sendMessage(text, convoId, mentions, to, undefined, tray.files)
+                        : client.sendMessage(text, convoId, mentions, to)
+                    : client.sendMessage(text, convoId, ...(mentions.length ? ([mentions] as const) : [])));
+            } finally {
+                tray?.done(ok);
+            }
             if (ok && session) rememberPeopleMentions(session, convoId, text.trim(), mentions);
             if (!ok) setError("Couldn't send the message. Try again when you're connected.");
             return ok;
@@ -350,7 +358,7 @@ export function PeopleMentionPicker({
             if (sessionDrafts(session).read(convoId).text) return;
             writePeopleMentions(session, convoId, "", []);
             touched.current = false;
-            if (shown?.session === session && shown.convoId === convoId) shown.reset();
+            boxBackToOwn(session, convoId);
         },
         keyDown(event) {
             if (!visible) return false;

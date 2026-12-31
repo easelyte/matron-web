@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { SHARE_DOC, answerTo, isDocAsk, readDocShareAsk } from "./types";
+import type { PeopleChat, PeopleFile } from "./types";
 import { QUEUE_HISTORY_PAGE_SIZE, isQueueEvent, queueAllows, type QueueChoice } from "./queue-command";
 import type { QueueCard } from "./queued-release";
 import type { AvatarPreviewStore, LoadAvatarPreview } from "./Avatar";
@@ -748,6 +749,14 @@ async function numberReadWithin<T>(read: (signal: AbortSignal) => Promise<T>, si
     }
 }
 
+/**
+ * Whether the reader's own agent in this chat is a session, as the journal says also before its first
+ * request. An open chat without one has an agent that answers the way it did before sessions.
+ */
+export function hasOwnSession(state: ClientState, chat: PeopleChat): boolean {
+    return !!state.features?.people_chat_session && chat.agents.some((agent) => agent.mine && agent.session);
+}
+
 /** A recorded voice note as a file: `voice-note.<ext>`, the extension following the recorder's mime. */
 export function voiceNoteFile(blob: Blob): File {
     const type = blob.type || "audio/webm";
@@ -841,10 +850,10 @@ export class MatronJournalClient {
     // `${sessionGen}:${convoId}`: in flight (later reads wait on it) or done (a card that is not in
     // that page is not asked for again). A failed fetch is forgotten so the next read retries.
     private readonly consentHistoryFetches = new Map<string, Promise<void>>();
-    private readonly activities = new Map<string, JournalEphemeralFrame["activity"]>();
+    public readonly activities = new Map<string, JournalEphemeralFrame["activity"]>();
     private readonly statuses = new Map<string, NonNullable<JournalEphemeralFrame["status"]>>();
     private readonly textStreams = new Map<string, Record<string, string>>();
-    private readonly toolStreams = new Map<string, Record<string, ToolStreamState>>();
+    public readonly toolStreams = new Map<string, Record<string, ToolStreamState>>();
     private readonly retiredStreamRefs = new Set<string>();
     private readonly mediaUrls = new Map<string, string>();
     private readonly mediaUrlRequests = new Map<string, Promise<string>>();
@@ -1871,7 +1880,14 @@ export class MatronJournalClient {
             // Defensive parse: the /search producer is a separate service, so guard against a
             // version-skewed or malformed success (hits not an array, a hit missing fields) rather
             // than letting it crash the render. A non-conforming payload degrades to "no results".
-            this.patch({ messageSearch: { query, hits: sanitizeSearchHits(response), loading: false, failed: false } });
+            this.patch({
+                messageSearch: {
+                    query,
+                    hits: sanitizeSearchHits(response).filter(this.outsidePeopleChats),
+                    loading: false,
+                    failed: false,
+                },
+            });
         } catch {
             if (seq !== this.searchSeq) return;
             this.patch({ messageSearch: { query, hits: [], loading: false, failed: true } });
@@ -1975,7 +1991,7 @@ export class MatronJournalClient {
                 globalSearch: {
                     query,
                     results: sanitizeGlobalResults(response),
-                    chats: sanitizeGlobalChats(response),
+                    chats: sanitizeGlobalChats(response).filter(this.outsidePeopleChats),
                     loading: false,
                     failed: false,
                 },
@@ -2006,6 +2022,7 @@ export class MatronJournalClient {
     ): Promise<void> {
         this.cancelLinkedNumber();
         if (!this.database || !this.state.session) return;
+        conversationId = this.peopleChatAround(conversationId)?.id ?? conversationId;
         // fromRpcCreate is for a room created milliseconds ago by this client's own RPC: it arms
         // the sync watchdog (frames must follow shortly) AND tolerates a young room's 404 on
         // history. suppressNotFound wants only the latter — opening a spawn-created room long
@@ -2690,10 +2707,11 @@ export class MatronJournalClient {
         mentions?: PeopleMention[],
         to?: MessageTo,
         receipt?: (localId: string, dispatched: boolean) => void,
+        files?: PeopleFile[],
     ): Promise<boolean> {
         const body = bodyInput.trim();
         const conversationId = targetConvoId ?? this.state.selectedConversationId;
-        if (!body || !conversationId || !this.database) return false;
+        if ((!body && !files) || !conversationId || !this.database) return false;
         if (this.isChildConvo(conversationId)) return false;
         const db = this.database;
         const gen = this.sessionGen;
@@ -2716,7 +2734,7 @@ export class MatronJournalClient {
             convoId: conversationId,
             body,
             createdAt: this.nextCreatedAt(),
-            ...(peopleDeviceId !== undefined && { peopleDeviceId, to, ...(mentions?.length && { mentions }) }),
+            ...(peopleDeviceId !== undefined && { peopleDeviceId, to, ...(mentions?.length && { mentions }), files }),
         };
         if (!peopleChat && isCommand(body)) {
             // A command is for now. With no connection it is refused at once and the text stays
@@ -3026,6 +3044,10 @@ export class MatronJournalClient {
         const cid = convoId ?? this.state.selectedConversationId;
         if (!cid || this.isChildConvo(cid) || this.state.archivedIds.has(cid)) return "skipped";
         if (blob.size === 0) return "skipped";
+        if (this.isPeopleConversation(cid)) {
+            const { sendPeopleVoice } = await import(/* webpackChunkName: "people-chat" */ "./people-chat");
+            return sendPeopleVoice(this, blob, cid, caption);
+        }
 
         return await this.sendAttachment(voiceNoteFile(blob), cid, caption?.trim() || undefined, sessionGen, true);
     }
@@ -3417,7 +3439,8 @@ export class MatronJournalClient {
      */
     public stageFiles(files: File[], convoId = this.state.selectedConversationId): void {
         if (files.length === 0 || !convoId || this.isChildConvo(convoId)) return;
-        if (this.state.conversations.find((row) => row.id === convoId)?.people_chat) return;
+        const chat = this.state.conversations.find((row) => row.id === convoId)?.people_chat;
+        if (chat && !hasOwnSession(this.state, chat)) return;
         const added = files.map((file): ComposerAttachment => {
             const unsendable =
                 file.size === 0
@@ -3514,7 +3537,7 @@ export class MatronJournalClient {
         return this.state.composerAttachments[convoId] ?? [];
     }
 
-    private setTray(convoId: string, items: ComposerAttachment[]): void {
+    public setTray(convoId: string, items: ComposerAttachment[]): void {
         const next = { ...this.state.composerAttachments };
         if (items.length > 0) next[convoId] = items;
         else delete next[convoId];
@@ -3559,8 +3582,12 @@ export class MatronJournalClient {
         });
     }
 
-    public sendPromptReply(targetSeq: number, choice?: string, text?: string): boolean {
-        const conversationId = this.state.selectedConversationId;
+    public sendPromptReply(
+        targetSeq: number,
+        choice?: string,
+        text?: string,
+        conversationId = this.state.selectedConversationId,
+    ): boolean {
         if (!conversationId) return false;
         return this.sendPromptReplyIn(conversationId, targetSeq, choice, text);
     }
@@ -3583,7 +3610,7 @@ export class MatronJournalClient {
         return (
             this.state.phase === "signed-in" &&
             this.state.connection === "online" &&
-            this.stagedConvoValid(convoId) &&
+            (this.stagedConvoValid(convoId) || !!this.peopleChatAround(convoId)) &&
             !this.isChildConvo(convoId)
         );
     }
@@ -3772,6 +3799,25 @@ export class MatronJournalClient {
 
     public avatarPreviewStore(create: (load: LoadAvatarPreview) => AvatarPreviewStore): AvatarPreviewStore {
         return (this.avatarPreviews ??= create((id, signal) => this.api?.media(id, true, signal)));
+    }
+
+    /** The sessions behind people chats and their helpers, which `conversations` leaves out. */
+    public peopleSessions(): readonly Conversation[] {
+        return this.database?.peopleSessions ?? [];
+    }
+
+    private everyRow(): Conversation[] {
+        return [...this.state.conversations, ...this.peopleSessions()];
+    }
+
+    private readonly outsidePeopleChats = (hit: { convo_id: string }): boolean =>
+        !this.peopleSessions().some(({ id }) => id === hit.convo_id);
+
+    /** The people chat that `id`, a session behind one or a helper of it, is drawn in. */
+    public peopleChatAround(id: string): Conversation | undefined {
+        const row = (of?: string | null): Conversation | undefined => this.peopleSessions().find((r) => r.id === of);
+        const chat = row(id)?.people_chat_session ?? row(row(id)?.parent_convo_id)?.people_chat_session;
+        return chat ? this.state.conversations.find((candidate) => candidate.people_chat?.id === chat) : undefined;
     }
 
     public selectedConversation(): Conversation | undefined {
@@ -8888,7 +8934,7 @@ export class MatronJournalClient {
         }
         this.clearHistoryError();
         this.scheduleAck(event.seq);
-        const previous = this.state.conversations.find((conversation) => conversation.id === event.convo_id);
+        const previous = this.everyRow().find((conversation) => conversation.id === event.convo_id);
         this.emitLive((listener) => listener.journalEvent?.(event, previous));
 
         this.retireStreamRef(event);
@@ -8928,7 +8974,7 @@ export class MatronJournalClient {
         }
         const applied = await database.applyJournalBatch(events);
         if (this.database !== database) return;
-        const previousRows = new Map(this.state.conversations.map((conversation) => [conversation.id, conversation]));
+        const previousRows = new Map(this.everyRow().map((conversation) => [conversation.id, conversation]));
         const selectedId = this.state.selectedConversationId;
         let refreshConversations = false;
         let abortUploads = false;
@@ -8976,7 +9022,7 @@ export class MatronJournalClient {
             appliedEvents.push(event);
             maxAppliedSeq = Math.max(maxAppliedSeq ?? event.seq, event.seq);
             const previousRow = liveSeen.has(event.convo_id)
-                ? this.state.conversations.find((conversation) => conversation.id === event.convo_id)
+                ? this.everyRow().find((conversation) => conversation.id === event.convo_id)
                 : previousRows.get(event.convo_id);
             liveSeen.add(event.convo_id);
             this.emitLive((listener) => listener.journalEvent?.(event, previousRow));
@@ -9105,7 +9151,9 @@ export class MatronJournalClient {
                 this.textStreams.set(convoId, streams);
             }
         }
-        if (convoId === this.state.selectedConversationId) this.refreshEphemeralState(convoId);
+        // What the session behind a people chat does shows in that chat.
+        const shownIn = this.peopleChatAround(convoId)?.id ?? convoId;
+        if (shownIn === this.state.selectedConversationId) this.refreshEphemeralState(shownIn);
     }
 
     private applyToolStream(frame: JournalEphemeralFrame, convoId: string): void {
@@ -9183,7 +9231,7 @@ export class MatronJournalClient {
         // would strand a dangling 'running' tool card in this.toolStreams. session_state is the
         // persisted, replayed signal — a conversation no longer running has no live tool stream.
         // Mirrors the activity-indicator reconcile so a settled turn cannot leave a pending card.
-        for (const conversation of conversations) {
+        for (const conversation of [...conversations, ...this.peopleSessions()]) {
             if (conversation.session_state !== "running") this.toolStreams.delete(conversation.id);
         }
         this.patch({ conversations: keepUnchangedConversations(this.state.conversations, conversations) });
@@ -9357,6 +9405,7 @@ export class MatronJournalClient {
                     local_id: message.localId,
                     to: message.to,
                     ...(message.mentions && { mentions: message.mentions }),
+                    files: message.files,
                 },
                 local_id: message.localId,
                 request_id: message.localId,
