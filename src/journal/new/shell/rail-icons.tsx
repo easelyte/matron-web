@@ -32,6 +32,16 @@ export function LayersIcon(props: IconProps): React.ReactElement {
     );
 }
 
+/** The new frame's Docs: the sheet the chat header shows for a chat's documents, centred as its neighbours. */
+export function DocsIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon viewBox="0.5 0 24 24" {...props}>
+            <path d="M7 3.5h7l4.5 4.5V20a.5.5 0 0 1-.5.5H7a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" />
+            <path d="M14 3.5V8h4.5" />
+        </Icon>
+    );
+}
+
 /** The new frame's For you: an inbox tray, the design prototype's mark. */
 export function InboxTrayIcon(props: IconProps): React.ReactElement {
     return (

@@ -2950,6 +2950,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         setPane(width, width);
         const client = await render({
             coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
+            conversations: [{ ...CONVERSATION, agent_kind: "claude" }],
             boxStatuses: {
                 7: {
                     reported_at: T,

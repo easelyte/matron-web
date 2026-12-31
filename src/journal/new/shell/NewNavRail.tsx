@@ -11,6 +11,7 @@ import { NavRail, type NavKey } from "../../NavRail";
 import {
     BoxesIcon,
     ChatBubbleIcon,
+    DocsIcon,
     InboxTrayIcon,
     LensIcon,
     LayersIcon,
@@ -39,6 +40,7 @@ const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination
 const icons = {
     coordinator: CoordinatorIcon,
     projects: LayersIcon,
+    docs: DocsIcon,
     decisions: InboxTrayIcon,
     conversations: ChatBubbleIcon,
     search: LensIcon,

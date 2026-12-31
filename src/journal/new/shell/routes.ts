@@ -20,6 +20,9 @@ Please see LICENSE files in the repository root for full details.
  *   /app/projects                 Projects (the tracker's "missions" view)
  *   /app/memories                 Memories (the list, or the new-memory form)
  *   /app/memories/<name>          a memory (the name URI-encoded)
+ *   /app/docs                     Docs
+ *   /app/docs/<docId>             a document of the reader's own
+ *   /app/docs/shared/<shareId>    a document shared with the reader
  *   /app/search                   Search
  *   /app/ops                      Ops
  *   /app/more                     More (phone only)
@@ -45,12 +48,13 @@ import { createContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { parseTrackerLinkPath } from "../../link-path";
-import type { ClientState, ProjectSection } from "../../types";
+import type { ClientState, ProjectSection, TrackerViewState } from "../../types";
 import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
 export type ShellScreen =
     | "coordinator"
     | "projects"
+    | "docs"
     | "for-you"
     | "chats"
     | "memories"
@@ -59,6 +63,7 @@ export type ShellScreen =
     | "settings"
     | "integrations"
     | "more";
+type DocRef = NonNullable<TrackerViewState["selectedDoc"]>;
 export type NumberKind = "item" | "mission" | "project";
 
 type ProjectOrigin = { num: number; section: ProjectSection };
@@ -68,6 +73,7 @@ export type Route = (
     | { kind: "screen"; screen: ShellScreen }
     | { kind: "chat"; conversationId: string }
     | { kind: "memory"; name: string }
+    | { kind: "doc"; doc: DocRef }
     | {
           kind: "number";
           user: string;
@@ -89,7 +95,7 @@ export interface ShellLocation {
     title: string;
     /** The screen on show (an item's is For you, a mission's or project's Projects). */
     screen: ShellScreen;
-    /** What the pane beside the list shows: `chat:<id>`, `memory:<name>`, `number:<n>`; "" for none. */
+    /** What the pane beside the list shows: `chat:<id>`, `memory:<name>`, `doc:<address>`, `number:<n>`; "" for none. */
     pane: string;
     route: Route;
 }
@@ -99,6 +105,7 @@ export type HistoryWrite = "push" | "replace" | "none";
 const SCREEN_TITLES: Record<ShellScreen, string> = {
     coordinator: "Coordinator",
     projects: "Projects",
+    docs: "Docs",
     "for-you": "For you",
     chats: "Chats",
     memories: "Memories",
@@ -144,6 +151,8 @@ function screenLocation(screen: ShellScreen, tab: string | undefined): ShellLoca
         route: { kind: "screen", screen, ...(tab ? { tab } : {}) },
     };
 }
+
+const docPath = ({ id, shared }: DocRef): string => `/app/docs/${shared ? "shared/" : ""}${encodeURIComponent(id)}`;
 
 function numberLocation(
     state: RouteState,
@@ -194,7 +203,16 @@ export function routeFromState(state: RouteState, username: string, tab?: string
     const view = state.trackerView;
     if (view?.open) {
         const kind = view.view ?? "inbox";
-        if (kind === "settings" || kind === "integrations") return screenLocation(kind, tab);
+        if (kind === "docs" && view.selectedDoc) {
+            const path = docPath(view.selectedDoc);
+            return {
+                ...screenLocation(kind, tab),
+                path: withTab(path, tab),
+                pane: `doc:${path}`,
+                route: { kind: "doc", doc: view.selectedDoc, ...(tab ? { tab } : {}) },
+            };
+        }
+        if (kind === "settings" || kind === "integrations" || kind === "docs") return screenLocation(kind, tab);
         const screen: ShellScreen =
             kind === "missions"
                 ? "projects"
@@ -276,9 +294,11 @@ export function parseRoute(path: string, username: string): Route | null {
     const [first, second] = parts;
     if (first === "channels") return { kind: "screen", screen: "chats" };
     if (parts.length === 1 && SCREENS.has(first)) return { kind: "screen", screen: first as ShellScreen, ...extra };
-    if (parts.length !== 2 || !second) return null;
-    const value = decode(second);
+    const shared = first === "docs" && second === "shared" && parts.length === 3;
+    if ((parts.length !== 2 && !shared) || !second) return null;
+    const value = decode(shared ? parts[2] : second);
     if (!value) return null;
+    if (first === "docs") return { kind: "doc", doc: { id: value, ...(shared && { shared }) }, ...extra };
     if (first === "chats") return { kind: "chat", conversationId: value, ...extra };
     if (first === "memories") return { kind: "memory", name: value, ...extra };
     return null;
@@ -334,6 +354,22 @@ export type ApplyResult = { ok: true } | { ok: false; reason: ApplyFailure | "su
 
 const CLEAR_SELECTION = { itemId: null, missionId: null, projectId: null, memoryName: null } as const;
 
+/** Opens a page only a journal with these features has. Not connected yet, nobody can say. */
+function openWith(
+    client: ShellClient,
+    needed: ("docs_list_v1" | "docs_share_v1" | "integrations_v1")[],
+    view: Parameters<ShellClient["openTrackerView"]>[0],
+): ApplyResult {
+    const { features, connection } = client.getSnapshot();
+    if (needed.some((feature) => features?.[feature] !== true))
+        return { ok: false, reason: features || connection === "online" ? "none" : "failed" };
+    client.openTrackerView(view);
+    return { ok: true };
+}
+
+const needsFeatures = (route: Route): boolean =>
+    route.kind === "doc" || (route.kind === "screen" && (route.screen === "docs" || route.screen === "integrations"));
+
 const chatKnown = (client: ShellClient, id: string): boolean =>
     client.getSnapshot().conversations.some((row) => row.id === id) || !!client.peopleChatAround?.(id);
 
@@ -358,6 +394,12 @@ export async function applyRoute(
         case "memory":
             client.openTrackerMemory(route.name);
             return { ok: true };
+        case "doc":
+            return openWith(client, route.doc.shared ? ["docs_list_v1", "docs_share_v1"] : ["docs_list_v1"], {
+                view: "docs",
+                ...CLEAR_SELECTION,
+                doc: route.doc,
+            });
         case "number": {
             if (!route.own) return { ok: false, reason: "others" };
             if (route.projectOrigin && (route.numberKind === "item" || route.numberKind === "mission")) {
@@ -392,9 +434,9 @@ export async function applyRoute(
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
                 case "integrations":
-                    if (client.getSnapshot().features?.integrations_v1 !== true) return { ok: false, reason: "none" };
-                    client.openTrackerView({ view: "integrations", ...CLEAR_SELECTION });
-                    return { ok: true };
+                    return openWith(client, ["integrations_v1"], { view: "integrations", ...CLEAR_SELECTION });
+                case "docs":
+                    return openWith(client, ["docs_list_v1"], { view: "docs", ...CLEAR_SELECTION });
                 case "for-you":
                 case "projects":
                 case "settings":
@@ -513,6 +555,8 @@ function routeTarget(route: Route, username: string): string {
             return `/app/chats/${encodeURIComponent(route.conversationId)}`;
         case "memory":
             return `/app/memories/${encodeURIComponent(route.name)}`;
+        case "doc":
+            return docPath(route.doc);
         case "number":
             return `/u/${encodeURIComponent(username)}/${route.num}`;
     }
@@ -632,6 +676,19 @@ export class ShellHistory {
             this.client.cancelLinkedNumber();
             this.win.history.forward();
         }
+    };
+
+    /**
+     * Closes a page opened from another: one step back, so that Back doesn't open it again. The first
+     * page of the window has none behind it: what `close` shows takes its entry.
+     */
+    public readonly closeTo = (close: () => void): void => {
+        if (this.snapshot.canBack) {
+            this.back();
+            return;
+        }
+        this.shown = null;
+        close();
     };
 
     /** More is a shell destination, with its own history entry, but no journal client view. */
@@ -794,17 +851,22 @@ export class ShellHistory {
             });
     }
 
-    /** applyRoute, after waiting for a chat the stored list may not have yet (CHAT_WAIT_MS). */
+    /**
+     * applyRoute, after waiting (CHAT_WAIT_MS) for a chat the stored list may not have yet, or for
+     * the journal to say whether it has the page.
+     */
     private async applyWhenListed(route: Route, current: () => boolean, opened: () => void): Promise<ApplyResult> {
         if (route.kind === "chat") {
-            await this.chatListed(route.conversationId, current);
+            await this.settled(() => chatKnown(this.client, route.conversationId), current);
+            if (!current()) return { ok: false, reason: "failed" };
+        } else if (needsFeatures(route)) {
+            await this.settled(() => this.client.getSnapshot().features !== undefined, current);
             if (!current()) return { ok: false, reason: "failed" };
         }
         return applyRoute(route, this.client, current, opened);
     }
 
-    private chatListed(id: string, current: () => boolean): Promise<void> {
-        const listed = (): boolean => chatKnown(this.client, id);
+    private settled(listed: () => boolean, current: () => boolean): Promise<void> {
         const synced = (): boolean => this.onlineAt !== undefined && Date.now() - this.onlineAt >= CHAT_SYNC_GRACE_MS;
         if (listed() || synced()) return Promise.resolve();
         const startedAt = Date.now();
@@ -1084,6 +1146,7 @@ export class ShellHistory {
 
 export interface ShellHistoryControls extends ShellHistorySnapshot {
     cover?(close: () => void): () => void;
+    closeTo?(close: () => void): void;
     back(): void;
     forward(): void;
     openMore(): void;
@@ -1109,6 +1172,7 @@ export function useShellHistory(client: ShellClient, tab?: string, enabled = tru
         () => ({
             ...snapshot,
             cover: history.cover,
+            closeTo: history.closeTo,
             back: history.back,
             forward: history.forward,
             openMore: history.openMore,

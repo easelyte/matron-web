@@ -806,6 +806,7 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open])
         .mj_App:has(.mj_Sidebar_outerWrapper:not(.mj_Sidebar_mobileHidden)),
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mn_FyList),
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mn_DocsList),
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mn_ShellMore),
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]) .mj_App:has(.mj_ChatView_body[data-coordinator]) {
         padding-bottom: 0;
@@ -974,12 +975,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_title {
     display: flex;
-    min-height: calc(var(--matron-height-glass) + var(--matron-space-4));
+    min-height: calc(var(--matron-height-glass) + var(--matron-space-panel-gutter));
     box-sizing: border-box;
     align-items: center;
     flex: none;
     margin: 0;
-    padding: var(--matron-space-4) var(--matron-space-7) 0;
+    /* The title line of the other tab roots (Chats, For you). */
+    padding: var(--matron-space-panel-gutter) var(--matron-space-7) 0;
     font-size: var(--matron-type-root-title);
     font-weight: var(--matron-weight-bold);
     letter-spacing: var(--matron-tracking-root-title-em);

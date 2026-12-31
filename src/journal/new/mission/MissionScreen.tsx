@@ -91,6 +91,7 @@ export interface MissionScreenProps {
     /** A milestone opens its conversation where it was posted. */
     onJump?: (milestone: Milestone) => void;
     onTrackerLink?: TrackerLinkHandler;
+    agentKind?: React.ComponentProps<typeof BriefLead>["agentKind"];
     /** Open projects the mission could move to. Without any besides its own, no move. */
     moveTargets?: Project[];
     projectRecipients?: ProjectRecipient[];
@@ -523,6 +524,7 @@ export function MissionScreen({
     onOpenConversation,
     onJump,
     onTrackerLink,
+    agentKind,
     moveTargets = [],
     projectRecipients,
     onKeepOut,
@@ -864,7 +866,7 @@ export function MissionScreen({
                                 timeline.current?.scrollIntoView?.({ block: "start" });
                             }}
                         />
-                        <BriefLead detail={detail} now={now} onTrackerLink={onTrackerLink} />
+                        <BriefLead detail={detail} now={now} onTrackerLink={onTrackerLink} agentKind={agentKind} />
                         {closedCard}
                         {sharedAccess}
                         <div className="mn_BriefCols">

@@ -23,6 +23,7 @@ import { shortcutLabel } from "./shortcuts";
 import {
     ConversationsIcon,
     DecisionsIcon,
+    FileIcon,
     MemoriesIcon,
     PersonCheckIcon,
     ProjectsIcon,
@@ -31,7 +32,7 @@ import {
     SettingsIcon,
 } from "./icons";
 
-export type NavKey = "search" | "projects" | "decisions" | "conversations" | "memories" | "ops";
+export type NavKey = "search" | "projects" | "docs" | "decisions" | "conversations" | "memories" | "ops";
 
 /** `conversations` is the journal's count of people chats with something new, never of messages. */
 export type NavCounts = Partial<Record<NavKey, number>>;
@@ -45,6 +46,7 @@ const ENTRIES: ReadonlyArray<{
     Icon: (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
 }> = [
     { key: "projects", label: "Projects", Icon: ProjectsIcon },
+    { key: "docs", label: "Docs", Icon: FileIcon },
     // "For you" (was "Decisions"): questions, things to read and secret requests. The key stays.
     { key: "decisions", label: "For you", Icon: DecisionsIcon },
     { key: "conversations", label: "Conversations", Icon: ConversationsIcon },
@@ -105,7 +107,10 @@ export function NavRail({
     icons,
     connection,
     onSettings,
+    docs = false,
 }: {
+    /** The journal can list the person's documents, so the Docs page has something to show. */
+    docs?: boolean;
     connection?: "online" | "connecting" | "offline";
     onSettings?: () => void;
     /** Per-entry glyph overrides (the new frame's Coordinator avatar and Boxes). */
@@ -169,7 +174,7 @@ export function NavRail({
                 </button>
             )}
             {pins}
-            {ENTRIES.map(({ key, label: defaultLabel, Icon }) => {
+            {ENTRIES.filter(({ key }) => docs || key !== "docs").map(({ key, label: defaultLabel, Icon }) => {
                 const label = labels?.[key] ?? defaultLabel;
                 const count = counts[key] ?? 0;
                 // The Coordinator's conversation is under Conversations, but its own entry is current.

@@ -42,6 +42,7 @@ import { commentUnavailable, useShareWrites } from "./share-write";
 import type { DocVersion } from "./source";
 import { DocumentPaper } from "./version-body";
 import "./docs-share.pcss";
+import { midSentence, YOUR_AGENT } from "../../agent-name";
 
 const ChatPicker = lazy(() => import("./CommentChatPicker"));
 const EMPTY: Thread[] = [];
@@ -305,7 +306,7 @@ export function ShareComments({
             input?.focus();
         } else {
             onChat?.();
-            client.closeTrackerView();
+            // Closes the page as well, in one step of the Back history.
             void client.selectConversation(destination).then(() => {
                 requestAnimationFrame(() => {
                     if (client.getSnapshot().selectedConversationId === destination)
@@ -443,7 +444,7 @@ export function ShareComments({
                                     className="mn_DocsAction mn_DocShare_ask"
                                     onClick={() => quote({ thread }, composer(host) ? ask?.conversationId : undefined)}
                                 >
-                                    <AskSparkle /> Ask {agent?.name ?? "Claude"}
+                                    <AskSparkle /> Ask {midSentence(agent?.name ?? ask?.agent ?? YOUR_AGENT)}
                                 </button>
                             )}
                             <button

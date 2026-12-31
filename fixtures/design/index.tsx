@@ -72,6 +72,7 @@ import { setTheme } from "../../src/journal/theme";
 import { installFieldZoomGuard } from "../../src/journal/ios-field-zoom";
 import React from "react";
 import { homeDocs, homeDocsChat, proposalEditMarkdown, proposalTitle } from "./docs";
+import { docsPageState } from "./docs-page";
 import { installDocsShare } from "./docs-share";
 import { googleVersion, installGoogleShare } from "./google-share-install";
 import { DocsSourceContext } from "../../src/journal/new/docs/context";
@@ -1768,7 +1769,12 @@ function mountChats(): void {
                 auto_approve_coordinator_spawns: false,
             }),
         },
-        ...(integrations && { features: { integrations_v1: true } }),
+        ...(integrations && {
+            features: {
+                integrations_v1: true,
+                integrations_settings_v1: ["switch", "saving", "waiting", "save-error"].includes(integrations),
+            },
+        }),
         phase: "signed-in",
         session: params.has("settings-screen")
             ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }
@@ -3791,11 +3797,31 @@ Please include the device and browser with each note. That will help us group re
 
 Once we agree on the dates, I can put together a sample schedule for the reviewers.`;
 
+function mountDocs(): void {
+    const client = designClient();
+    stubClient(client);
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        userSettings: { notices: false, display_mode: fixtureMode },
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [],
+        agents: [],
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+        ...docsPageState(client, SESSION, params.get("view") ?? "docs"),
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    createRoot(document.getElementById("matron")!).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     if (screen === "memories") return mountMemories();
+    if (screen === "docs") return mountDocs();
     const stateName = params.get("state") ?? "list";
     const queueState = queuedReplyStates.find((state) => stateName === `detail-queue-${state}`);
     const [data, st] = await Promise.all([

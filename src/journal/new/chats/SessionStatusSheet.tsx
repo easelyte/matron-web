@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { agentKindName, YOUR_AGENT } from "../../agent-name";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
@@ -53,7 +54,7 @@ export function SessionStatusSheet({
     const [failed, setFailed] = useState(false);
     const [picks, setPicks] = useState<{ model?: string; effort?: string }>({});
     const codex = conversation.agent_kind === "codex";
-    const provider = codex ? "Codex" : "Claude";
+    const provider = agentKindName(conversation.agent_kind);
     // Claude's subscription tier is not in the session/box contract. Never guess a plan.
     const plan = codex ? readCodexAccount(boxStatus?.codex_account)?.plan : undefined;
     const account = plan ? provider + " " + plan[0].toUpperCase() + plan.slice(1) : provider;
@@ -160,7 +161,9 @@ export function SessionStatusSheet({
                             </button>
                         </div>
                         <div className="mn_UsagePanel_body">
-                            <span>Agent · {provider} (fixed for this session)</span>
+                            <span>
+                                {provider === YOUR_AGENT ? provider : `Agent · ${provider}`} (fixed for this session)
+                            </span>
                             {choices("Model", "model", status?.model_options, status?.model)}
                             {choices("Effort", "effort", status?.effort_levels, status?.effort)}
                             {failed && <p role="alert">Could not send the command. Try again.</p>}

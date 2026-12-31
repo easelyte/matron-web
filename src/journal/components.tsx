@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { agentKindName, YOUR_AGENT } from "./agent-name";
 import { DOC_SHARE_ASK } from "./types";
 import { reportChunkError } from "./chunk-error";
 import { ShareSurface, preloadSharing } from "./new/sharing/entry";
@@ -461,6 +462,7 @@ import { readSplit, usePersistedSplit } from "./use-persisted-split";
 const NAV_VIEW = {
     search: "search",
     projects: "missions",
+    docs: "docs",
     decisions: "inbox",
     memories: "memories",
     settings: "settings",
@@ -468,6 +470,7 @@ const NAV_VIEW = {
 } as const;
 const NAV_KEY_FOR_VIEW: Record<NonNullable<ClientState["trackerView"]>["view"] & string, NavKey | "settings"> = {
     missions: "projects",
+    docs: "docs",
     inbox: "decisions",
     memories: "memories",
     settings: "settings",
@@ -1949,6 +1952,7 @@ function ConversationListView({
         >
             <Rail
                 active={navActive}
+                docs={state.features?.docs_list_v1 === true}
                 counts={navCounts}
                 pins={
                     shellLook === "new" ? (
@@ -2000,6 +2004,7 @@ function ConversationListView({
                     counts={navCounts}
                     coordinatorUnread={coordinatorUnread}
                     coordinator
+                    docs={state.features?.docs_list_v1 === true}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
                     onMore={() => setAccountOpen(false)}
@@ -4708,10 +4713,10 @@ function SessionChatHeader({
         desktop && !coordinatorChat ? skin.headerMeterColumns(meters, boxLines, codex, status?.model) : [[], []];
     const agentName =
         desktop && headerDetails && coordinatorChat
-            ? codex
-                ? "Codex"
-                : kind === "claude" || status?.model
-                  ? "Claude"
+            ? kind || /^claude\b/i.test(status?.model ?? "")
+                ? agentKindName(kind ?? "claude")
+                : status?.model
+                  ? YOUR_AGENT
                   : undefined
             : undefined;
     const workdir = headerDetails ? status?.workdir : undefined;

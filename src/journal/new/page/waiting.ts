@@ -17,6 +17,7 @@ import {
 } from "../../tracker/format";
 import type { MissionItemRef, TrackerComment, TrackerItem } from "../../types";
 import { rowOffersItemAnswers } from "../for-you/model";
+import { agentKindName } from "../../agent-name";
 
 /** One open item that waits on the user, as the Waiting card asks it. */
 export interface WaitingAsk {
@@ -31,14 +32,16 @@ export interface WaitingAsk {
     replyTo?: string;
     /** A notice: its one tap is Seen, which closes it. */
     notice: boolean;
-    /** The answer Claude recommends (one of `options`) and why, each only when given. */
+    /** Who recommends, where the item's own chat says which agent it is. */
+    by?: string;
+    /** The answer the agent recommends (one of `options`) and why, each only when given. */
     recommended: string | null;
     reason: string | null;
 }
 
 /**
  * What the Waiting card offers for an item: the same live set of answers For you offers (the
- * newest set, the item's own or a follow-up's), with Claude's pick and its reason. No buttons while
+ * newest set, the item's own or a follow-up's), with the agent's pick and its reason. No buttons while
  * the item's thread is unread (`thread` null: a newer question may have replaced the item's own
  * set), once the set is answered, for a ticked set, an approval, or an answer that must be signed
  * on a device: those are answered in the item.
@@ -78,7 +81,7 @@ export function waitingAsk(
 
 /**
  * The Waiting card's asks: each item that waits on the user read with its thread, so the card offers
- * the live set of answers (a follow-up's, not the item's older own) and Claude's pick. Read again
+ * the live set of answers (a follow-up's, not the item's older own) and the agent's pick. Read again
  * whenever the item changes (`updated_at`); an item whose read fails shows its title alone and is
  * read again on its next change.
  */
@@ -105,6 +108,11 @@ function useWaitingAsks(
                 (detail) => {
                     if (!mounted.current || !detail || requested.current.get(ref.num) !== key) return;
                     const ask = waitingAsk(ref, detail.item, detail.comments);
+                    // A follow-up's writer isn't named, and may not be the chat the item came from.
+                    const origin = client
+                        .getSnapshot()
+                        .conversations.find(({ id }) => id === detail.item.origin_convo_id)?.agent_kind;
+                    if (!ask.replyTo && detail.item.created_by === "agent" && origin) ask.by = agentKindName(origin);
                     setRead((current) => new Map(current).set(ref.num, { key, ask }));
                 },
                 () => {
