@@ -702,6 +702,16 @@ Please see LICENSE files in the repository root for full details.
         min-block-size: var(--matron-size-hit-target);
     }
 
+    /* Lines with a link under each other keep a finger's room for each. */
+    [data-look="new"] .mj_ChatView_timeline .mj_EventTile .mj_QuietLine:has(> .mj_PeopleLink) {
+        align-items: center;
+        min-block-size: var(--matron-size-hit-target);
+    }
+
+    [data-look="new"] .mj_QuietLine > .mj_PeopleLink {
+        align-self: center;
+    }
+
     [data-look="new"] .mj_PeopleAgentCard > .mj_PeopleLink {
         margin-block-end: calc(-1 * var(--matron-space-5));
     }

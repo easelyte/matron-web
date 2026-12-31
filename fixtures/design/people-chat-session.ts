@@ -40,6 +40,20 @@ function serve(chat: string, answers: Record<string, unknown>): void {
     };
 }
 
+/** One page that says what it is, for the picture of a file. */
+function pricePage(): string {
+    const words = "BT /F 28 Tf 40 330 Td (Price list) Tj ET";
+    const objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>",
+        `<</Length ${words.length}>>stream\n${words}\nendstream`,
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ].map((object, index) => `${index + 1} 0 obj${object}endobj\n`);
+    const file = `%PDF-1.4\n${objects.join("")}trailer<</Root 1 0 R/Size 6>>\n%%EOF`;
+    return URL.createObjectURL(new Blob([file], { type: "application/pdf" }));
+}
+
 export function peopleSessionFixture(client: MatronJournalClient, state: ClientState, variant: string): void {
     const priya = variant.endsWith("-priya");
     const scene = variant.replace("session-", "").replace("-priya", "");
@@ -168,6 +182,7 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
     };
     client.peopleSessions = () => [hidden];
     client.conversationEvents = async (convo) => (convo === WORK ? workEvents : []);
+    client.mediaUrl = async () => pricePage();
     client.liveState = () => ({ activity: undefined, toolStreams: {} });
     serve(chat.id, {
         "GET /docs": { docs: documents, incomplete: false },

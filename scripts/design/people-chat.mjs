@@ -211,6 +211,41 @@ async function checkRecipient(width) {
     }
 }
 
+/** The reader's own agent is a session here: what the other person asks of it waits for a yes. */
+async function checkSession(width, theme) {
+    const phone = width === 390;
+    const { context, page, errors } = await visit(width, theme, "session-price-more");
+    const shot = (name) => page.screenshot({ path: `${shots}/${name}-${width}-${theme}.png` });
+    try {
+        const card = page.locator(".mj_PeopleAsk");
+        await card.waitFor();
+        assert.equal(await card.getByRole("button").count(), 7);
+        const chat = page.locator(".mj_ChatView_body");
+        assert.ok(await chat.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), "requests: overflow");
+        // The line on top is as wide as the messages.
+        const column = await page.locator(".mj_DateDivider").boundingBox();
+        const readers = await page.locator(".mj_PeopleReaders").boundingBox();
+        assert.ok(Math.abs(readers.x - column.x) <= 0.5 && Math.abs(readers.width - column.width) <= 0.5);
+        await shot("session-requests");
+        const message = page.locator('.mj_PeopleMessage[data-self="false"]', { hasText: "ones from May" });
+        await message.locator(".mj_Markdown").click({ button: "right" });
+        const menu = page.getByRole("menu");
+        await menu.getByRole("menuitem", { name: "Let Claude do this" }).waitFor();
+        await shot("session-menu");
+        await page.keyboard.press("Escape");
+        await card.getByRole("button", { name: "Yes to these 3" }).click();
+        await page.locator('html[data-people-request="POST /asks"]').waitFor({ state: "attached" });
+        assert.deepEqual(errors, []);
+        if (!phone) return;
+        await page.locator(".mj_ComposerAttach").click();
+        await page.getByRole("menuitem", { name: "Document…" }).click();
+        await page.getByRole("dialog").getByText("Budget").waitFor();
+        await shot("session-documents");
+    } finally {
+        await context.close();
+    }
+}
+
 async function checkNewSurfaces(width) {
     const phone = width === 390;
     const screenshot = (page, name) => page.screenshot({ path: `${shots}/${name}-${width}-light.png` });
@@ -698,6 +733,7 @@ try {
             }
         }
         await checkRecipient(width);
+        await checkSession(width, width === 390 ? "dark" : "light");
         await checkNewSurfaces(width);
         const { context, page } = await visit(width, "light", "open", "&list=1");
         try {

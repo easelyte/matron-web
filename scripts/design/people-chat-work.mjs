@@ -172,7 +172,7 @@ async function run(width, theme) {
         assert.equal(await page.locator("html").getAttribute("data-people-opened"), "work-chat");
     });
     await scene(phone ? "link-sam" : "link-mac", async (page) => {
-        const line = page.locator(".mj_QuietLine", { hasText: "Priya's Codex finished: Reel 2" });
+        const line = page.locator(".mj_EventTile", { hasText: "Priya's Codex finished: Reel 2" });
         await line.getByText("New file", { exact: true }).waitFor();
         assert.equal(await page.locator(".mj_SystemGroup").count(), 0);
         if (phone) await checkTargets(page, ".mj_QuietLine");
