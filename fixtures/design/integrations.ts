@@ -8,6 +8,9 @@ Please see LICENSE files in the repository root for full details.
 import type { MatronJournalClient } from "../../src/journal/client";
 import type { Box, Service } from "../../src/journal/new/integrations/model";
 
+/** `integrations=switch`: on. `saving`, `waiting` and `save-error` are what a change can come to. */
+const SWITCH_MODES = ["switch", "saving", "waiting", "save-error"];
+
 export function mockIntegrations(client: MatronJournalClient, mode: string) {
     const checked_at = Date.now() - 5 * 60_000;
     const service = (id: string, name: string, overrides: Partial<Service> = {}): Service => ({
@@ -69,9 +72,49 @@ export function mockIntegrations(client: MatronJournalClient, mode: string) {
             boxes[0].services.push(service(name.toLowerCase(), name));
         }
     }
+    if (SWITCH_MODES.includes(mode)) mockSwitches(client, mode, boxes);
     let attempts = 0;
     client.readIntegrations = async () => {
         if (mode === "error" && attempts++ === 0) throw new Error("Fixture load failure");
         return { boxes: mode === "empty" ? [] : mode === "one-box" ? boxes.slice(0, 1) : boxes };
+    };
+}
+
+function mockSwitches(client: MatronJournalClient, mode: string, boxes: Box[]) {
+    boxes[0].name = "studio";
+    boxes[1].name = "laptop";
+    for (const box of boxes) {
+        box.settings_rev = null;
+        for (const row of box.services) if (row.agent === "claude") row.settable = true;
+    }
+    // Claude off and Codex in every chat: the list says the two differ.
+    for (const box of boxes) {
+        const drive = box.services.find((row) => row.id === "google_drive")!;
+        drive.when = "off";
+        drive.access = null;
+        box.services.push({ ...drive, agent: "codex", when: "every_chat", access: "read", settable: undefined });
+    }
+    if (mode === "waiting") {
+        boxes[0].settings_rev = 1;
+        boxes[0].settings = { rev: 2, services: [{ id: "gmail", agent: "claude", when: "off" }] };
+    }
+    client.listDevices = async () =>
+        boxes.map((box) => ({
+            device_id: box.device_id,
+            kind: "agent",
+            name: box.name,
+            connected: !(mode === "waiting" && box.device_id === 1),
+            is_self: false,
+        }));
+    client.writeIntegration = async (deviceId, id, when) => {
+        if (mode === "save-error") throw new Error("Fixture save failure");
+        const box = boxes.find((entry) => entry.device_id === deviceId)!;
+        const rows = box.settings?.services.filter((row) => row.id !== id) ?? [];
+        box.settings = {
+            rev: (box.settings?.rev ?? 0) + 1,
+            services: [...rows, { id, agent: "claude", when }],
+        };
+        // "saving" is a box that is there and has not reported back.
+        return box.settings;
     };
 }

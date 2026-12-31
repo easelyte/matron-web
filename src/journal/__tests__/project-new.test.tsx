@@ -123,7 +123,7 @@ describe("ProjectScreen", () => {
         expect(text('.mn_PjNow [data-health="off"]')[0]).toContain("Off track");
         click(document.querySelector('[aria-label="Project actions"]'));
         click(byText('[role="menuitem"]', "Health and due date…"));
-        click(document.querySelector('[aria-label="Let Claude decide due date"]'));
+        click(document.querySelector('[aria-label="Let your agent decide due date"]'));
         await act(async () => byText('[role="dialog"] button', "Save").click());
         expect(save).toHaveBeenCalledWith({ due: null });
     });
@@ -641,7 +641,7 @@ describe("project summary", () => {
         expect(text("h1")).toEqual(["Docs site launch"]);
         expect(text(".mn_PjStatus .mn_BriefLead_big")).toEqual([detail.project.status]);
         expect(text(".mn_PjNext p")).toEqual([summary.next]);
-        expect(text(".mn_PjByline")).toEqual(["Updated 20m ago by Claude"]);
+        expect(text(".mn_PjByline")).toEqual(["Updated 20m ago by your agent"]);
         expect(text(".mn_PjPicture")).toEqual([]);
         expect(text(".mn_FootPanel")).toEqual([]);
         click(container.querySelector(".mn_WaitAsk_reply"));
@@ -663,7 +663,7 @@ describe("project summary", () => {
     it("handles absent data, older journals, closed projects and long titles", () => {
         const { detail } = projectFixture(NOW);
         const props = render({ detail, onEditStatus: jest.fn(), onAddMission: jest.fn() });
-        expect(text(".mn_PjByline")).toEqual(["Updated 20m ago by Claude"]);
+        expect(text(".mn_PjByline")).toEqual(["Updated 20m ago by your agent"]);
         detail.project = { ...detail.project, status: null, body: "A".repeat(140) + "\n\nMore." };
         detail.missions = [];
         detail.files = undefined;
@@ -822,7 +822,7 @@ describe("project summary", () => {
         typeStatus(textarea, "Ready to launch.");
         refresh("Review complete.", "agent", NOW + 2);
         expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-            "Claude updated the status while you were typing.Review complete.",
+            "Your agent updated the status while you were typing.Review complete.",
         );
         refresh("Launch approved.", "user", NOW + 3);
         expect(document.querySelector('[role="dialog"]')?.textContent).toContain(

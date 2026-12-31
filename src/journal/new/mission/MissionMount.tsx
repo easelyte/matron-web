@@ -108,6 +108,7 @@ export function MissionMount({
                 onOpenConversation={onOpenConversation}
                 onJump={onJump}
                 onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
+                agentKind={(id) => client.getSnapshot().conversations.find((row) => row.id === id)?.agent_kind}
                 moveTargets={projects ? moveTargets(projects) : []}
                 onEditFacts={(fields) => client.setMissionFacts(mission.id, fields)}
                 projectRecipients={recipients}

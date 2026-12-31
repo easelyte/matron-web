@@ -428,7 +428,7 @@ function ActionSheet({
                 <div role="status">
                     <p className="mn_SheetText">
                         {project.status_by === "agent"
-                            ? "Claude updated the status while you were typing."
+                            ? "Your agent updated the status while you were typing."
                             : "The status changed while you were typing."}
                     </p>
                     <p className="mn_SheetText">{liveStatus}</p>

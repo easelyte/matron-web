@@ -793,12 +793,86 @@ try {
                                     ?.querySelector(".mj_SenderName_displayName")?.textContent,
                         ),
                     );
-                    check("agent sender models and legacy box fallback", names.join(",") === "Fable,Opus,box-a", names);
+                    check(
+                        "agent sender models and legacy box fallback",
+                        names.join(",") === "Fable 5,Opus 5.5,box-a",
+                        names,
+                    );
                     check(
                         "folded author runs across cards, agent and user",
                         headers.join(",") === "1,0,1,1,1",
                         headers,
                     );
+                }
+                if (fullSpecimen) {
+                    // A room of the user's own agents: the box beside the model, on the same line and
+                    // at the same size as any other name, however long it is.
+                    const roomUrl = `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${platform}&parts=lane&laneRoom&theme=${theme}`;
+                    const room = await openPage(browser, {
+                        viewport: { width, height: width === 390 ? 844 : 1000 },
+                        theme,
+                        now: Date.parse("2026-06-10T10:42:00Z"),
+                        url: roomUrl,
+                    });
+                    try {
+                        await room.page.locator(".mn_SenderName_box").first().waitFor();
+                        const measure = (target) =>
+                            target.evaluate(() =>
+                                [...document.querySelectorAll(".mj_EventTile .mj_SenderName")].map((row) => {
+                                    const name = row.querySelector(".mj_SenderName_displayName");
+                                    const box = row.querySelector(".mn_SenderName_box");
+                                    const look = (node) => {
+                                        const { color, fontSize, fontWeight, lineHeight } = getComputedStyle(node);
+                                        return [color, fontSize, fontWeight, lineHeight].join();
+                                    };
+                                    return {
+                                        name: name.textContent,
+                                        box: box?.textContent,
+                                        height: row.getBoundingClientRect().height,
+                                        cut: name.scrollWidth > name.clientWidth,
+                                        inside:
+                                            row.getBoundingClientRect().right <=
+                                            row.closest(".mj_ChatView_messageList").getBoundingClientRect().right,
+                                        same: !box || look(box) === look(name),
+                                        level:
+                                            !box ||
+                                            Math.abs(
+                                                box.getBoundingClientRect().top - name.getBoundingClientRect().top,
+                                            ) < 0.5,
+                                    };
+                                }),
+                            );
+                        const rows = await measure(room.page);
+                        const plain = (await measure(page)).find((row) => row.name === "Opus 5.5");
+                        check(
+                            "room names the model and the box",
+                            rows.map((row) => `${row.name} ${row.box}`).join() ===
+                                "Opus 5.6 alice,Opus 5.6 bob,Opus 5.6 build-box-for-the-nightly-release-checks-and-reports,Codex bob",
+                            rows,
+                        );
+                        check(
+                            "room names keep one line, one look and the model whole",
+                            rows.every(
+                                (row) =>
+                                    row.same && row.level && row.inside && !row.cut && near(row.height, plain.height),
+                            ),
+                            { rows, plain },
+                        );
+                        if (shots) {
+                            fs.mkdirSync(shots, { recursive: true });
+                            await room.page.screenshot({ path: path.join(shots, `${width}-${theme}-room.png`) });
+                        }
+                        await room.page.goto(roomUrl.replace("laneRoom", "laneWork&mode=developer"));
+                        await room.page.getByText("The checks pass so far.").waitFor();
+                        const work = (await measure(room.page)).map((row) => row.name);
+                        check(
+                            "work and streams go by the agent's last message",
+                            work.length > 2 && work.every((name) => name === "Opus 5.6"),
+                            work,
+                        );
+                    } finally {
+                        await room.context.close();
+                    }
                 }
                 if (shots && fullSpecimen && (!process.env.LANE_DARK_ONLY || theme === "dark")) {
                     fs.mkdirSync(shots, { recursive: true });

@@ -19,6 +19,7 @@ import { createContext, useContext, useEffect, useSyncExternalStore } from "reac
 
 import { reportChunkError } from "./chunk-error";
 import { useLook } from "./look";
+import type { JournalEvent } from "./types";
 
 export type ChatsSkin = typeof import("./new/chats/skin");
 
@@ -100,6 +101,9 @@ export const CHAT_PANE_NARROW_PX = 599;
 export const StructuredChatEvents = createContext(false);
 
 export const ChatsLookContext = createContext<ChatsSkin | undefined>(undefined);
+
+/** The open chat's events as its transcript shows them, without those it leaves out. */
+export const TranscriptEvents = createContext<readonly JournalEvent[]>([]);
 
 export const LatestAgentReply = createContext<number | undefined>(undefined);
 

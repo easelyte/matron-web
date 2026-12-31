@@ -510,7 +510,8 @@ export interface ChatSearchState {
     focusTick: number;
 }
 
-export type DocHome = { kind: "chat" | "mission"; id: string };
+/** `none`: a document the person started on the Docs page, in no chat or mission. */
+export type DocHome = { kind: "chat" | "mission" | "none"; id: string };
 export type DocsFrame =
     | { kind: "docs"; op: "refresh" }
     | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
@@ -523,11 +524,14 @@ export type DocsGoogleFrame =
 export interface JournalControlFrame {
     features?: {
         integrations_v1?: boolean;
+        integrations_settings_v1?: boolean;
         docs?: boolean;
         project_share_v1?: boolean;
         docs_share_v1?: boolean;
         google_docs_share_v1?: boolean;
         docs_edit_v1?: boolean;
+        /** The journal lists every document of the person in one answer (the Docs page). */
+        docs_list_v1?: boolean;
         project_suggestions_v1?: boolean;
         chat_labels_v1?: boolean;
         project_emoji_v1?: boolean;
@@ -698,6 +702,16 @@ export interface BoxIntegrationsFrame {
     reported_at: number | null;
     services: unknown;
     tools: unknown;
+    /** The saved settings' `rev` the box last applied; absent on a box without switches. */
+    settings_rev?: unknown;
+}
+
+/** A box's saved integration switches, whole, after any change. */
+export interface IntegrationsSettingsFrame {
+    kind: "integrations_settings";
+    device_id: number;
+    rev: unknown;
+    services: unknown;
 }
 
 export interface JournalSharedFrame {
@@ -711,6 +725,7 @@ export interface JournalSharedFrame {
 
 export type ServerFrame =
     | BoxIntegrationsFrame
+    | IntegrationsSettingsFrame
     | DocsFrame
     | DocsShareFrame
     | DocsGoogleFrame
@@ -1329,7 +1344,7 @@ export type ProjectSection = "history" | "missions" | "files";
 
 export interface TrackerViewState {
     open: boolean;
-    view?: "missions" | "inbox" | "memories" | "search" | "settings" | "integrations";
+    view?: "missions" | "inbox" | "docs" | "memories" | "search" | "settings" | "integrations";
     selectedItemId?: number;
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */
@@ -1337,6 +1352,8 @@ export interface TrackerViewState {
     projectSection?: ProjectSection;
     /** Memories view: the open memory's name, or "" for the new-memory form. Undefined = the list. */
     selectedMemoryName?: string;
+    /** Docs view: the open document, by its own id or, `shared` with the reader, by the share's. */
+    selectedDoc?: { id: string; shared?: true };
     /** Missions (Projects) view: the latest briefing is open in full. */
     briefingOpen?: boolean;
 }

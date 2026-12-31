@@ -123,7 +123,7 @@ export function DocumentMessage({
                                 type="button"
                                 onClick={() => {
                                     openChat();
-                                    client.closeTrackerView();
+                                    // Closes the page as well, in one step of the Back history.
                                     void client.selectConversation(sent.id);
                                 }}
                             >

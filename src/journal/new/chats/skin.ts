@@ -41,7 +41,8 @@ export {
     sidebarNeedsYou,
 } from "./model";
 export { chatTitleMatches, chatTopicTitle, newRawChatTitle } from "./titles";
-export { pendingMessageLabel, messageAgentName, streamAgentName, chatHeaderModel } from "./screen-model";
+export { MessageAuthor, streamAgentName, streamName } from "./message-author";
+export { pendingMessageLabel, messageAgentName, chatHeaderModel } from "./screen-model";
 export {
     ActivityText,
     ChatAvatar,
@@ -72,7 +73,8 @@ export {
     TasksGlyph,
     usageWord,
 } from "./ChatScreen";
-export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
+export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton } from "./ChatListParts";
+export { NewChatLabel } from "./ListTabs";
 export { ConnectionToast } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";

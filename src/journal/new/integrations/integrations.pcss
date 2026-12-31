@@ -63,6 +63,26 @@ Please see LICENSE files in the repository root for full details.
     overflow-wrap: anywhere;
 }
 
+/* The switch sits where a row's control sits, and goes under the text where the two don't fit. */
+[data-look="new"] .mn_Settings .mn_Integrations .mn_IntegrationSwitchRow {
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mn_Integrations .mn_IntegrationSwitchRow .mj_SettingsSheet_switchText {
+    flex-basis: var(--mn-set-row-text-min);
+}
+
+[data-look="new"] .mn_Integrations .mn_IntegrationSwitchRow .mj_SettingsSheet_appearance {
+    flex: none;
+    align-self: center;
+    margin-inline-start: auto;
+}
+
+/* The row has the padding already. */
+[data-look="new"] .mn_Integrations .mj_SettingsSheet_row > .mj_DeferredFailed {
+    padding: 0;
+}
+
 [data-look="new"] .mn_IntegrationRow > :not(.mj_SettingsSheet_switchText) {
     flex: none;
 }
@@ -144,6 +164,11 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_Settings .mn_Integrations .mj_SettingsSheet_row {
         min-height: calc(var(--matron-height-glass) + var(--matron-space-6));
+    }
+
+    /* Always under the text on a phone, so it is in the same place for every box. */
+    [data-look="new"] .mn_Integrations .mn_IntegrationSwitchRow .mj_SettingsSheet_switchText {
+        flex-basis: 100%;
     }
 
     [data-shell="new"][data-tabbar="on"] .mj_App:has(.mn_Integrations[data-detail]) {

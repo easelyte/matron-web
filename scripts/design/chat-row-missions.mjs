@@ -79,8 +79,14 @@ try {
                         getComputedStyle(mission, "::before").content,
                         getComputedStyle(mission, "::after").content,
                     ],
-                    type: style && [style.fontSize, style.fontWeight, style.lineHeight],
-                    gap: getComputedStyle(meta).gap,
+                    types: [
+                        ...new Set(
+                            [...meta.children]
+                                .filter((el) => el.textContent)
+                                .map((el) => getComputedStyle(el))
+                                .map((type) => `${type.fontSize} ${type.fontWeight} ${type.lineHeight}`),
+                        ),
+                    ],
                     wrap: getComputedStyle(meta).flexWrap,
                     ellipsis: style && [style.overflow, style.textOverflow, style.whiteSpace],
                     clipped: mission && mission.scrollWidth > mission.clientWidth,
@@ -101,7 +107,7 @@ try {
             check(
                 `${label}: visible metadata text`,
                 actual.stateLabel === state &&
-                    actual.visibleText.join("|") === ["", box, ...(visible ? ["·", name] : [])].join("|"),
+                    actual.visibleText.join("|") === ["", box, ...(visible ? [" · ", name] : [])].join("|"),
             );
             check(`${label}: no horizontal overflow`, actual.metaFits);
             if (name === null) check(`${label}: no mission label`, actual.text === null);
@@ -111,8 +117,8 @@ try {
                     `${label}: plain text, no icon or glyph`,
                     !actual.icon && actual.pseudo?.every((v) => v === "none"),
                 );
-                check(`${label}: 11px regular with 14.3px line height`, actual.type?.join(",") === "11px,400,14.3px");
-                check(`${label}: 2px × 10px gap on one line`, actual.gap === "2px 10px" && actual.wrap === "nowrap");
+                check(`${label}: one size and weight along the line`, actual.types.join() === "12px 500 15.6px");
+                check(`${label}: on one line`, actual.wrap === "nowrap");
                 check(`${label}: single-line ellipsis`, actual.ellipsis?.join(",") === "hidden,ellipsis,nowrap");
                 check(`${label}: mission yields before box`, actual.earlierLabelsFit);
                 check(

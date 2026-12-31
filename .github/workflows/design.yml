@@ -234,6 +234,7 @@ jobs:
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
             - run: pnpm design:integrations
+            - run: pnpm design:docs-page --strict
             - run: pnpm design:settings-screen --strict
             - run: pnpm design:settings-sizes
             - run: pnpm design:sheet-titles --strict
