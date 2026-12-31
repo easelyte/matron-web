@@ -34,7 +34,8 @@ export interface SharedSummary {
     updated_at: number;
     owner_label: string;
     role?: ShareRole;
-    last_by?: "owner" | "owner_agent" | "you" | "your_agent" | "other";
+    /** Null when the owner's journal is too old to say. */
+    last_by?: "owner" | "owner_agent" | "you" | "your_agent" | "other" | null;
 }
 
 export interface Received extends SharedSummary {
@@ -60,7 +61,11 @@ export interface ShareCard {
     id: string;
     share_id: string;
     doc_id?: string;
-    thread_id: string;
+    /** None on the card for a document that was just shared. */
+    thread_id?: string;
+    /** What the card tells: a comment, unless the journal says the document itself is new. */
+    kind?: "comment" | "shared";
+    role?: ShareRole;
     title: string;
     alert_revision: number;
     unread: boolean;

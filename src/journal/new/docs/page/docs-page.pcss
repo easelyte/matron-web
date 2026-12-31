@@ -1,0 +1,111 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The Docs page's frame and its row's second line. The list's header, search, tabs and rows are
+   the Chats list's (chat-list.pcss); the document is the sharing page's (docs-share.pcss). */
+
+[data-look="new"].mj_TrackerPane_body:has(> .mn_DocsPage) {
+    overflow: hidden;
+}
+
+[data-look="new"].mn_DocsPage {
+    display: grid;
+    grid-template-columns: var(--mn-docs-list-width) auto minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-family: var(--mj-font-family-ui);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_DocsList {
+    --mn-pending-section-tracking: var(--matron-tracking-section-em);
+    --mn-select-shadow: var(--matron-shadow-row-selected);
+
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_DocsDetail {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"].mn_DocsPage[data-stacked] {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+[data-look="new"].mn_DocsPage[data-stacked] > :is(.mn_ListSplitDivider, .mn_DocsDetail) {
+    display: none;
+}
+
+/* ---------- Row ---------- */
+
+/* No side column: both lines run the row's whole width. */
+[data-look="new"] .mn_ChatRow .mn_DocRow_line {
+    grid-column: 1 / -1;
+}
+
+/* One line of text: one size and weight, and the same space around every dot. */
+[data-look="new"] .mn_ChatRow_meta.mn_DocRow_line {
+    gap: 0;
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_DocRow_line > .mn_ChatRow_mission {
+    font-size: inherit;
+}
+
+[data-look="new"] .mn_DocRow_dot {
+    flex: none;
+    white-space: pre;
+}
+
+/* The mark ends the line. The mission between gives way first: who and when and the mark stay
+   whole, up to half the line each. */
+[data-look="new"] .mn_DocRow_share {
+    box-sizing: border-box;
+    flex: none;
+    max-width: 50%;
+    margin-inline-start: auto;
+    padding-inline-start: var(--matron-space-6);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_ChatRow_meta.mn_DocRow_line > .mn_ChatRow_box {
+    flex: none;
+    max-width: 100%;
+}
+
+[data-look="new"] .mn_ChatRow_meta.mn_DocRow_line:has(> .mn_DocRow_share) > .mn_ChatRow_box {
+    max-width: 50%;
+}
+
+/* ---------- The open document beside the list ---------- */
+
+[data-look="new"].mn_DocShare_page.mn_DocPane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--matron-surface-page);
+    font-size: var(--matron-type-body);
+}
+
+/* The bar over it is the chat header's height. */
+[data-look="new"].mn_DocShare_page.mn_DocPane .mn_DocShare_bar {
+    box-sizing: border-box;
+    min-height: calc(2 * var(--matron-space-6) + var(--matron-height-send) + var(--matron-border-hair));
+}

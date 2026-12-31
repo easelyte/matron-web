@@ -71,7 +71,7 @@ it("stores the project drill-down as a separate Back and Forward destination", a
     expect(client.getSnapshot().trackerView?.projectSection).toBeUndefined();
 });
 
-type FakeState = RouteState & Pick<ClientState, "session" | "controlError">;
+type FakeState = RouteState & Pick<ClientState, "session" | "controlError" | "features"> & { connection?: string };
 
 /** A client with the real setters' effect on the fields the shell reads. */
 class FakeClient {
@@ -124,6 +124,7 @@ class FakeClient {
         missionId?: number | null;
         projectId?: number | null;
         memoryName?: string | null;
+        doc?: TrackerViewState["selectedDoc"];
     }): void {
         const prev = this.state.trackerView;
         const pick = <T,>(value: T | null | undefined, old: T | undefined) =>
@@ -137,6 +138,7 @@ class FakeClient {
                 selectedMissionId: pick(opts.missionId, prev?.selectedMissionId),
                 selectedProjectId: pick(opts.projectId, prev?.selectedProjectId),
                 selectedMemoryName: pick(opts.memoryName, prev?.selectedMemoryName),
+                ...(opts.doc && { selectedDoc: opts.doc }),
             },
         });
     }
@@ -226,6 +228,19 @@ describe("addresses", () => {
             "memories",
             "house rules — Matron",
         ],
+        ["/app/docs", tracker({ open: true, view: "docs" }), "docs", "Docs — Matron"],
+        [
+            "/app/docs/plan%2F1",
+            tracker({ open: true, view: "docs", selectedDoc: { id: "plan/1" } }),
+            "docs",
+            "Docs — Matron",
+        ],
+        [
+            "/app/docs/shared/plan%201",
+            tracker({ open: true, view: "docs", selectedDoc: { id: "plan 1", shared: true } }),
+            "docs",
+            "Docs — Matron",
+        ],
         ["/app/search", tracker({ open: true, view: "search" }), "search", "Search — Matron"],
         ["/app/ops", { opsView: { open: true } }, "ops", "Boxes — Matron"],
         ["/u/alice/12", tracker({ open: true, view: "inbox", selectedItemId: 12 }), "for-you", "#12 — Matron"],
@@ -273,6 +288,8 @@ describe("addresses", () => {
         expect(parseRoute("/app/", "alice")).toBeNull();
         expect(parseRoute("/app/reset-password", "alice")).toBeNull();
         expect(parseRoute("/app/chats/x/y", "alice")).toBeNull();
+        expect(parseRoute("/app/chats/shared/y", "alice")).toBeNull();
+        expect(parseRoute("/app/docs/shared/x/y", "alice")).toBeNull();
         expect(parseRoute("/app/memories/%E0%A4%A", "alice")).toBeNull();
         expect(parseRoute("/elsewhere", "alice")).toBeNull();
     });
@@ -908,6 +925,61 @@ describe("ShellHistory, an address not shown yet", () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+
+    describe("pages only some journals have", () => {
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+        async function load(path: string) {
+            goTo(path);
+            const client = new FakeClient();
+            client.patch({ connection: "connecting" });
+            const history = new ShellHistory(client.shell);
+            const stop = history.start();
+            await jest.advanceTimersByTimeAsync(0);
+            expect(history.getSnapshot().unresolved).toBeNull();
+            return { client, history, stop };
+        }
+
+        it("opens a loaded document once the journal has answered, and Back goes to the list", async () => {
+            const { client, history, stop } = await load("/app/docs/shared/plan");
+            expect(client.state.trackerView).toBeUndefined();
+            client.patch({ connection: "online", features: { docs_list_v1: true } });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(client.state.trackerView).toMatchObject({ view: "docs", selectedDoc: { id: "plan", shared: true } });
+            expect(window.location.pathname).toBe("/app/docs/shared/plan");
+            expect(history.getSnapshot().unresolved).toBeNull();
+
+            client.openTrackerView({ view: "docs" });
+            expect(window.location.pathname).toBe("/app/docs");
+            const list = window.history.state;
+            client.openTrackerView({ view: "docs", doc: { id: "menu" } });
+            expect(window.location.pathname).toBe("/app/docs/menu");
+            expect(window.history.state.shellIndex).toBe(list.shellIndex + 1);
+            popTo("/app/docs", list);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(client.state.trackerView?.view).toBe("docs");
+            expect(client.state.trackerView?.selectedDoc).toBeUndefined();
+            stop();
+        });
+
+        it.each(["/app/docs", "/app/docs/menu", "/app/integrations"])(
+            "says %s is not there when the journal hasn't got it",
+            async (path) => {
+                const { client, history, stop } = await load(path);
+                client.patch({ connection: "online", features: {} });
+                await jest.advanceTimersByTimeAsync(0);
+                expect(history.getSnapshot().unresolved?.reason).toBe("none");
+                stop();
+            },
+        );
+
+        it("says the link couldn't be opened when the journal never answers", async () => {
+            const { history, stop } = await load("/app/docs");
+            await jest.advanceTimersByTimeAsync(CHAT_WAIT_MS + 500);
+            expect(history.getSnapshot().unresolved?.reason).toBe("failed");
+            stop();
+        });
     });
 
     it("leaves the not-found page for the very screen behind it", async () => {

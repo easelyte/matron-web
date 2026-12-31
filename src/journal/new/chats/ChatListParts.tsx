@@ -276,6 +276,41 @@ export interface ChatListFiltersProps {
     onBox: (box: number | null) => void;
 }
 
+/** A list's tabs, as Chats draws them. A tab without a count shows its label alone. */
+export function ListTabs<Tab extends string>({
+    label,
+    tabs,
+    selected,
+    onSelect,
+}: {
+    label: string;
+    tabs: ReadonlyArray<{ id: Tab; label: string; count: number | null }>;
+    selected: Tab;
+    onSelect: (tab: Tab) => void;
+}): React.ReactElement {
+    return (
+        <div className="mn_ChatTabs" role="group" aria-label={label}>
+            {tabs.map(({ id, label, count }) => (
+                <button
+                    key={id}
+                    type="button"
+                    data-tab={id}
+                    className="mn_ChatTabs_tab"
+                    aria-pressed={selected === id}
+                    aria-label={count !== null ? `${label}, ${count}` : label}
+                    onClick={(event) => {
+                        onSelect(id);
+                        event.currentTarget.focus({ preventScroll: true });
+                    }}
+                >
+                    {label}
+                    {count !== null && <span className="mn_ChatTabs_count">{count}</span>}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 /** The tabs (All, Needs you, Rooms, Archived) and the box filter row under the search field. */
 export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatListFiltersProps): React.ReactElement {
     const scroller = React.useRef<HTMLDivElement>(null);
@@ -304,31 +339,16 @@ export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatL
     };
     return (
         <>
-            <div className="mn_ChatTabs" role="group" aria-label="Filter chats">
-                {CHAT_TABS.map((key) => (
-                    <button
-                        key={key}
-                        type="button"
-                        data-tab={key}
-                        className="mn_ChatTabs_tab"
-                        aria-pressed={tab === key}
-                        aria-label={
-                            shownCount(key, counts[key]) !== null
-                                ? `${CHAT_TAB_LABELS[key]}, ${counts[key]}`
-                                : CHAT_TAB_LABELS[key]
-                        }
-                        onClick={(event) => {
-                            onTab(key);
-                            event.currentTarget.focus({ preventScroll: true });
-                        }}
-                    >
-                        {CHAT_TAB_LABELS[key]}
-                        {shownCount(key, counts[key]) !== null && (
-                            <span className="mn_ChatTabs_count">{counts[key]}</span>
-                        )}
-                    </button>
-                ))}
-            </div>
+            <ListTabs
+                label="Filter chats"
+                selected={tab}
+                onSelect={onTab}
+                tabs={CHAT_TABS.map((id) => ({
+                    id,
+                    label: CHAT_TAB_LABELS[id],
+                    count: shownCount(id, counts[id]),
+                }))}
+            />
             {boxes.length > 1 && (
                 <div className="mn_BoxFilter_wrap">
                     <div

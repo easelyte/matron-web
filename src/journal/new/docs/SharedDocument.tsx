@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
@@ -40,6 +40,8 @@ export default function SharedDocument({
     ask,
     close,
     onChat,
+    place,
+    typing = false,
 }: {
     client: MatronJournalClient;
     account: Session;
@@ -48,12 +50,16 @@ export default function SharedDocument({
     ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
+    /** Drawn in the room it is given, beside a list, not over the whole screen. */
+    place?: "beside";
+    /** Opens with its text ready to be written: a document that was just started. */
+    typing?: boolean;
 }) {
     const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const { shareId: given, docId, threadId, card } = target;
     const asked = given ?? "";
     const path = docId ? docPath(docId) + "/sharing" : receivedPath(asked);
-    const [editOpen, setEditOpen] = useState(false);
+    const [editOpen, setEditOpen] = useState(typing);
     const [archive, setArchive] = useState(false);
     const [message, setMessage] = useState("");
     const messageBox = useRef<HTMLTextAreaElement>(null);
@@ -137,29 +143,25 @@ export default function SharedDocument({
             your_agent: "Your agent",
             other: "Edited earlier",
         }[received.last_by];
+    const Frame = place ? DocPane : Sheet;
+    const whose = received ? (
+        <>
+            From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
+        </>
+    ) : (
+        owner?.share && !editing && <>Shared with {owner.share.recipient_label} · can comment</>
+    );
     return (
-        <Sheet
+        <Frame
             className="mn_DocShare_page"
             title={title}
             onClose={close}
             back
-            subtitle={
-                authorized &&
-                (received ? (
-                    <p className="mn_DocShare_from">
-                        From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
-                    </p>
-                ) : (
-                    owner?.share &&
-                    !editing && (
-                        <p className="mn_DocShare_from">Shared with {owner.share.recipient_label} · can comment</p>
-                    )
-                ))
-            }
+            subtitle={authorized && whose && <p className="mn_DocShare_from">{whose}</p>}
         >
             {view.state.ended ? (
                 <p className="mn_DocsLoading" role="status">
-                    This document is no longer shared with you.
+                    {docId ? "This document is no longer available." : "This document is no longer shared with you."}
                 </p>
             ) : view.state.paused ? (
                 <p className="mn_DocsLoading" role="status">
@@ -226,6 +228,7 @@ export default function SharedDocument({
                                         </time>
                                     </span>
                                 )}
+                                {place && whose && <span>{whose}</span>}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"
@@ -318,6 +321,15 @@ export default function SharedDocument({
                     updated={view.restart}
                 />
             )}
-        </Sheet>
+        </Frame>
+    );
+}
+
+/** The document's frame beside a list: its own bar and paper, without a sheet's header. */
+function DocPane({ className, title, children }: ComponentProps<typeof Sheet>) {
+    return (
+        <section className={`${className} mn_DocPane`} data-look="new" aria-label={title}>
+            {children}
+        </section>
     );
 }
