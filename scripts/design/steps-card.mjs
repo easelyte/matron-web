@@ -176,7 +176,7 @@ try {
                         m.header.trim() ===
                             (working
                                 ? "4 steps · Searched code, read 2 files, ran 2 commands"
-                                : "3 steps · Searched code, read 2 files, ran a command"),
+                                : `${mode === "fail" ? "Failed" : "3 steps"} · Searched code, read 2 files, ran a command`),
                         m.header,
                     );
                     check("message before card", m.before);
