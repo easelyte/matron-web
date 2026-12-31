@@ -8111,7 +8111,8 @@ function Timeline({
     const canFollowTail = useCallback(() => followingTail.current, []);
     const [sourceEvent, setSourceEvent] = useState<JournalEvent>();
     const displayMode = useDisplayMode(client);
-    const showTheWork = showsTheWork(displayMode);
+    // The work done for a people chat always has its cards there.
+    const showTheWork = !people && showsTheWork(displayMode);
     const turnsRef = useRef<Turn[]>([]);
     // Show the work toggled: re-render instantly, keeping the operator message nearest the top
     // where it was (GENERATIVE-SYSTEM §7). Captured during render, while the DOM still shows the
@@ -8340,6 +8341,9 @@ function Timeline({
         selectedForHeadlines && isSubChat(selectedForHeadlines) ? workerKind(selectedForHeadlines) : undefined;
     const helperThread = useMemo(() => (helperWorker === undefined ? null : { worker: helperWorker }), [helperWorker]);
 
+    // The work done for a people chat is all there is to see of it.
+    const quietTurns = quietMode && !helperThread && !people;
+
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
         () =>
@@ -8365,10 +8369,10 @@ function Timeline({
     );
     const turnHelpers = useMemo(
         () =>
-            showTheWork && !people
+            showTheWork
                 ? new Map<string, Conversation[]>()
                 : helpersByTurn(turns, helperChildren, state.hasOlderHistory),
-        [showTheWork, people, turns, helperChildren, state.hasOlderHistory],
+        [showTheWork, turns, helperChildren, state.hasOlderHistory],
     );
     const eventHelpers = useMemo(() => {
         const map = new Map<number, Conversation[]>();
@@ -8499,7 +8503,7 @@ function Timeline({
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
         if (people && !turns.length) return eventRows;
-        if (showTheWork && !people) {
+        if (showTheWork) {
             if (eventHelpers.size === 0) return eventRows;
             for (const row of eventRows) {
                 out.push(row);
@@ -8523,7 +8527,7 @@ function Timeline({
             if (
                 quietMode &&
                 (row.kind === "turn"
-                    ? !helperThread && !people && quietTurnEmpty(row.turn)
+                    ? quietTurns && quietTurnEmpty(row.turn)
                     : !quietPlan?.folded.has(row.event.seq) && quietHidden(row.event))
             )
                 return;
@@ -8570,7 +8574,7 @@ function Timeline({
         quietMode,
         quietHidden,
         quietPlan,
-        helperThread,
+        quietTurns,
     ]);
     const displayRows = useMemo(() => {
         if (people) return unfoldedRows;
@@ -9207,8 +9211,7 @@ function Timeline({
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
-                                    // The work done for a people chat is all there is to see of it.
-                                    quiet={quietMode && !helperThread && !people}
+                                    quiet={quietTurns}
                                     findMatches={findMatches}
                                 />
                             );
@@ -9848,6 +9851,8 @@ function Composer({
         quotedSend(quoteDraftKey(client.getSnapshot().session, cid), typed);
     // A send already uploading, or a file that can never upload, holds the send until it's done or removed.
     const trayHeld = tray.some((item) => item.unsendable || item.state === "queued" || item.state === "uploading");
+    const holdSend = trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0);
+    const VoiceBar = chatsSkin?.NewVoiceRecordingBar ?? VoiceRecordingBar;
     // With files in the tray the text leaves with them, as one turn: it rides on the first file.
     const sendStaged = async (cid: string, submitted: string): Promise<void> => {
         const staged = client.getSnapshot().composerAttachments[cid] ?? [];
@@ -9888,7 +9893,7 @@ function Composer({
             await sendStaged(cid, submitted);
             return;
         }
-        if (trayHeld || !(submitted.trim() || tray.length)) return;
+        if (holdSend) return;
         const submittedRevision = draftRevisions.current.get(cid) ?? 0;
         const quoted = people ? { text: submitted, drop: () => undefined } : withQuotes(cid, submitted);
         sendingConvos.current.add(cid);
@@ -9982,10 +9987,8 @@ function Composer({
                         onRetry={() => void send()}
                     />
                 )}
-                {takesFiles && chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
-                    <chatsSkin.NewVoiceRecordingBar recorder={voice} />
-                ) : takesFiles && (voiceState === "recording" || voiceState === "review") ? (
-                    <VoiceRecordingBar recorder={voice} />
+                {takesFiles && (voiceState === "recording" || voiceState === "review") ? (
+                    <VoiceBar recorder={voice} />
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
@@ -10142,12 +10145,7 @@ function Composer({
                                 className="mj_ComposerSend"
                                 data-people-send-blocked={people?.sendBlocked ? "" : undefined}
                                 type="button"
-                                disabled={
-                                    people?.sendBlocked ||
-                                    trayHeld ||
-                                    voiceState === "requesting" ||
-                                    (!body.trim() && tray.length === 0)
-                                }
+                                disabled={people?.sendBlocked || holdSend}
                                 onClick={() => void send()}
                                 aria-label="Send message"
                             >

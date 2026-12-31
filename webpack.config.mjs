@@ -179,7 +179,7 @@ export default (_environment, arguments_) => {
                     projectSharing: {
                         name: "people-shared",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]sharing[\/](?:ProjectShareWarning|ShareSurface|SharingCard)\.tsx$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]sharing[\/](?:(?:ProjectShareWarning|ShareSurface|SharingCard)\.tsx|address\.ts)$/,
                         minChunks: 1,
                         minSize: 0,
                         priority: 20,

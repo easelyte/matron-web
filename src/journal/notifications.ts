@@ -1002,10 +1002,9 @@ export class DesktopNotifier {
         if (typeof event.ts === "number" && event.ts < now - STALE_EVENT_MS) return;
         // The session behind a people chat asks from that chat, and nothing else of it notifies.
         if (previous?.people_chat_session) {
-            const chat = this.client.peopleChatAround(event.convo_id);
-            if (!chat || (event.type !== "prompt" && event.type !== "permission_request")) return;
-            event = { ...event, convo_id: chat.id };
-            previous = chat;
+            previous = this.client.peopleChatAround(event.convo_id);
+            if (!previous || (event.type !== "prompt" && event.type !== "permission_request")) return;
+            event = { ...event, convo_id: previous.id };
         }
         // A subagent's child conversation never notifies (the journal never pushes for one either).
         if (previous?.parent_convo_id || typeof event.payload.parent_convo_id === "string") return;

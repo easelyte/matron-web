@@ -9,7 +9,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { PlusCircleIcon } from "./icons";
 import { deferred } from "./lazy";
 import { SHELL_PHONE_MAX, useWindowAtMost } from "./new/shell/shell-layout";
-import { useDismissablePopover } from "./use-dismissable-popover";
 
 /** The plus button's menu, in one chunk with the message menu: each loads when one of them first opens. */
 const PhoneAttachMenu = deferred(
@@ -42,23 +41,13 @@ export function ComposerAttach({
 }): React.ReactElement {
     const input = useRef<HTMLInputElement>(null);
     const attachTrigger = useRef<HTMLButtonElement>(null);
-    const attachMenu = useRef<HTMLDivElement>(null);
     const narrow = useWindowAtMost(SHELL_PHONE_MAX);
     const hasMenu = !!onDocument || (phoneMenu && narrow && window.innerWidth <= SHELL_PHONE_MAX);
     const [open, setOpen] = useState(false);
     const expanded = hasMenu && !disabled && open;
     const closeAttach = useCallback(() => setOpen(false), []);
     useEffect(closeAttach, [closeAttach, contextKey, hasMenu, disabled]);
-    useDismissablePopover(Boolean(expanded), closeAttach, { openerRef: attachTrigger, panelRef: attachMenu });
 
-    const chooseAttachment = (photo: boolean): void => {
-        closeAttach();
-        attachTrigger.current?.focus();
-        if (!input.current) return;
-        // Set accept before opening the platform picker, retaining the same staging path.
-        input.current.accept = photo ? "image/*" : "";
-        input.current.click();
-    };
     return (
         <>
             <button
@@ -80,9 +69,7 @@ export function ComposerAttach({
             >
                 {glyph ?? <PlusCircleIcon />}
             </button>
-            {expanded && (
-                <PhoneAttachMenu {...{ attachMenu, attachTrigger, closeAttach, chooseAttachment, onDocument }} />
-            )}
+            {expanded && <PhoneAttachMenu {...{ attachTrigger, closeAttach, input, onDocument }} />}
             <input
                 ref={input}
                 className={inputClassName}

@@ -9145,9 +9145,9 @@ export class MatronJournalClient {
                 this.textStreams.set(convoId, streams);
             }
         }
-        const open = this.state.selectedConversationId;
-        if (convoId === open) this.refreshEphemeralState(convoId);
-        else if (open && this.peopleChatAround(convoId)?.id === open) this.patch({});
+        // What the session behind a people chat does shows in that chat.
+        const shownIn = this.peopleChatAround(convoId)?.id ?? convoId;
+        if (shownIn === this.state.selectedConversationId) this.refreshEphemeralState(shownIn);
     }
 
     private applyToolStream(frame: JournalEphemeralFrame, convoId: string): void {
