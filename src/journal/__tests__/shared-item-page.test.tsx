@@ -508,3 +508,40 @@ describe("an item on a mission somebody shares", () => {
         expect(words()).toContain("Agenda");
     });
 });
+
+describe("an open shared page follows the owner's writes", () => {
+    const emit = (frame: object) =>
+        (client as unknown as { emitLive(call: (l: { frame?(f: object): void }) => void): void }).emitLive((listener) =>
+            listener.frame?.(frame),
+        );
+    const changed = { kind: "shared", event: "mission_changed", mission_id: "ms_s01" };
+
+    it("reads the mission again for a new title and a new step", async () => {
+        await openBoard("Editor");
+        await tab("Overview");
+        jest.spyOn(client, "fetchSharedMission").mockImplementation(async (id: string) => {
+            const out = sharedDetailFixture(
+                sharedFixture(NOW).find((row) => row.id === id)!,
+                NOW,
+            );
+            out.mission = { ...out.mission, title: "Onboarding, second pass" };
+            out.milestones = [{ ...out.milestones[0], id: "mi_new", title: "A brand new step" }, ...out.milestones];
+            return out;
+        });
+        await act(async () => emit({ ...changed, mission_id: "ms_other" }));
+        await settle();
+        expect(words()).not.toContain("Onboarding, second pass");
+        await act(async () => emit(changed));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+        expect(words()).toContain("Onboarding, second pass");
+        expect(words()).toContain("A brand new step");
+    });
+
+    it("reads an open item again for a new comment", async () => {
+        await openItem("Editor");
+        expect(api.item).toHaveBeenCalledTimes(1);
+        await act(async () => emit(changed));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+        expect(api.item).toHaveBeenCalledTimes(2);
+    });
+});

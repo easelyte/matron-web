@@ -504,3 +504,17 @@ it("drops a newly private project summary even if reading missions fails", async
     await refresh(10);
     expect(container.textContent).not.toContain("Release checklist");
 });
+
+it("reads the shares again on return when one changed while the screen was away", async () => {
+    const client = sharedClient([]);
+    await mount(client);
+    expect(client.fetchSharedMissions).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(null));
+    const shared = sharedFixture(NOW);
+    jest.mocked(client.fetchSharedMissions).mockResolvedValue(shared);
+    (client as unknown as { emitLive(call: (l: { frame?(f: object): void }) => void): void }).emitLive((listener) =>
+        listener.frame?.({ kind: "shared", event: "mission_added", mission_id: shared[0].id }),
+    );
+    await mount(client);
+    expect(client.fetchSharedMissions).toHaveBeenCalledTimes(2);
+});

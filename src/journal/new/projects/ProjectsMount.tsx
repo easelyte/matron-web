@@ -85,11 +85,23 @@ class ProjectsCache {
     private inFlight = new Map<string, Promise<void>>();
     private listeners = new Set<() => void>();
     private revision = 0;
+    /** A share changed since the last read of them began, so that read no longer counts. */
+    private sharesChanged = false;
+    private onSharesChanged?: () => void;
+    /** Heard for as long as the cache lives: a share accepted while Projects is closed still counts. */
+    readonly unlisten: (() => void) | undefined;
 
     readonly generation: number;
 
     constructor(private client: MatronJournalClient) {
         this.generation = client.sessionGeneration;
+        this.unlisten = client.addLiveListener?.({
+            frame: (frame) => {
+                if (!sharingChanged(frame)) return;
+                this.sharesChanged = true;
+                this.onSharesChanged?.();
+            },
+        });
     }
 
     subscribe = (listener: () => void): (() => void) => {
@@ -102,6 +114,7 @@ class ProjectsCache {
         for (const listener of this.listeners) listener();
     };
     fresh(key: string): boolean {
+        if (key === "shared" && this.sharesChanged) return false;
         return Date.now() - (this.fetchedAt.get(key) ?? -Infinity) < FRESH_MS;
     }
     busy(key: string): boolean {
@@ -213,6 +226,7 @@ class ProjectsCache {
             "shared",
             () => {
                 this.sharedStarted = Date.now();
+                this.sharesChanged = false;
                 return Promise.allSettled([
                     this.client.fetchSharedMissions(),
                     Promise.resolve()
@@ -266,17 +280,13 @@ class ProjectsCache {
                 Math.max(0, 5_000 - (Date.now() - this.sharedStarted)),
             );
         };
-        const stop = this.client.addLiveListener({
-            frame: (frame) => {
-                if (sharingChanged(frame)) schedule();
-            },
-        });
+        this.onSharesChanged = schedule;
         // A previous read may have started before this subscription.
         if (this.sharedStarted !== -Infinity && this.sharedGrants === undefined) schedule();
         return () => {
             watching = false;
             clearTimeout(timer);
-            stop();
+            this.onSharesChanged = undefined;
         };
     }
 
@@ -460,6 +470,7 @@ const caches = new WeakMap<MatronJournalClient, ProjectsCache>();
 function cacheFor(client: MatronJournalClient): ProjectsCache {
     let cache = caches.get(client);
     if (!cache || cache.generation !== client.sessionGeneration) {
+        cache?.unlisten?.();
         cache = new ProjectsCache(client);
         caches.set(client, cache);
     }

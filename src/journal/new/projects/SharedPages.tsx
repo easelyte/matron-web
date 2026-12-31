@@ -28,6 +28,7 @@ import { Card } from "../page/parts";
 import { KebabIcon } from "../../icons";
 import { PopoverMenu } from "../primitives/primitives";
 import { ShareModal } from "../sharing/ShareModal";
+import { sharedMissionChanged, watchSharingReads } from "../sharing/share-model";
 import { ErrorView } from "../../error-view";
 import { ProjectSectionFrame } from "../project/ProjectSectionFrame";
 import { finishedAgo } from "./model";
@@ -278,6 +279,19 @@ export function SharedMissionPage({
             live = false;
         };
     }, [client, missionId, attempt, reading, revalidate]);
+
+    useEffect(
+        () =>
+            watchSharingReads(
+                client,
+                (frame) => sharedMissionChanged(frame, missionId),
+                () => {
+                    setAttempt((n) => n + 1);
+                    refreshDone();
+                },
+            ),
+        [client, missionId, refreshDone],
+    );
 
     const loadClosedItems = useCallback(
         async (cursor: string | null) => {
