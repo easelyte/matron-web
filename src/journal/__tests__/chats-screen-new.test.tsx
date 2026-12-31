@@ -17,7 +17,15 @@ import { MatronApp, resetCoordinatorEventsForTests } from "../components";
 import { formatClockTime } from "../date-format";
 import { reloadLooks, setLook } from "../look";
 import { notificationsFor } from "../notifications";
-import { agentName, hasSentReceipt, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
+import {
+    agentName,
+    eventAgentName,
+    hasSentReceipt,
+    messageAgentName,
+    modelEffortLine,
+    stepsSummary,
+    streamAgentName,
+} from "../new/chats/screen-model";
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -835,7 +843,7 @@ describe("new chat screen", () => {
         // Messages: the agent is named by its model, beside an initial circle.
         expect(container.querySelector(".mj_MsgAvatar")).toBeNull();
         expect(container.querySelector(".mn_SenderInitial")!.textContent).toBe("O");
-        expect(container.querySelector(".mj_SenderName_displayName")!.textContent).toBe("Opus");
+        expect(container.querySelector(".mj_SenderName_displayName")!.textContent).toBe("Opus 4");
 
         // Send stays in place, disabled while the field is empty.
         expect(sendButton()).not.toBeNull();
@@ -1002,6 +1010,68 @@ describe("chat screen rules", () => {
         expect(agentName(undefined, "agent:claude")).toBe("Claude");
         expect(modelEffortLine("claude-opus-4", "high")).toBe("Opus · high");
         expect(modelEffortLine("claude-opus-4", null)).toBe("Opus");
+    });
+
+    const said = (seq: number, model?: string, sender = "agent:box-a"): JournalEvent => ({
+        seq,
+        convo_id: "c1",
+        ts: T + seq * 1000,
+        sender,
+        type: "text",
+        payload: { body: "Ready.", ...(model ? { model } : {}) },
+    });
+    const worked = (seq: number, sender = "agent:box-a"): JournalEvent => ({
+        ...said(seq, undefined, sender),
+        type: "tool_output",
+        payload: { command: "make", exit_code: 0 },
+    });
+
+    it.each([
+        ["claude-opus-5-6", "Opus 5.6"],
+        ["claude-opus-5-6[1m]", "Opus 5.6"],
+        ["claude-fable-5", "Fable 5"],
+        ["claude-sonnet-4-20250514", "Sonnet 4"],
+        ["claude-3-5-sonnet-20241022", "Sonnet"],
+        ["opus", "Opus"],
+        ["gpt-5.6-sol", "Codex"],
+    ])("names a message written by %s as %s", (model, name) => {
+        expect(messageAgentName(said(1, model))).toBe(name);
+    });
+
+    it("names work by the message of its turn, else by the agent's last message", () => {
+        const events = [
+            said(1, "claude-opus-5-5"),
+            said(2, undefined, "user:alice"),
+            worked(3),
+            worked(4),
+            said(5, "claude-opus-5-6"),
+            said(6, undefined, "user:alice"),
+            worked(7),
+        ];
+        const name = (seq: number, upTo = events.length): string =>
+            eventAgentName(events[seq - 1], events.slice(0, upTo), "Fable 5");
+        // Until the turn's message arrives, the last one speaks for it.
+        expect(name(3, 4)).toBe("Opus 5.5");
+        expect(name(3)).toBe("Opus 5.6");
+        expect(name(7)).toBe("Opus 5.6");
+        expect(streamAgentName(events, "Fable 5")).toBe("Opus 5.6");
+    });
+
+    it("names work before the agent's first message by the session, and never another agent's", () => {
+        const events = [said(1, undefined, "user:alice"), worked(2)];
+        expect(eventAgentName(events[1], events, "Opus 5.6")).toBe("Opus 5.6");
+        expect(eventAgentName(events[1], events, undefined)).toBe("box-a");
+        expect(streamAgentName(events, "Opus 5.6")).toBe("Opus 5.6");
+        expect(streamAgentName([], undefined)).toBe("agent");
+        const other = [said(1, "claude-fable-5", "agent:box-b"), worked(2)];
+        expect(eventAgentName(other[1], other, undefined)).toBe("box-a");
+    });
+
+    it("keeps the box name on messages from before models were sent, and on their work", () => {
+        const events = [worked(1), said(2), said(3, undefined, "user:alice"), worked(4)];
+        for (const event of [events[0], events[1], events[3]])
+            expect(eventAgentName(event, events, "Opus 5.6")).toBe("box-a");
+        expect(streamAgentName(events, "Opus 5.6")).toBe("box-a");
     });
 
     it("sums a folded run of steps", () => {
@@ -3682,7 +3752,47 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             [...container.querySelectorAll(".mj_SenderName_displayName")].map((name) => name.textContent);
         expect(names()).toEqual(["box-a", "box-a", "box-a", "box-a"]);
         await lookOn();
-        expect(names()).toEqual(["Opus", "Fable", "Codex", "box-a"]);
+        expect(names()).toEqual(["Opus 5.5", "Fable 5", "Codex", "box-a"]);
+    });
+
+    it("adds the box beside the model only in a room of the user's own agents", async () => {
+        const events = ["agent:box-a", "agent:box-b"].map((sender, index): JournalEvent => ({
+            seq: index + 1,
+            convo_id: "c1",
+            ts: T + index * 600_000,
+            sender,
+            type: "text",
+            payload: { body: "Ready.", model: "claude-opus-5-6" },
+        }));
+        const client = await render({ conversations: [{ ...CONVERSATION, last_seq: 2, read_up_to_seq: 2 }], events });
+        await lookOn();
+        const rows = () =>
+            [...container.querySelectorAll(".mj_EventTile .mj_SenderName")].map((row) =>
+                [...row.querySelectorAll(".mj_SenderName_displayName, .mj_SenderName_detail")].map(
+                    (part) => part.textContent,
+                ),
+            );
+        expect(rows()).toEqual([["Opus 5.6"], ["Opus 5.6"]]);
+        await act(async () =>
+            patchState(client, { conversations: [{ ...CONVERSATION, participant_convos: ["c2", "c3"] }] }),
+        );
+        expect(rows()).toEqual([
+            ["Opus 5.6", "box-a"],
+            ["Opus 5.6", "box-b"],
+        ]);
+    });
+
+    it("names a stream before the agent's first message by the session's model", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, session_state: "running" }],
+            events: [EVENTS[0]],
+            textStreams: { s1: "Looking at the notes" },
+            sessionStatus: { model: "claude-opus-5-6" },
+        });
+        await lookOn();
+        expect(EVENTS[0].sender).toBe("user:alice");
+        const stream = container.querySelector(".mj_Markdown_streaming")!.closest(".mj_EventTile")!;
+        expect(stream.querySelector(".mj_SenderName_displayName")!.textContent).toBe("Opus 5.6");
     });
 
     it("names only the agent's own message by its model; other senders keep their names", async () => {
@@ -3707,7 +3817,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         });
         await lookOn();
         const names = [...container.querySelectorAll(".mj_SenderName_displayName")].map((name) => name.textContent);
-        expect(names).toEqual(["Opus", "journal", "claude"]);
+        expect(names).toEqual(["Opus 4", "journal", "claude"]);
         const initials = [...container.querySelectorAll(".mn_SenderInitial")].map((initial) => initial.textContent);
         expect(initials).toEqual(["O", "J", "C"]);
     });

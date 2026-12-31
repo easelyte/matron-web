@@ -870,6 +870,12 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio) !important;
 }
 
+/* The box beside the model gives way first in a narrow lane. */
+[data-look="new"] .mn_SenderName_box {
+    flex-shrink: 1000;
+    color: inherit;
+}
+
 [data-look="new"] .mn_SenderInitial {
     display: grid;
     width: var(--matron-size-avatar-small);

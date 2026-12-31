@@ -778,7 +778,8 @@ export function authorRun(structuredOnly = false) {
                 !!previous &&
                 !isOperatorEvent(previous) &&
                 sameTimelineSection(previous, event) &&
-                messageAgentName(previous) === messageAgentName(event);
+                // A card names no model of its own: it goes under the name of this message.
+                (previous === intro || messageAgentName(previous) === messageAgentName(event));
             message = event;
             intro = undefined;
             return own ? fallback : continuation;

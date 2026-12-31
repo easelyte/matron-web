@@ -11,7 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * the screen's markup reads these through the skin context.
  */
 
-import { isSystemNoticeEvent } from "../../system-notice";
+import { isSystemNoticeEvent, stampedSession } from "../../system-notice";
+import { eventToStep, isOperatorEvent } from "../../turn-assembly";
 import { displaySender, type ConnectionState, type JournalEvent, type SessionStatus } from "../../types";
 import { changedFiles, classify, isShellStep, stepsOf, type Step, type TurnItem } from "../../turn-grouping";
 
@@ -44,15 +45,26 @@ function capitalize(word: string): string {
     return word ? word[0].toLocaleUpperCase() + word.slice(1) : word;
 }
 
+const CLAUDE_MODEL = /\b(opus|sonnet|haiku|fable)\b(?:[- ](\d{1,2})\b(?:[-.](\d{1,2})\b)?)?/i;
+const OPENAI_MODEL = /\b(gpt|codex|openai|o\d)\b/i;
+
+/** "Opus 5.6" from a Claude model id or label; an alias with no version is its family, "Opus". */
+function claudeModel(text: string): string | undefined {
+    const [, family, major, minor] = CLAUDE_MODEL.exec(text) ?? [];
+    if (!family) return;
+    const name = capitalize(family.toLowerCase());
+    return major ? `${name} ${minor ? `${major}.${minor}` : major}` : name;
+}
+
 /**
- * The name an agent goes by in the chat: the model family ("Opus", "Sonnet") when the model is
+ * The short name of an agent, for chips and the status sheet: the model family ("Opus", "Sonnet") when the model is
  * known, "Codex" for an OpenAI model, else the sender's own name, capitalized.
  */
 export function agentName(model: string | undefined, sender: string): string {
     const lower = model?.toLowerCase() ?? "";
     const family = MODEL_FAMILIES.find((name) => lower.includes(name));
     if (family) return capitalize(family);
-    if (/\b(gpt|codex|openai|o\d)\b/.test(lower)) return "Codex";
+    if (OPENAI_MODEL.test(lower)) return "Codex";
     const separator = sender.indexOf(":");
     return capitalize(separator === -1 ? sender : sender.slice(separator + 1));
 }
@@ -67,15 +79,10 @@ export function modelEffortLine(model: string, effort: string | null | undefined
 /** A compact label for the main chat header, using the active session model and backend. */
 export function chatHeaderModel(status: SessionStatus | undefined, codex: boolean): string | undefined {
     const model = status?.model?.trim();
-    if (codex || (model && /\b(gpt|codex|openai|o\d)\b/i.test(model))) return "Codex";
+    if (codex || (model && OPENAI_MODEL.test(model))) return "Codex";
     if (!model || /^(default|unknown)$/i.test(model)) return;
     const label = status?.model_options?.find((option) => option.value === model)?.label?.trim();
-    const claude = /\b(opus|sonnet|haiku|fable)\b(?:[- ](\d+)(?:[-.](\d{1,2})\b)?)?/i;
-    const family = claude.exec(model) ?? (label ? claude.exec(label) : null);
-    if (!family) return label || model;
-    const [, name, major, minor] = family;
-    const version = minor ? `${major}.${minor}` : major;
-    return version ? `${capitalize(name.toLowerCase())} ${version}` : capitalize(name.toLowerCase());
+    return claudeModel(model) ?? (label ? (claudeModel(label) ?? label) : model);
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -151,26 +158,64 @@ export function stepsSummary(items: readonly TurnItem[]): string {
     return parts.map((part, index) => (index ? part[0].toLowerCase() + part.slice(1) : part)).join(", ");
 }
 
+const fromAgent = (event: JournalEvent): boolean =>
+    (event.sender === "agent" || event.sender.startsWith("agent:")) && !isSystemNoticeEvent(event);
+
 /** The model an agent's own message says it was written by, when the event carries one. */
-function ownAgentModel(event: JournalEvent): string | undefined {
-    if ((event.sender !== "agent" && !event.sender.startsWith("agent:")) || isSystemNoticeEvent(event))
-        return undefined;
-    const model = event.payload?.model;
+export function ownAgentModel(event: JournalEvent): string | undefined {
+    const model = fromAgent(event) ? event.payload?.model : undefined;
     return typeof model === "string" && model.trim() ? model.trim() : undefined;
 }
 
+/** The name above a message: the model that wrote it with its version ("Opus 5.6"), "Codex" for
+ * an OpenAI model, else the sender's own name. */
 export function messageAgentName(event: JournalEvent): string {
     const model = ownAgentModel(event);
-    return model ? modelEffortLine(model, null) : displaySender(event.sender);
+    return model ? (claudeModel(model) ?? agentName(model, model)) : displaySender(event.sender);
+}
+
+const sameAuthor = (a: JournalEvent, b: JournalEvent): boolean =>
+    a.sender === b.sender && stampedSession(a) === stampedSession(b);
+
+/** What the agent said, as opposed to a card or a line about its work: those carry no model. */
+const isProse = (event: JournalEvent): boolean => event.type === "text" && fromAgent(event) && !eventToStep(event);
+
+/**
+ * The message whose author also did the work at `index`: the agent's next one before the user
+ * speaks again, else its last one that names its model. "session" when the agent has said nothing
+ * in these events, and undefined when only messages without a model are left to go by.
+ */
+function workAuthor(events: readonly JournalEvent[], index: number): JournalEvent | "session" | undefined {
+    const work = events[index];
+    for (let next = index + 1; next < events.length && !isOperatorEvent(events[next]); next += 1)
+        if (sameAuthor(events[next], work) && isProse(events[next])) return events[next];
+    let spoke = false;
+    for (let last = index - 1; last >= 0; last -= 1) {
+        const event = events[last];
+        if (!sameAuthor(event, work)) continue;
+        if (ownAgentModel(event)) return event;
+        spoke ||= isProse(event);
+    }
+    return spoke ? undefined : "session";
+}
+
+/** The name above an event of the open chat; `session` is the chat's own model, for work that
+ * comes before the agent's first message. Messages from before models were sent keep the box. */
+export function eventAgentName(
+    event: JournalEvent,
+    events: readonly JournalEvent[],
+    session: string | undefined,
+): string {
+    if (ownAgentModel(event) || !fromAgent(event) || isProse(event)) return messageAgentName(event);
+    const index = events.findIndex((other) => other.seq === event.seq && other.convo_id === event.convo_id);
+    const author = index < 0 ? undefined : workAuthor(events, index);
+    return author === "session" ? (session ?? messageAgentName(event)) : messageAgentName(author ?? event);
 }
 
 /** Name a streaming reply as the agent's last message was named. */
-export function streamAgentName(events: readonly JournalEvent[]): string {
-    for (let index = events.length - 1; index >= 0; index -= 1) {
-        const event = events[index];
-        if (event.sender !== "agent" && !event.sender.startsWith("agent:")) continue;
-        if (isSystemNoticeEvent(event)) continue;
-        return messageAgentName(event);
-    }
-    return "agent";
+export function streamAgentName(events: readonly JournalEvent[], session?: string): string {
+    let index = events.length - 1;
+    while (index >= 0 && !fromAgent(events[index])) index -= 1;
+    const last = events[index];
+    return last ? eventAgentName(last, events, session) : (session ?? "agent");
 }

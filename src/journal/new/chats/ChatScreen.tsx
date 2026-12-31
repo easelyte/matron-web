@@ -41,7 +41,14 @@ import {
     usageLevel,
 } from "../../status";
 import { isWeekLine, weeklyForBox } from "../boxes/model";
-import type { BoxStatus, ClientState, JournalEvent, SessionStatus } from "../../types";
+import {
+    type BoxStatus,
+    type ClientState,
+    type Conversation,
+    displaySender,
+    type JournalEvent,
+    type SessionStatus,
+} from "../../types";
 import { NeedsYouBadge } from "../../tracker/glyphs";
 import { type OpeningTap, trackOpeningPointer } from "../../use-dismissable-popover";
 import { useSessionStatusSheet } from "./use-session-status-sheet";
@@ -50,7 +57,9 @@ import { Avatar } from "../../Avatar";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot, isRoomConversation } from "./model";
-import { modelEffortLine } from "./screen-model";
+import { chatHeaderModel, eventAgentName, modelEffortLine, streamAgentName } from "./screen-model";
+import { workerKind } from "../../client";
+import type { RoomSenderLabel } from "../../room-sender";
 
 /** Mount with the chat skin so a transcript needs only one deferred Reply layer. */
 export function MessageCornerActions({
@@ -397,6 +406,75 @@ export function SenderInitial({
                 <Avatar client={client} mediaId={boxAvatar} fallback={boxInitial(name)} />
             )}
         </span>
+    );
+}
+
+/** A conversation's own model, for work and streams before its agent's first message. */
+function sessionAgentName(state: ClientState, conversation: Conversation | undefined): string | undefined {
+    return conversation && conversation.id === state.selectedConversationId && !isRoomConversation(conversation)
+        ? chatHeaderModel(state.sessionStatus, workerKind(conversation) === "codex")
+        : undefined;
+}
+
+/** The streaming reply's name: that of the agent's last message, or the session's model before it. */
+export function streamName(state: ClientState): string {
+    const conversation = state.conversations.find((row) => row.id === state.selectedConversationId);
+    return streamAgentName(state.events, sessionAgentName(state, conversation));
+}
+
+/** The names of one snapshot's events, so that a header reads them again only when they change. */
+const authors = new WeakMap<readonly JournalEvent[], Map<string, string>>();
+
+/** "Opus 5.6", and on a second line the box in a room of the user's own agents, where two agents
+ * can run the same model. */
+function eventAuthor(state: ClientState, event: JournalEvent, roomWithPerson: boolean): string {
+    let names = authors.get(state.events);
+    if (!names) authors.set(state.events, (names = new Map()));
+    const conversation = state.conversations.find((row) => row.id === event.convo_id);
+    const session = sessionAgentName(state, conversation);
+    const key = `${event.convo_id}:${event.seq}:${session}`;
+    let name = names.get(key);
+    if (name === undefined) names.set(key, (name = eventAgentName(event, state.events, session)));
+    const box = displaySender(event.sender);
+    const ownRoom = !roomWithPerson && conversation && isRoomConversation(conversation);
+    return ownRoom && name !== box && event.sender.startsWith("agent:") ? `${name}\n${box}` : name;
+}
+
+/** Who wrote a message: the avatar and the name, and what tells two agents in a room apart. */
+export function MessageAuthor({
+    client,
+    event,
+    label,
+    coordinator,
+    roomWithPerson,
+}: {
+    client: MatronJournalClient;
+    event: JournalEvent;
+    /** The name in a room with another person. */
+    label: RoomSenderLabel | null;
+    coordinator: boolean;
+    roomWithPerson: boolean;
+}): React.ReactElement {
+    const author = useSyncExternalStore(client.subscribe, () =>
+        coordinator ? "Coordinator" : (label?.name ?? eventAuthor(client.getSnapshot(), event, roomWithPerson)),
+    );
+    const [name, box] = author.split("\n");
+    const detail = coordinator ? undefined : label?.detail;
+    return (
+        <>
+            {label?.side !== "system" && (
+                <SenderInitial
+                    client={client}
+                    name={name}
+                    coordinator={coordinator}
+                    event={event}
+                    roomWithPerson={roomWithPerson}
+                />
+            )}
+            <span className="mj_SenderName_displayName">{name}</span>
+            {box && <span className="mj_SenderName_detail mn_SenderName_box">{box}</span>}
+            {detail && <span className="mj_SenderName_detail">{detail}</span>}
+        </>
     );
 }
 
