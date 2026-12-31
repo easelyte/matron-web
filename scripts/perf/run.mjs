@@ -104,7 +104,7 @@ function bundleSizes() {
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/SettingsSheet.tsx",
         "/src/journal/new/chats/YourRequests.tsx",
-        "/src/journal/NewSessionSheet.tsx",
+        "/src/journal/new/newsession/NewSessionSheetNew.tsx",
         "/src/journal/new/settings/SettingsLayout.tsx",
         "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
         "/src/journal/new/file-preview/FilePreviewRoot.tsx",

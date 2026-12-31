@@ -207,25 +207,6 @@ export interface StartOption {
     label: string;
 }
 
-/** Everything a box's `recent_folders` reply offers the New session sheet. Every block beside
- *  `folders` is optional on the wire: an older bridge omits it, which parses to an empty offer
- *  (the picker hides) rather than failing the folders it rides with. */
-export interface NewSessionOffer {
-    folders: RecentFolder[];
-    /** Coding agents a `start` there may name. Empty = the bridge predates the switch. */
-    agentOptions: StartOption[];
-    /** What a start with no `agent` runs as. */
-    defaultAgent: string | null;
-    /** Claude models, without the bridge's own `default` alias (the picker's Default row). */
-    modelOptions: StartOption[];
-    /** What a start with no `model` runs on, when the box says. Display only. */
-    defaultModel: string | null;
-    /** Claude effort levels a `start` may name. */
-    effortOptions: StartOption[];
-    /** What a start with no `effort` runs at, when the box says. Display only. */
-    defaultEffort: string | null;
-}
-
 /** The New session sheet's picks for `start`. An absent key leaves the choice to the box. */
 export interface StartSessionPicks {
     agent?: string;
@@ -549,6 +530,7 @@ export type DocsGoogleFrame =
     | { kind: "docs_google"; op: "changed"; doc_id: string; review_revision: number | null };
 export interface JournalControlFrame {
     features?: {
+        integrations_v1?: boolean;
         docs?: boolean;
         project_share_v1?: boolean;
         docs_share_v1?: boolean;
@@ -708,6 +690,14 @@ export interface JournalArchiveFrame {
     at?: unknown;
 }
 
+export interface BoxIntegrationsFrame {
+    kind: "box_integrations";
+    device_id: number;
+    reported_at: number | null;
+    services: unknown;
+    tools: unknown;
+}
+
 export interface JournalSharedFrame {
     kind: "shared";
     event: "mission_added" | "mission_changed" | "mission_removed";
@@ -718,6 +708,7 @@ export interface JournalSharedFrame {
 }
 
 export type ServerFrame =
+    | BoxIntegrationsFrame
     | DocsFrame
     | DocsShareFrame
     | DocsGoogleFrame
@@ -1335,7 +1326,7 @@ export type ProjectSection = "history" | "missions" | "files";
 
 export interface TrackerViewState {
     open: boolean;
-    view?: "missions" | "inbox" | "memories" | "search" | "settings";
+    view?: "missions" | "inbox" | "memories" | "search" | "settings" | "integrations";
     selectedItemId?: number;
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */

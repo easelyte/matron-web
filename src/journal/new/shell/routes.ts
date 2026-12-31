@@ -49,7 +49,16 @@ import type { ClientState, ProjectSection } from "../../types";
 import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
 export type ShellScreen =
-    "coordinator" | "projects" | "for-you" | "chats" | "memories" | "search" | "ops" | "settings" | "more";
+    | "coordinator"
+    | "projects"
+    | "for-you"
+    | "chats"
+    | "memories"
+    | "search"
+    | "ops"
+    | "settings"
+    | "integrations"
+    | "more";
 export type NumberKind = "item" | "mission" | "project";
 
 type ProjectOrigin = { num: number; section: ProjectSection };
@@ -97,6 +106,7 @@ const SCREEN_TITLES: Record<ShellScreen, string> = {
     ops: "Boxes",
     more: "More",
     settings: "Settings",
+    integrations: "Integrations",
 };
 
 const SCREENS = new Set<string>(Object.keys(SCREEN_TITLES));
@@ -184,7 +194,7 @@ export function routeFromState(state: RouteState, username: string, tab?: string
     const view = state.trackerView;
     if (view?.open) {
         const kind = view.view ?? "inbox";
-        if (kind === "settings") return screenLocation("settings", tab);
+        if (kind === "settings" || kind === "integrations") return screenLocation(kind, tab);
         const screen: ShellScreen =
             kind === "missions"
                 ? "projects"
@@ -380,6 +390,10 @@ export async function applyRoute(
                     client.closeTrackerView();
                     client.closeOpsView();
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
+                    return { ok: true };
+                case "integrations":
+                    if (client.getSnapshot().features?.integrations_v1 !== true) return { ok: false, reason: "none" };
+                    client.openTrackerView({ view: "integrations", ...CLEAR_SELECTION });
                     return { ok: true };
                 case "for-you":
                 case "projects":

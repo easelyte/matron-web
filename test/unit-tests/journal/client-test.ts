@@ -4153,15 +4153,14 @@ describe("session creation orchestration", () => {
         });
     });
 
-    it.each([
-        { folders: null },
-        { folders: [{ path: "", last_used: null }] },
-        { folders: [{ path: "/ok", last_used: "yesterday" }] },
-    ])("returns an empty recent-folder list for malformed result %#", async (result) => {
-        const client = withAgentReply({ ok: true, origin: "agent", result });
+    it.each([{ folders: null }, { folders: [{ path: "", last_used: null }] }])(
+        "returns an empty recent-folder list for malformed result %#",
+        async (result) => {
+            const client = withAgentReply({ ok: true, origin: "agent", result });
 
-        await expect(client.recentFolders(9)).resolves.toEqual([]);
-    });
+            await expect(client.sessionOptions(9)).resolves.toMatchObject({ folders: [] });
+        },
+    );
 
     // A sleeping box is booted by the first ask it refuses; the probe says whether to ask again.
     it.each([
@@ -4185,15 +4184,21 @@ describe("session creation orchestration", () => {
             result: {
                 folders: [
                     { path: "/valid", last_used: null },
+                    { path: "/undated", last_used: "yesterday" },
                     { path: 42, last_used: 1 },
                 ],
             },
         });
 
-        await expect(client.recentFolders(9)).resolves.toEqual([{ path: "/valid", last_used: null }]);
+        await expect(client.sessionOptions(9)).resolves.toMatchObject({
+            folders: [
+                { path: "/valid", last_used: null },
+                { path: "/undated", last_used: null },
+            ],
+        });
     });
 
-    it("reads the agent, model and effort offer off a recent_folders reply", async () => {
+    it("deduplicates options and omits the model default alias", async () => {
         const client = withAgentReply({
             ok: true,
             origin: "agent",
@@ -4221,14 +4226,11 @@ describe("session creation orchestration", () => {
             },
         });
 
-        await expect(client.newSessionOffer(9)).resolves.toEqual({
+        await expect(client.sessionOptions(9)).resolves.toMatchObject({
             folders: [{ path: "/srv/app", last_used: 5 }],
-            agentOptions: [
-                { value: "claude", label: "Claude" },
-                { value: "codex", label: "codex" },
-            ],
+            agents: ["claude", "codex"],
             defaultAgent: "claude",
-            modelOptions: [
+            models: [
                 { value: "opus", label: "Opus" },
                 { value: "sonnet", label: "sonnet" },
             ],
@@ -4241,25 +4243,19 @@ describe("session creation orchestration", () => {
         });
     });
 
-    it("reads an older bridge's reply, and a failed one, as an empty offer", async () => {
-        const empty = {
+    it("accepts an older bridge's reply and distinguishes an agent refusal", async () => {
+        await expect(
+            withAgentReply({ ok: true, origin: "agent", result: { folders: [], default_model: "" } }).sessionOptions(9),
+        ).resolves.toMatchObject({
             folders: [],
-            agentOptions: [],
-            defaultAgent: null,
-            modelOptions: [],
-            defaultModel: null,
+            agents: ["claude"],
+            models: [],
             effortOptions: [],
-            defaultEffort: null,
-        };
-
+            defaultModel: undefined,
+        });
         await expect(
-            withAgentReply({ ok: true, origin: "agent", result: { folders: [], default_model: "" } }).newSessionOffer(
-                9,
-            ),
-        ).resolves.toEqual(empty);
-        await expect(
-            withAgentReply({ ok: false, origin: "agent", code: "internal" }).newSessionOffer(9),
-        ).resolves.toEqual(empty);
+            withAgentReply({ ok: false, origin: "agent", code: "internal" }).sessionOptions(9),
+        ).rejects.toMatchObject({ message: "internal", reach: false });
     });
 
     it("sends the sheet's agent, model and effort picks on start", async () => {
@@ -4304,7 +4300,7 @@ describe("session creation orchestration", () => {
         const client = new MatronJournalClient();
         internals(client).state = signedInState(client);
 
-        await expect(client.recentFolders(9)).resolves.toEqual([]);
+        await expect(client.sessionOptions(9)).rejects.toMatchObject({ message: "not_connected", reach: true });
         await expect(client.startSessionRpc(9, "", false)).resolves.toEqual({
             kind: "error",
             reach: true,

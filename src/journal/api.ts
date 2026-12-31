@@ -1880,6 +1880,7 @@ export class JournalApi {
             body?: object;
             authenticated?: boolean;
             signal?: AbortSignal;
+            cache?: RequestCache;
             headers?: Record<string, string>;
         } = {},
     ): Promise<T> {

@@ -233,14 +233,22 @@ function ModelPick({
     );
 }
 
-/** The New Chat sheet, new look. Same props and outcomes as the current NewSessionSheet. */
+/** The New Chat sheet for both the Chats list and the Coordinator chooser. */
 export function NewSessionSheetNew({
     client,
     onClose: close,
+    title = "New session",
+    initialModel,
+    onCreated,
 }: {
     client: MatronJournalClient;
     /** `started` = closed because a session started (focus then stays with the new chat). */
     onClose: (started?: boolean) => void;
+    title?: string;
+    /** A model picked in the Coordinator chooser, used only if the chosen box offers it. */
+    initialModel?: string;
+    /** Called after the created conversation has opened. */
+    onCreated?: (convoId: string) => void;
 }): React.ReactElement {
     const [roster, setRoster] = useState<Roster>({ step: "loading" });
     const [options, setOptions] = useState<Options>({ step: "none" });
@@ -261,6 +269,7 @@ export function NewSessionSheetNew({
     const [marks, setMarks] = useState<Record<number, Mark>>({});
     const openedAt = useRef(Date.now()).current;
     const mountedRef = useRef(true);
+    const dismissedRef = useRef(false);
     const requestRef = useRef(0);
     const wakingRef = useRef(new Set<number>());
     const focusedFolderRef = useRef(false);
@@ -272,9 +281,12 @@ export function NewSessionSheetNew({
     // One key per start intent: kept only for an identical retry after an uncertain start (the box
     // then answers with the session it may already have made), new as soon as any pick changes.
     const intentRef = useRef<{ key: string; picks: string } | null>(null);
-    // No closing mid-start: the typed first task would be lost with the sheet.
+    // The Coordinator flow can return to its chooser while a start is pending.
+    const closeDisabled = starting && !onCreated;
     const onClose = (): void => {
-        if (!starting) close(false);
+        if (closeDisabled) return;
+        dismissedRef.current = true;
+        close(false);
     };
     const boxStatuses = useSyncExternalStore(client.subscribe, () => client.getSnapshot().boxStatuses);
     const storedDefaults = useSyncExternalStore(client.subscribe, () => client.getSnapshot().boxDefaults?.boxes);
@@ -324,11 +336,16 @@ export function NewSessionSheetNew({
                             (agent) => agent && offer.agents.includes(agent),
                         ) ?? offer.agents[0],
                     );
+                    const rememberedModel = prunePick(offer.models, last?.model);
                     setModel(
-                        prunePick(offer.models, last?.model) ??
-                            (last?.model === "default"
-                                ? ""
-                                : (prunePick(offer.models, defaults?.model || undefined) ?? offer.defaultModel ?? "")),
+                        initialModel !== undefined
+                            ? (prunePick(offer.models, initialModel) ?? "")
+                            : (rememberedModel ??
+                                  (last?.model === "default"
+                                      ? ""
+                                      : (prunePick(offer.models, defaults?.model || undefined) ??
+                                        offer.defaultModel ??
+                                        ""))),
                     );
                     setEffort(
                         prunePick(offer.effortOptions, last?.effort) ??
@@ -344,7 +361,7 @@ export function NewSessionSheetNew({
                 },
             );
         },
-        [client, mark],
+        [client, initialModel, mark],
     );
 
     const load = useCallback((): void => {
@@ -375,11 +392,10 @@ export function NewSessionSheetNew({
     // where it stands, and becomes the pick only when no box was picked yet.
     const wake = async (device: DeviceDTO): Promise<void> => {
         const id = device.device_id;
-        if (!boxes.some((box) => box.device.device_id === id && canWake(box.row)) || wakingRef.current.has(id)) return;
+        if (wakingRef.current.has(id)) return;
         wakingRef.current.add(id);
         setRowWakes((current) => ({ ...current, [id]: "waking" }));
-        // Gone = the sheet closed: the same rule as the current look's sheet.
-        const outcome = await wakeUntilAnswer(client, id, () => !mountedRef.current);
+        const outcome = await wakeUntilAnswer(client, id, () => !mountedRef.current || dismissedRef.current);
         wakingRef.current.delete(id);
         if (outcome === "gone") return;
         if (outcome !== "up") {
@@ -452,7 +468,8 @@ export function NewSessionSheetNew({
             idempotencyKey: intentRef.current.key,
         });
         if (outcome.kind === "created") {
-            if (client.getSnapshot().session === session) {
+            if (onCreated && (!mountedRef.current || dismissedRef.current)) return;
+            if (!onCreated && client.getSnapshot().session === session) {
                 writeLastChoices(session, box, {
                     folder: workdir,
                     agent,
@@ -460,9 +477,12 @@ export function NewSessionSheetNew({
                     effort: codex ? undefined : effort,
                 });
             }
-            // Runs even if the sheet is already gone: the session exists, the task must follow it.
-            void openStarted(client, outcome.convoId, task);
-            if (mountedRef.current) close(true);
+            const opened = openStarted(client, outcome.convoId, task);
+            if (onCreated) await opened;
+            if (mountedRef.current && !dismissedRef.current) {
+                close(true);
+                onCreated?.(outcome.convoId);
+            }
             return;
         }
         if (!mountedRef.current) return;
@@ -493,6 +513,7 @@ export function NewSessionSheetNew({
     const errorId = `${ids}-folder-error`;
     const sec = (name: string): string => `${ids}-${name}`;
     const anyUp = boxes.some((box) => box.device.connected);
+    const wakeable = (box: PickerBox): boolean => (onCreated ? !box.device.connected : canWake(box.row));
     const defaultEffortLabel = (): string => {
         const known = form?.options.defaultEffort;
         if (!known) return "Box default";
@@ -537,13 +558,13 @@ export function NewSessionSheetNew({
                 >
                     <header className="mn_Ns_head">
                         <h2 className="mn_Ns_title" id={sec("title")}>
-                            New session
+                            {title}
                         </h2>
                         <button
                             type="button"
                             className="mn_Ns_close"
                             aria-label="Close"
-                            disabled={starting}
+                            disabled={closeDisabled}
                             onClick={onClose}
                         >
                             <CloseIcon />
@@ -593,7 +614,7 @@ export function NewSessionSheetNew({
                                                 selected={box.device.device_id === pickedId}
                                                 tabStop={box === boxStop}
                                                 locked={locked}
-                                                wake={rowWakes[box.device.device_id]}
+                                                wake={wakeable(box) ? rowWakes[box.device.device_id] : undefined}
                                                 onPick={() => {
                                                     if (!locked && box.device.device_id !== pickedId)
                                                         loadBox(box.device);
@@ -608,13 +629,14 @@ export function NewSessionSheetNew({
                                             index={index}
                                             selected={box.device.device_id === pickedId}
                                             wake={rowWakes[box.device.device_id]}
+                                            wakeable={wakeable(box)}
                                             onWake={() => void wake(box.device)}
                                         />
                                     ))}
                                 </div>
                                 {!anyUp && (
                                     <p className="mn_Ns_hint">
-                                        {boxes.some((box) => canWake(box.row))
+                                        {boxes.some(wakeable)
                                             ? "Wake a box to start a session on it."
                                             : "No box connected"}
                                     </p>
@@ -836,6 +858,7 @@ export function NewSessionSheetNew({
                             // The same intent again: the box answers with the session it may have made.
                             <PillButton
                                 variant="filled"
+                                autoFocus
                                 onClick={() => {
                                     setUncertain(false);
                                     void submit();
@@ -882,7 +905,6 @@ function BoxPick({
     const { row } = box;
     const up = box.device.connected;
     const capacity = capacityLine(box);
-    if (!canWake(row)) wake = undefined;
     return (
         <button
             type="button"
@@ -923,12 +945,14 @@ function BoxTrail({
     index,
     selected,
     wake,
+    wakeable,
     onWake,
 }: {
     box: PickerBox;
     index: number;
     selected: boolean;
     wake: RowWake | undefined;
+    wakeable: boolean;
     onWake: () => void;
 }): React.ReactElement {
     const { row } = box;
@@ -936,7 +960,7 @@ function BoxTrail({
         <span className="mn_Ns_row mn_Ns_boxTrail" style={{ gridRow: index + 1 }} data-selected={selected || undefined}>
             {box.device.connected ? (
                 selected && <CheckIcon className="mn_Ns_check" />
-            ) : !canWake(row) ? null : wake === "waking" ? (
+            ) : !wakeable ? null : wake === "waking" ? (
                 <span className="mj_Spinner" role="status" aria-label={`Waking ${row.name}`} />
             ) : (
                 <PillButton variant="outline" aria-label={wakeAction(row.name, wake === "failed")} onClick={onWake}>

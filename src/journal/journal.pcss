@@ -2434,11 +2434,7 @@ textarea {
     font: var(--mj-font-body-sm-regular);
 }
 
-/* v5 new-session sheet: the upload-dialog shell + a fully themed form. The load-bearing
-   fix is §10.4 — the native inputs were unstyled, so they inherited the UA white and
-   vanished on dark ("Agent default" white-on-dark). Every input/checkbox/label now sets
-   its own themed colours, and each label binds to the field BELOW it at the 6px field
-   rhythm (§10.3). */
+/* Shared upload-dialog layout and form controls. */
 .mj_NewSessionSheet {
     gap: 14px;
 }
@@ -2554,7 +2550,7 @@ textarea {
     outline-offset: 2px;
 }
 
-/* Agent / recent-folder pick lists. */
+/* Sheet pick lists. */
 .mj_NewSessionSheet [role="list"] {
     display: flex;
     flex-direction: column;
@@ -5877,27 +5873,6 @@ button.mj_TrackerAttachmentChip_download:disabled {
 }
 
 @container (min-width: 300px) {
-}
-
-/* Box usage under the chosen box in the New session sheet: the box's last capacity report —
-   limits with reset times, live sessions, disk — and an "as of" caption saying how old the
-   numbers are (ported from upstream's sheet onto the v6 sheet). */
-.mj_NewSessionSheet_usage {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-top: 4px;
-    color: var(--mj-color-text-secondary);
-    font: 400 12px/16px var(--mj-font-family-ui);
-}
-
-.mj_NewSessionSheet_usageLine {
-    display: block;
-}
-
-.mj_NewSessionSheet_usageAsOf {
-    display: block;
-    color: var(--mj-color-text-tertiary);
 }
 
 /* ---- v6 chat-pane breakpoints (data-pane on .mj_ChatView_body, set by a ResizeObserver).
