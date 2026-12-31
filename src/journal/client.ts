@@ -8746,6 +8746,9 @@ export class MatronJournalClient {
                 ...(avatar !== undefined ? { avatar } : {}),
             };
             const others = this.state.agents.filter((agent) => agent.device_id !== frame.device_id);
+            // The frame says nothing about privacy: keep what the roster said.
+            if (this.state.agents.find((agent) => agent.device_id === frame.device_id)?.private)
+                Object.assign(entry, { private: true });
             this.patch({
                 agents: [...others, entry].sort((a, b) => a.device_id - b.device_id),
                 boxAvatars: this.mergeBoxAvatars([entry]),

@@ -212,7 +212,7 @@ export function SharedProjectPage({
 /** What a share lets the user do, as the sharing screens word it. */
 const accessText = (mission: SharedMission): string =>
     accessOf(mission) === "contribute"
-        ? "You can add steps, tasks and comments, and set its status."
+        ? "You can comment on, close and reopen tasks here. Through your agent you can also add steps and tasks, and set its status."
         : "You can read it; only its owner changes it.";
 
 /**

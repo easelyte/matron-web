@@ -306,6 +306,8 @@ export interface Conversation {
 export interface AgentRosterEntry {
     device_id: number;
     name: string;
+    /** A private box: a mission started there is kept out of a shared project. */
+    private?: boolean;
     tag_char?: string | null;
     avatar?: string | null;
 }

@@ -1350,3 +1350,33 @@ it("can manage and stop an active project share with offers switched off", async
     expect(stop).toHaveBeenCalledWith(detail.project.id, "gr_sam", "project");
     expect(document.querySelector(dialog)?.textContent).toContain("Not shared");
 });
+
+it("says a mission from a private box's chat stays out of the share", () => {
+    const { detail } = projectFixture(NOW);
+    detail.project.shared_with = [{ name: "bob", contact_id: "ct_bob", level: "read" }];
+    render({
+        detail,
+        missionChats: [{ id: "c_private", title: "Private chat", kept_out: true }],
+        onCreateMission: jest.fn(),
+        onAddMission: jest.fn(),
+    });
+    click(container.querySelector('[aria-label="Project actions"]'));
+    click(byText('[role="menuitem"]', "Add a mission"));
+    click(byText('[role="dialog"] button', "New mission"));
+    const select = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+    act(() => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "c_private");
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const words = document.querySelector('[role="dialog"]')!.textContent;
+    expect(words).toContain("bob won't see this mission: it's kept out of sharing.");
+    expect(words).not.toContain("may see");
+});
+
+it.each([[true], [false]])("marks a kept-out mission for its owner only on a shared project (%s)", (shared) => {
+    const { detail } = projectFixture(NOW);
+    detail.project.shared_with = shared ? [{ name: "bob", contact_id: "ct_bob", level: "read" }] : [];
+    detail.missions[0].kept_out = true;
+    render({ detail });
+    expect(text(".mn_PjNow .mn_StateTag")).toEqual(shared ? ["Kept out"] : []);
+});

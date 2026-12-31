@@ -156,6 +156,8 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
     const person = valueOf(peer, "address") || valueOf(payload.person, "address") || card.person;
     const address = displayAddress(person, client.getSnapshot().session?.serverUrl);
     const access = handover ? "Gives it to you" : payload.level === "contribute" ? "Editor" : "Viewer";
+    const raise = !out && payload.raise === true && payload.from_level === "read" && payload.level === "contribute";
+    const raiseWords = raise ? " You’re a Viewer now. This makes you an Editor." : "";
     const fields = [
         ...(share || handover ? [[out ? "To" : "From", address]] : []),
         ...(!wholeProject && card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
@@ -192,8 +194,8 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                     {wholeProject
                         ? out
                             ? `Claude wants to share the whole project “${projectTitle}” with ${valueOf(peer, "name") || card.person}`
-                            : `${valueOf(peer, "name") || card.person} wants to share the whole project “${projectTitle}” with you. You will see its ${preview?.missions ?? 0} missions, and new ones as they are added.`
-                        : card.headline}
+                            : `${valueOf(peer, "name") || card.person} wants to share the whole project “${projectTitle}” with you.${raiseWords || ` You will see its ${preview?.missions ?? 0} missions, and new ones as they are added.`}`
+                        : `${card.headline}${raiseWords && `.${raiseWords}`}`}
                 </p>
                 {wholeProject && out && preview && (
                     <ProjectShareWarning

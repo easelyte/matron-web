@@ -203,7 +203,7 @@ export function DoneTimeline({
                         : closed === null && decisions && !decisions.failed
                           ? "Loading…"
                           : decisions?.failed
-                            ? "No milestones yet."
+                            ? "No steps yet."
                             : "Nothing done yet."}
                 </p>
             ) : (

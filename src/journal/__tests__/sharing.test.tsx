@@ -234,3 +234,28 @@ it("offers to open an accepted project from its card", async () => {
     expect(open).toHaveBeenCalledWith(grant.id);
     localStorage.clear();
 });
+
+it("says what a raise changes", async () => {
+    jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
+    jest.spyOn(client, "loadGrant").mockResolvedValue({
+        ...grant,
+        subject_kind: "project",
+        state: "active",
+        level: "read",
+        pending_level: "contribute",
+        pending_state: "pending",
+    });
+    await renderCard({
+        ...event,
+        payload: {
+            ...event.payload,
+            level: "contribute",
+            raise: true,
+            from_level: "read",
+            subject: { kind: "project", title: "Community orchard", num: 1 },
+        },
+    });
+    expect(container.querySelector(".mn_SharingHeadline")?.textContent).toBe(
+        "alice wants to share the whole project “Community orchard” with you. You’re a Viewer now. This makes you an Editor.",
+    );
+});
