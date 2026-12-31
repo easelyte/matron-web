@@ -58,7 +58,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { approvalSetupFixture } from "../approval-setup";
-import { harmonyChat } from "./harmony";
+import { harmonyChat, harmonyWork } from "./harmony";
 import { peopleChatCards, peopleChatFixture } from "./people-chat";
 import { peopleSessionFixture } from "./people-chat-session";
 import { peopleWorkFixture } from "./people-chat-work";
@@ -3021,7 +3021,7 @@ function mountChats(): void {
     }
     const requestsCase = params.get("quietreq");
     if (requestsCase) coordinatorRequestsFixture(client, state, selected, requestsCase);
-    if (params.has("harmony")) harmonyChat(state, selected);
+    if (params.has("harmony")) (params.get("harmony") === "work" ? harmonyWork : harmonyChat)(state, selected);
     const peopleChat = params.get("peopleChat");
     if (peopleChat) {
         if (peopleChat.startsWith("session-")) peopleSessionFixture(client, state, peopleChat);

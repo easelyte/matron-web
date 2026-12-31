@@ -375,6 +375,11 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
 }
 
+/* The buttons come first here, right under the heading. */
+[data-look="new"] .mj_ChatView_timeline .mj_PeopleAsk > .mj_PromptHeader + .mj_PromptOptions {
+    padding-block-start: var(--matron-space-small-gap);
+}
+
 [data-look="new"] .mj_PeopleAsk small {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
@@ -656,6 +661,11 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-space-5) var(--matron-space-3);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+}
+
+/* What a message carries hangs close under it. */
+[data-look="new"] .mj_ChatView_timeline li.mj_EventTile[data-self] + .mj_EventTile_continuation.mj_PeopleAttached {
+    margin-block-start: var(--matron-space-3);
 }
 
 /* An own document sits bare in the row, as an own file does. */

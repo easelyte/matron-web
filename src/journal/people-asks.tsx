@@ -16,6 +16,7 @@ import { promptStatus } from "./agent-spawn-card";
 import { JournalApiError } from "./api";
 import { cleanPeopleChatText } from "./clean-text";
 import { useFeedback } from "./feedback";
+import { PromptPeopleGlyph } from "./icons";
 import { messageAuthor, peerOf, peopleChatError } from "./people-chat-model";
 import { ownAgentName } from "./people-chat-to";
 import { Row } from "./people-chat-row";
@@ -115,9 +116,11 @@ export const AskCard = React.memo(function AskCard({
                 {several &&
                     asks.map(({ seq, payload }) => (
                         <div key={seq} role="group" aria-labelledby={`mj-ask-${seq}`}>
-                            <blockquote id={`mj-ask-${seq}`} dir="auto">
-                                {cleanPeopleChatText(String(payload.body ?? ""))}
-                            </blockquote>
+                            <div className="mj_PromptBody">
+                                <blockquote className="mj_PromptQuestion" id={`mj-ask-${seq}`} dir="auto">
+                                    {cleanPeopleChatText(String(payload.body ?? ""))}
+                                </blockquote>
+                            </div>
                             <div className="mj_PromptOptions">
                                 {button("Yes", "yes", [seq])}
                                 {button("No", "no", [seq])}
@@ -128,7 +131,12 @@ export const AskCard = React.memo(function AskCard({
                     {button(several ? `Yes to these ${asks.length}` : "Yes, do it", "yes", seqs, true)}
                     {!several && button("No", "no", seqs)}
                 </div>
-                <small>{several ? "Only these messages, one time" : "Only this message, one time"}</small>
+                <div className="mj_PromptBody">
+                    <span className="mj_PromptGlyph" aria-hidden="true">
+                        <PromptPeopleGlyph />
+                    </span>
+                    <small>{several ? "Only these messages, one time" : "Only this message, one time"}</small>
+                </div>
                 {error && promptStatus("failed", error)}
             </div>
         </Row>

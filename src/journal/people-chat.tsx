@@ -410,7 +410,7 @@ const PeopleMessage = React.memo(function PeopleMessage({
     return parts.map((part, index) => (
         <Row
             key={part.key ?? index}
-            kind={`${continuation || index ? "mj_EventTile_continuation " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
+            kind={`${continuation || index ? "mj_EventTile_continuation " : ""}${index ? "mj_PeopleAttached " : ""}mj_EventTile_lastInSection mj_PeopleMessage`}
             self={self}
             seq={index ? undefined : event.seq}
             time={self && !index && time}

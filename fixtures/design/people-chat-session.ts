@@ -7,13 +7,16 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * A people chat where the reader's own agent is a session (`&peopleChat=session-…`): two people
- * change one document, each through their own agent. `doc` is Sam's side and `doc-priya` the same
- * moment on Priya's; `parts` has one of everything, for the comparison with a normal chat.
+ * change one document, each through their own agent (`doc`), or make a price list and ask the
+ * other's agent for more (`price`). These are Sam's side; `doc-priya` and `price-priya` are the same
+ * moment on Priya's. `price-more` has three requests in a row. `parts` is the work of ./harmony, for
+ * the comparison with a normal chat.
  */
 
 import type { MatronJournalClient } from "../../src/journal/client";
 import type { ClientState, Conversation, JournalEvent, PeopleChatSession } from "../../src/journal/types";
 import { CHATS_DEMO_NOW } from "./chats-demo";
+import { HARMONY_WORK } from "./harmony";
 import { peopleChatFixture } from "./people-chat";
 
 const MINUTE = 60_000;
@@ -116,6 +119,38 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
             say(15, "user:Sam", "make the intro shorter", { to: "own" });
             say(16, "agent:chat", "Done, it's two lines now.", mine);
         }
+    }
+
+    if (scene.startsWith("price")) {
+        const list = { blob_ref: "price-list", name: "price-list.pdf", mime: "application/pdf", size: 210_000 };
+        const answer = "Here is the price list: 24 products, prices in euros.";
+        const more = "Looks good! Can your agent add photos and send it again?";
+        if (priya) {
+            say(2, "person:Sam", "Make a PDF of prices.xlsx", folded);
+            say(4, "person:Sam", answer, { ...theirs, to: "peer", files: [{ id: "cf_1", ...list }] });
+            say(8, "user:Priya", more, { to: "peer" });
+        } else {
+            say(2, "user:Sam", "Make a PDF of prices.xlsx", { to: "own" });
+            step(3, "Read prices.xlsx.", "read prices.xlsx");
+            step(3, "Made the PDF.", "make price-list.pdf");
+            step(3, "Checked the pages.", "check price-list.pdf");
+            say(4, "agent:chat", answer, { ...mine, files: [{ id: "cf_1", ...list }] });
+            const theirWords = { via: "user", to: "peer" };
+            const asks = [say(8, "person:Priya", more, theirWords)];
+            if (scene === "price-more") {
+                asks.push(say(9, "person:Priya", "Your agent can use the ones from May.", theirWords));
+                asks.push(say(9, "person:Priya", "And ask Sam's agent for the logo.", theirWords));
+            }
+            chat.asks = asks.map((asked) => ({ seq: asked }));
+        }
+    }
+
+    if (scene === "parts") {
+        const { ask, steps, answer, file, thanks, mine: own } = HARMONY_WORK;
+        say(2, "user:Sam", ask, { to: "own" });
+        for (const [words, command] of steps) step(3, words, command);
+        say(4, "agent:chat", answer, { ...mine, files: [{ id: "cf_1", ...file }] });
+        say(5, "user:Sam", thanks, { to: "own", files: [{ id: "cf_2", ...own }] });
     }
 
     state.events = chatEvents;

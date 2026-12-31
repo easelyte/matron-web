@@ -31,6 +31,7 @@ const answer = (part) => `.mj_EventTile[data-self="false"]:has-text("Here is the
 const card = (part) => `.mj_PeopleAgentCard:has(button) ${part}`;
 const question = (part) => `.mj_AskCard:has-text("Continue reviewing") ${part}`;
 const QUOTED = "the words are a quote from the chat, drawn as quotes are";
+const file = (self, part = "") => `.mj_EventTile[data-self="${self}"] :is(.mn_FileCard, .mj_File)${part}`;
 const same = (piece, selector, options) => [piece, selector, selector, options];
 
 const PAIRS = [
@@ -138,6 +139,49 @@ const PAIRS = [
             ["button", card(".mj_PromptOptions button"), question(".mj_PromptOptions button"), { control: true }],
         ],
     },
+    {
+        name: "people chat work = chat work",
+        here: "peopleChat=session-parts",
+        there: "harmony=work",
+        pieces: [
+            same("steps", ".mn_StepsCard", { control: true, above: true }),
+            same("steps, words", ".mn_StepsCard .mj_TurnCard_toggle", { control: true }),
+            same("answer", other("Change anything you like."), { bubble: true }),
+            same("file", file(false), { control: true, above: true }),
+            same("own file", file(true), { control: true, above: true }),
+            same("message bar, plus", ".mj_ComposerAttach", { control: true }),
+            same("message bar, microphone", ".mj_ComposerMic", { control: true }),
+        ],
+    },
+    {
+        name: "people chat documents = chat documents",
+        here: "peopleChat=session-doc",
+        there: "docs=home",
+        pieces: [
+            same("document", ".mn_DocCard", {
+                control: true,
+                above: true,
+                keep: { "space above": ["6px", "here it hangs under one message, as a file does"] },
+            }),
+            same("document, title", ".mn_DocCard strong"),
+            same("document, second line", ".mn_DocCard small"),
+            same("header, documents", ".mj_ChatHeader .mj_IconButton:has(.mn_DocsCount)", { control: true }),
+        ],
+    },
+    {
+        name: "people chat request = chat card",
+        here: "peopleChat=session-price",
+        there: "parts=cards",
+        pieces: [
+            ["card", ".mj_PeopleAsk", question(""), { above: true }],
+            ["heading row", ".mj_PeopleAsk .mj_PromptHeader", question(".mj_PromptHeader"), { control: true }],
+            ["heading", ".mj_PeopleAsk .mj_PromptLabel", question(".mj_PromptLabel")],
+            ["sign", ".mj_PeopleAsk .mj_PromptGlyph", question(".mj_PromptGlyph"), { control: true }],
+            ["button", ".mj_PeopleAsk button", question(".mj_PromptOptions button"), { control: true }],
+            ["second button", ".mj_PeopleAsk button + button", question("button + button"), { control: true }],
+            ["line below", ".mj_PeopleAsk .mj_PromptBody", question(".mj_PromptBody")],
+        ],
+    },
 ];
 
 const WIDTHS = [390, 1440];
@@ -206,6 +250,8 @@ async function measure(query, side, pieces, width, platform) {
         return await Promise.all(
             pieces.map(async ([, ...selectors]) => {
                 const found = body.locator(selectors[side]).first();
+                // Some pieces come in a chunk of their own, or with an answer from the journal.
+                await found.waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
                 return (await found.count()) ? found.evaluate(read, selectors[2] ?? {}) : undefined;
             }),
         );
