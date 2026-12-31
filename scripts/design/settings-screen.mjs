@@ -109,7 +109,7 @@ for (const [width, height, engine] of [
                 );
                 check(
                     "account row height",
-                    geometry.length === 4 && geometry.every((h) => Math.abs(h - (width === 1440 ? 40 : 50)) <= 1),
+                    geometry.length === 4 && geometry.every((h) => Math.abs(h - (width === 1440 ? 40 : 44)) <= 1),
                 );
                 if (width === 1440) {
                     const search = page.getByRole("searchbox", { name: "Search settings" });

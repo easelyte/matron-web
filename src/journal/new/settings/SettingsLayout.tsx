@@ -28,7 +28,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { EmptyState } from "../primitives/EmptyState";
-import React, { useDeferredValue, useEffect, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
 import { SearchCapsule } from "../primitives/primitives";
@@ -141,6 +141,30 @@ export function SettingsLayout({
         heading.tabIndex = -1;
         heading.focus();
     });
+
+    // A phone's group page is named in the header, so a page's only caption saying it again is left
+    // to screen readers. The sections load in their own time, hence the observer.
+    const named = fullscreen && phone && opened ? current?.label : undefined;
+    useLayoutEffect(() => {
+        const root = pane.current;
+        if (!root || !named) return;
+        const captions = (): Element[] => [
+            ...root.querySelectorAll(".mn_SetGroup :is(.mj_SettingsSheet_groupTitle, .mn_People_heading)"),
+        ];
+        const mark = (): void => {
+            const all = captions();
+            for (const caption of all) {
+                caption.classList.toggle("mj_SrOnly", all.length === 1 && caption.textContent?.trim() === named);
+            }
+        };
+        mark();
+        const observer = new MutationObserver(mark);
+        observer.observe(root, { childList: true, subtree: true, characterData: true });
+        return () => {
+            observer.disconnect();
+            for (const caption of captions()) caption.classList.remove("mj_SrOnly");
+        };
+    }, [named]);
 
     const open = (key: SettingsGroupKey): void => {
         setSelected(key);
