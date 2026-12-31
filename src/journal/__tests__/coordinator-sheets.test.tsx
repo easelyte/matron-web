@@ -11,6 +11,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
+import { setRememberLastChoices, writeLastChoices } from "../new-session";
 import type { ClientState, Conversation, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -182,6 +183,8 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
     });
 
     it("keeps the chooser away while a new coordinator chat becomes the Coordinator", async () => {
+        setRememberLastChoices(SESSION, true);
+        writeLastChoices(SESSION, 10, { model: "sonnet", effort: "high" });
         let answer!: (value: unknown) => void;
         const putCoordinator = jest.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)));
         const client = signedInClient(
@@ -200,7 +203,7 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
                 { value: "sonnet", label: "Sonnet" },
             ],
             defaultModel: "sonnet",
-            effortOptions: [],
+            effortOptions: [{ value: "high", label: "High" }],
             defaultEffort: null,
         });
         const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "c_new" });
@@ -213,8 +216,7 @@ describe("Coordinator rail entry, chooser and Routines sheet", () => {
             .closest<HTMLElement>(".mj_NewSessionSheet")!;
         expect(sheet.contains(document.activeElement)).toBe(true);
         await act(async () => button(sheet, "Start").click());
-        // Not the box's default: the sheet's own pick is one this box offers.
-        expect(start.mock.calls[0][3]).toEqual({ model: "opus" });
+        expect(start.mock.calls[0][3]).toEqual({ model: "opus", effort: "high" });
         expect(putCoordinator).toHaveBeenCalledWith("c_new");
         expect(document.querySelector("#mj-new-session-title")).toBeNull();
         expect(chooser()).toBeNull();

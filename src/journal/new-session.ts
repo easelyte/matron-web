@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * remembered defaults (client-side, per box — CONTRACTS 4).
  */
 
-import { type RecentFolder } from "./types";
+import { type RecentFolder, type Session } from "./types";
 
 export type AgentKind = "claude" | "codex";
 
@@ -43,25 +43,61 @@ export interface RememberedDefaults {
     effort?: string;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-const asAgent = (value: unknown): AgentKind | undefined =>
+export const asAgent = (value: unknown): AgentKind | undefined =>
     value === "claude" || value === "codex" ? value : undefined;
 
-const rememberKey = (boxId: number | string): string => `matron.newSessionDefaults.${boxId}`;
-
-export function readRememberedDefaults(boxId: number | string): RememberedDefaults | undefined {
+function readChoices(key: string): RememberedDefaults | undefined {
     try {
-        const raw = JSON.parse(localStorage.getItem(rememberKey(boxId)) ?? "null") as unknown;
+        const raw = JSON.parse(localStorage.getItem(key) ?? "null") as unknown;
         if (!isRecord(raw)) return undefined;
         return {
-            folder: typeof raw.folder === "string" && raw.folder ? raw.folder : undefined,
-            model: typeof raw.model === "string" && raw.model ? raw.model : undefined,
+            folder: typeof raw.folder === "string" ? raw.folder : undefined,
+            model: typeof raw.model === "string" ? raw.model : undefined,
             agent: asAgent(raw.agent),
-            effort: typeof raw.effort === "string" && raw.effort ? raw.effort : undefined,
+            effort: typeof raw.effort === "string" ? raw.effort : undefined,
         };
     } catch {
         return undefined;
     }
+}
+
+export function readRememberedDefaults(boxId: number | string): RememberedDefaults | undefined {
+    return readChoices(`matron.newSessionDefaults.${boxId}`);
+}
+
+function lastChoicesKey(session: Session, box?: number): string {
+    return `matron.lastChoices:${encodeURIComponent(session.serverUrl)}:${session.userId}${box === undefined ? "" : `:${box}`}`;
+}
+
+export function remembersLastChoices(session?: Session): boolean {
+    try {
+        return !!session && localStorage.getItem(lastChoicesKey(session)) === "true";
+    } catch {
+        return false;
+    }
+}
+
+function writeChoice(key: string, value: boolean | RememberedDefaults): void {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // Storage may be unavailable.
+    }
+}
+
+export function setRememberLastChoices(session: Session, enabled: boolean): void {
+    writeChoice(lastChoicesKey(session), enabled);
+}
+
+export function readLastChoices(session: Session | undefined, box: number): RememberedDefaults | undefined {
+    if (!session || !remembersLastChoices(session)) return;
+    return readChoices(lastChoicesKey(session, box));
+}
+
+export function writeLastChoices(session: Session | undefined, box: number, picks: RememberedDefaults): void {
+    if (!session || !remembersLastChoices(session)) return;
+    writeChoice(lastChoicesKey(session, box), picks);
 }

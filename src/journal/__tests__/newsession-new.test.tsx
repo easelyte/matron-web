@@ -12,7 +12,7 @@ import { MatronJournalClient } from "../client";
 import { MatronApp } from "../components";
 import { deferred as lazyDeferred, preloadDeferredUi } from "../lazy";
 import { reloadLooks } from "../look";
-import { type SessionOptions } from "../new-session";
+import { readLastChoices, setRememberLastChoices, type SessionOptions, writeLastChoices } from "../new-session";
 import { boxRow, boxRows } from "../new/boxes/model";
 import { capacityLine, pickerBoxes } from "../new/newsession/model";
 import { NewSessionSheetNew } from "../new/newsession/NewSessionSheetNew";
@@ -120,6 +120,14 @@ describe("new session picker model", () => {
     });
 });
 
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "token",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+
 const OPTIONS: SessionOptions = {
     folders: [
         { path: "/srv/project", last_used: 2 },
@@ -204,6 +212,10 @@ describe("New session sheet, new look", () => {
             onClose = jest.fn(),
         }: { boxes?: DeviceDTO[]; onClose?: jest.Mock } = {},
     ): Promise<HTMLElement> {
+        if (rendered) {
+            await act(async () => rendered?.root.unmount());
+            rendered.container.remove();
+        }
         if (!jest.isMockFunction(client.listAgents)) jest.spyOn(client, "listAgents").mockResolvedValue(boxes);
         if (!jest.isMockFunction(client.sessionOptions))
             jest.spyOn(client, "sessionOptions").mockResolvedValue(OPTIONS);
@@ -366,6 +378,90 @@ describe("New session sheet, new look", () => {
         expect(send).toHaveBeenCalledWith("Fix the flaky test.", "new");
         expect(localStorage.getItem("matron.newSessionDefaults.10")).toBeNull();
         expect(localStorage.getItem("matron.newSessionBox")).toBeNull();
+    });
+
+    const accountClient = (): MatronJournalClient => {
+        const client = new MatronJournalClient();
+        const snapshot = { ...client.getSnapshot(), session: SESSION };
+        jest.spyOn(client, "getSnapshot").mockReturnValue(snapshot);
+        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        return client;
+    };
+
+    const checkedFolder = (dialog: HTMLElement): string | null | undefined =>
+        dialog.querySelector('.mn_Ns_folders [aria-checked="true"] .mn_Ns_path')?.textContent;
+
+    it("ignores saved choices and does not replace them while the preference is off", async () => {
+        setRememberLastChoices(SESSION, true);
+        writeLastChoices(SESSION, 10, { model: "sonnet" });
+        setRememberLastChoices(SESSION, false);
+        const client = accountClient();
+        jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
+        const dialog = await open(client);
+        expect(modelButton(dialog).textContent).toBe("Opus");
+        await act(async () => byText(dialog, "button", "Start session").click());
+        setRememberLastChoices(SESSION, true);
+        expect(readLastChoices(SESSION, 10)).toEqual({ model: "sonnet" });
+    });
+
+    it("restores successful choices on the same box, including default effort and no browser tools", async () => {
+        setRememberLastChoices(SESSION, true);
+        const client = accountClient();
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
+        let dialog = await open(client);
+        const folder = OPTIONS.folders[1].path;
+        await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', folder).click());
+        await pickModel(dialog, "Sonnet");
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+        await act(async () => byText(dialog, "button", "Start session").click());
+        expect(readLastChoices(SESSION, 10)).toEqual({ folder, agent: "claude", model: "sonnet", effort: "" });
+        localStorage.setItem("matron.newSessionDefaults.10", JSON.stringify({ effort: "high" }));
+        dialog = await open(client);
+        expect(checkedFolder(dialog)).toBe(folder);
+        expect(modelButton(dialog).textContent).toBe("Sonnet");
+        expect(byText(dialog, ".mn_Ns_segItem", "Box default").getAttribute("aria-checked")).toBe("true");
+        expect(dialog.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+        await act(async () => boxRowFor(dialog, "box-b").pick.click());
+        expect(modelButton(dialog).textContent).toBe("Opus");
+        expect(checkedFolder(dialog)).toBe(OPTIONS.folders[0].path);
+        expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops choices absent from the box's offer", async () => {
+        setRememberLastChoices(SESSION, true);
+        writeLastChoices(SESSION, 10, { folder: "/srv/gone", agent: "codex", model: "gone", effort: "gone" });
+        const client = accountClient();
+        jest.spyOn(client, "sessionOptions").mockResolvedValue({ ...OPTIONS, agents: ["claude"] });
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "error", message: "Busy" });
+        const dialog = await open(client);
+        expect(checkedFolder(dialog)).toBe(OPTIONS.folders[0].path);
+        expect(modelButton(dialog).textContent).toBe("Opus");
+        expect(byText(dialog, ".mn_Ns_segItem", "Box default").getAttribute("aria-checked")).toBe("true");
+        await act(async () => byText(dialog, "button", "Start session").click());
+        expect(start).toHaveBeenCalledWith(10, OPTIONS.folders[0].path, false, {
+            agent: undefined,
+            model: "opus",
+            effort: undefined,
+            idempotencyKey: expect.any(String),
+        });
+        expect(readLastChoices(SESSION, 10)?.folder).toBe("/srv/gone");
+    });
+
+    it("does not apply a late offer or saved choices for a different box", async () => {
+        setRememberLastChoices(SESSION, true);
+        writeLastChoices(SESSION, 10, { model: "sonnet", effort: "high" });
+        writeLastChoices(SESSION, 11, { model: "default", effort: "low" });
+        const client = accountClient();
+        let reply!: (offer: SessionOptions) => void;
+        jest.spyOn(client, "sessionOptions")
+            .mockReturnValueOnce(new Promise((resolve) => (reply = resolve)))
+            .mockResolvedValue(OPTIONS);
+        const dialog = await open(client);
+        await act(async () => boxRowFor(dialog, "box-b").pick.click());
+        await act(async () => reply(OPTIONS));
+        expect(dialog.textContent).toContain("Folder on box-b");
+        expect(modelButton(dialog).textContent).toBe("Default");
+        expect(byText(dialog, ".mn_Ns_segItem", "Low").getAttribute("aria-checked")).toBe("true");
     });
 
     it("pre-fills the remembered effort for the box", async () => {
@@ -848,13 +944,6 @@ describe("New session sheet, new look", () => {
 });
 
 describe("New session in the app", () => {
-    const SESSION: Session = {
-        serverUrl: "https://journal.example",
-        token: "token",
-        deviceId: 1,
-        userId: 2,
-        username: "alice",
-    };
     let rendered: { container: HTMLDivElement; root: Root } | undefined;
 
     beforeAll(() => {
