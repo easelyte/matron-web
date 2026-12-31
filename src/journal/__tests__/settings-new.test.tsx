@@ -336,6 +336,45 @@ describe("Settings in the new look", () => {
         }
     });
 
+    it("shows a phone page's only caption to readers alone when the header says the same", async () => {
+        jest.spyOn(window, "matchMedia").mockImplementation((media) => ({
+            matches: true,
+            media,
+            onchange: null,
+            addListener: () => undefined,
+            removeListener: () => undefined,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            dispatchEvent: () => true,
+        }));
+        const title = (text: string): React.ReactElement => (
+            <h3 key={text} className="mj_SettingsSheet_groupTitle">
+                {text}
+            </h3>
+        );
+        const groups = {
+            ...Object.fromEntries(SETTINGS_GROUPS.map(({ key, label }) => [key, title(label)])),
+            notifications: [title("Notifications"), title("Events")],
+            boxes: title("Box defaults"),
+        } as unknown as Parameters<typeof SettingsLayout>[0]["groups"];
+        await act(async () =>
+            root.render(<SettingsLayout groups={groups} fullscreen onClose={jest.fn()} onSignOut={jest.fn()} />),
+        );
+        const hidden = async (key: string): Promise<boolean[]> => {
+            await act(async () =>
+                container.querySelector<HTMLButtonElement>(`.mn_SetNav_item[data-group="${key}"]`)!.click(),
+            );
+            const seen = [...container.querySelectorAll(".mn_SetGroup h3")].map((h) =>
+                h.classList.contains("mj_SrOnly"),
+            );
+            await act(async () => container.querySelector<HTMLButtonElement>(".mn_SetScreenBack")!.click());
+            return seen;
+        };
+        expect(await hidden("devices")).toEqual([true]);
+        expect(await hidden("notifications")).toEqual([false, false]);
+        expect(await hidden("boxes")).toEqual([false]);
+    });
+
     it("does not offer a look switch in Appearance", async () => {
         await openSettings();
         await act(async () => navItem("appearance").click());

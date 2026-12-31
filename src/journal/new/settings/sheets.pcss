@@ -341,6 +341,15 @@ Please see LICENSE files in the repository root for full details.
         line-height: var(--matron-line-body-ratio);
     }
 
+    /* Body size where focusing a field cannot zoom the page (ios-field-zoom.ts). */
+    :root[data-field-zoom="safe"]
+        [data-look="new"]
+        .mn_DeviceSheet
+        input:is([type="text"], [type="password"], [type="email"]),
+    :root[data-field-zoom="safe"] [data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_box input {
+        font-size: var(--matron-type-body);
+    }
+
     [data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_list {
         overflow-wrap: anywhere;
     }

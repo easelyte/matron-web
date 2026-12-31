@@ -238,7 +238,7 @@ export function PasskeySettings({ client }: { client: MatronJournalClient }): Re
                         <label htmlFor="mj-settings-passkey-name">Name</label>
                         <input
                             id="mj-settings-passkey-name"
-                            className="mj_SettingsSheet_select mj_SettingsSheet_input"
+                            className="mj_SettingsSheet_input"
                             data-setting="passkey-name"
                             value={name}
                             maxLength={40}
