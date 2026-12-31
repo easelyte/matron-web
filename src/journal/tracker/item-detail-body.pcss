@@ -478,3 +478,31 @@ Please see LICENSE files in the repository root for full details.
     color: var(--mj-color-text-action-accent);
     text-decoration: underline;
 }
+
+.mj_TrackerHandover {
+    max-width: 100%;
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+    overflow-wrap: anywhere;
+}
+
+.mj_TrackerLabels,
+.mj_TrackerLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mj-space-1x);
+    margin-bottom: var(--mj-space-3x);
+}
+.mj_TrackerLabel {
+    padding: 1px var(--mj-space-2x);
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-subtle-secondary);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-meta);
+}
+.mj_TrackerLabel_routeElsewhere {
+    background: transparent;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    color: var(--mj-color-text-action-accent);
+    font-weight: 600;
+}

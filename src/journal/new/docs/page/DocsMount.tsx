@@ -5,17 +5,19 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 
 import type { MatronJournalClient } from "../../../client";
 import type { ClientState, Session } from "../../../types";
 import { useMinuteClock } from "../../../use-minute-clock";
+import { MoreNavigationContext } from "../../shell/routes";
 import type { SharedSummary } from "../share-api";
 import { partialShares, useShareList } from "../share-list";
 import { shareRevision } from "../share-view";
 import { useShareWrites } from "../share-write";
 import { DocsScreen } from "./DocsScreen";
 import { docsRows, type OwnDocument } from "./model";
+import { NEW_DOCUMENTS } from "./new-documents";
 import { OpenDocument } from "./OpenDocument";
 import { useOwnDocuments } from "./own-documents";
 
@@ -29,12 +31,18 @@ export default function DocsMount({
 }: {
     client: MatronJournalClient;
     state: ClientState;
-}): React.ReactElement {
+}): React.ReactElement | null {
     const account = state.session ?? undefined;
+    // The journal can come back without the page.
+    const listed = state.features?.docs_list_v1 === true;
+    useEffect(() => {
+        if (!listed) client.closeTrackerView();
+    }, [client, listed]);
+    const closeTo = useContext(MoreNavigationContext)?.closeTo;
     const sharing = state.docsShareEnabled === true;
     const open = state.trackerView?.selectedDoc;
-    const list = useOwnDocuments(client, state.features?.docs_list_v1 ? account : undefined);
-    const received = useShareList(client, sharing ? account : undefined, "shares");
+    const list = useOwnDocuments(client, listed ? account : undefined);
+    const received = useShareList(client, listed && sharing ? account : undefined, "shares");
     const cached = account && known.get(account);
     const own = list.state.value?.rows ?? cached?.own;
     const shares = sharing
@@ -87,6 +95,8 @@ export default function DocsMount({
     const stale = list.state.stale || received.state.stale;
     const rows = docsRows(own ?? [], shares ?? [], useMinuteClock());
     const row = open && rows.find(({ doc }) => doc.id === open.id && doc.shared === open.shared);
+    if (!listed) return null;
+    const showList = (): void => client.openTrackerView({ view: "docs" });
     return (
         <DocsScreen
             rows={rows}
@@ -106,7 +116,7 @@ export default function DocsMount({
             sharing={sharing}
             selected={row?.key}
             onOpen={({ doc }) => client.openTrackerView({ view: "docs", doc })}
-            onNew={state.docsEditEnabled && list.api ? start : undefined}
+            onNew={NEW_DOCUMENTS && state.docsEditEnabled && list.api ? start : undefined}
             document={
                 open && account
                     ? (stacked) => (
@@ -120,7 +130,7 @@ export default function DocsMount({
                               chatId={row?.chatId}
                               beside={!stacked}
                               typing={typing === open.id}
-                              close={() => client.openTrackerView({ view: "docs" })}
+                              close={() => (closeTo ? closeTo(showList) : showList())}
                           />
                       )
                     : undefined

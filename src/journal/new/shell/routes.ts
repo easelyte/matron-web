@@ -354,14 +354,14 @@ export type ApplyResult = { ok: true } | { ok: false; reason: ApplyFailure | "su
 
 const CLEAR_SELECTION = { itemId: null, missionId: null, projectId: null, memoryName: null } as const;
 
-/** Opens a page only a journal with `feature` has. Not connected yet, nobody can say. */
+/** Opens a page only a journal with these features has. Not connected yet, nobody can say. */
 function openWith(
     client: ShellClient,
-    feature: "docs_list_v1" | "integrations_v1",
+    needed: ("docs_list_v1" | "docs_share_v1" | "integrations_v1")[],
     view: Parameters<ShellClient["openTrackerView"]>[0],
 ): ApplyResult {
     const { features, connection } = client.getSnapshot();
-    if (features?.[feature] !== true)
+    if (needed.some((feature) => features?.[feature] !== true))
         return { ok: false, reason: features || connection === "online" ? "none" : "failed" };
     client.openTrackerView(view);
     return { ok: true };
@@ -395,7 +395,11 @@ export async function applyRoute(
             client.openTrackerMemory(route.name);
             return { ok: true };
         case "doc":
-            return openWith(client, "docs_list_v1", { view: "docs", ...CLEAR_SELECTION, doc: route.doc });
+            return openWith(client, route.doc.shared ? ["docs_list_v1", "docs_share_v1"] : ["docs_list_v1"], {
+                view: "docs",
+                ...CLEAR_SELECTION,
+                doc: route.doc,
+            });
         case "number": {
             if (!route.own) return { ok: false, reason: "others" };
             if (route.projectOrigin && (route.numberKind === "item" || route.numberKind === "mission")) {
@@ -430,9 +434,9 @@ export async function applyRoute(
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
                 case "integrations":
-                    return openWith(client, "integrations_v1", { view: "integrations", ...CLEAR_SELECTION });
+                    return openWith(client, ["integrations_v1"], { view: "integrations", ...CLEAR_SELECTION });
                 case "docs":
-                    return openWith(client, "docs_list_v1", { view: "docs", ...CLEAR_SELECTION });
+                    return openWith(client, ["docs_list_v1"], { view: "docs", ...CLEAR_SELECTION });
                 case "for-you":
                 case "projects":
                 case "settings":
@@ -672,6 +676,19 @@ export class ShellHistory {
             this.client.cancelLinkedNumber();
             this.win.history.forward();
         }
+    };
+
+    /**
+     * Closes a page opened from another: one step back, so that Back doesn't open it again. The first
+     * page of the window has none behind it: what `close` shows takes its entry.
+     */
+    public readonly closeTo = (close: () => void): void => {
+        if (this.snapshot.canBack) {
+            this.back();
+            return;
+        }
+        this.shown = null;
+        close();
     };
 
     /** More is a shell destination, with its own history entry, but no journal client view. */
@@ -1129,6 +1146,7 @@ export class ShellHistory {
 
 export interface ShellHistoryControls extends ShellHistorySnapshot {
     cover?(close: () => void): () => void;
+    closeTo?(close: () => void): void;
     back(): void;
     forward(): void;
     openMore(): void;
@@ -1154,6 +1172,7 @@ export function useShellHistory(client: ShellClient, tab?: string, enabled = tru
         () => ({
             ...snapshot,
             cover: history.cover,
+            closeTo: history.closeTo,
             back: history.back,
             forward: history.forward,
             openMore: history.openMore,

@@ -60,7 +60,9 @@ export function DocsScreen({
     const split = useListSplit(host, "matron-list-width.docs", LIST_DEFAULT, LIST_MIN, LIST_MAX);
     // Unknown until measured, so an address with a document in it opens that once, in its place.
     const [stacked, setStacked] = useState<boolean>();
-    const [tab, setTab] = useState<DocsTab>("all");
+    const [filter, setTab] = useState<DocsTab>("all");
+    // Without the tabs there is no way out of a filter.
+    const tab = sharing ? filter : "all";
     const [query, setQuery] = useState("");
     useLayoutEffect(() => {
         const shell = host.current?.closest<HTMLElement>('[data-shell="new"]') ?? host.current;
@@ -71,6 +73,17 @@ export function DocsScreen({
         observer?.observe(shell);
         return () => observer?.disconnect();
     }, []);
+
+    // Beside the list, Enter on a row goes on to the document, and closing that goes back to the row.
+    const detail = useRef<HTMLElement>(null);
+    const opener = useRef<HTMLElement | undefined>(undefined);
+    const reading = document !== undefined;
+    useLayoutEffect(() => {
+        if (reading) return;
+        const { activeElement } = window.document;
+        if (activeElement === window.document.body || detail.current?.contains(activeElement)) opener.current?.focus();
+        opener.current = undefined;
+    }, [reading]);
 
     const count = (of: DocsTab): number | null => (status ? null : rows.filter((row) => row.tab === of).length || null);
     const wanted = query.trim().toLowerCase();
@@ -157,7 +170,12 @@ export function DocsScreen({
                                         row.key === selected ? " mj_ConversationListItem_selected" : ""
                                     }`}
                                     aria-current={row.key === selected ? "true" : undefined}
-                                    onClick={() => onOpen(row)}
+                                    onClick={(event) => {
+                                        onOpen(row);
+                                        if (event.detail !== 0 || stacked !== false) return;
+                                        opener.current = event.currentTarget;
+                                        detail.current?.focus({ preventScroll: true });
+                                    }}
                                 >
                                     <span className="mn_ChatRow_text">
                                         <span className="mn_ChatRow_title mn_DocRow_line">
@@ -185,7 +203,7 @@ export function DocsScreen({
                 </div>
             </section>
             <ListSplitDivider split={split} label="Resize the list" />
-            <section className="mn_DocsDetail" aria-label="Document">
+            <section ref={detail} className="mn_DocsDetail" aria-label="Document" tabIndex={-1}>
                 {(stacked === false && document?.(false)) || <ScreenEmpty icon="file">Select a document</ScreenEmpty>}
             </section>
             {stacked && document?.(true)}

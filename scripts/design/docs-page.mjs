@@ -95,7 +95,14 @@ for (const phone of [false, true])
         await chats.context.close();
         const { page, context } = await open("screen=docs", { phone, theme });
         const actual = await measure(page);
-        for (const name of Object.keys(PIECES)) check(`${where}: ${name} as on Chats`, actual[name], wanted[name]);
+        // "New" waits for documents that can be named (new-documents.ts); back, it stands where Chats has it.
+        for (const name of Object.keys(PIECES))
+            if (name !== "new" || actual.new) check(`${where}: ${name} as on Chats`, actual[name], wanted[name]);
+        check(
+            `${where}: no empty capsule in the header`,
+            await page.locator(".mn_DocsList .mj_ConversationListHeaderActions:empty").isVisible(),
+            false,
+        );
         check(`${where}: the second line`, await lines(page), {
             types: 1,
             cut: ["mn_ChatRow_mission"],

@@ -22,6 +22,7 @@ import { ShareComments } from "./ShareComments";
 import { clearShareDrafts } from "./share-drafts";
 import { cardsRoot, docPath, receivedPath, type OwnerSharing, type Received, type ShareCard } from "./share-api";
 import { shareRevision, useShareView } from "./share-view";
+import type { DocVersion } from "./source";
 import "./docs-panel.pcss";
 
 export interface SharedTarget {
@@ -56,9 +57,11 @@ export default function SharedDocument({
     typing?: boolean;
 }) {
     const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
+    const sharing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
     const { shareId: given, docId, threadId, card } = target;
     const asked = given ?? "";
-    const path = docId ? docPath(docId) + "/sharing" : receivedPath(asked);
+    // A journal that shares nothing still has the reader's own documents, without comments.
+    const path = docId ? docPath(docId) + (sharing ? "/sharing" : "") : receivedPath(asked);
     const [editOpen, setEditOpen] = useState(typing);
     const [archive, setArchive] = useState(false);
     const [message, setMessage] = useState("");
@@ -66,10 +69,22 @@ export default function SharedDocument({
     const view = useShareView<Received | OwnerSharing>(
         client,
         account,
-        path + (archive ? "?archive=" + encodeURIComponent(asked) : ""),
+        docId || sharing ? path + (archive ? "?archive=" + encodeURIComponent(asked) : "") : undefined,
         docId
             ? {
                   docId,
+                  enabled: (state) => state.docsShareEnabled === true || state.features?.docs_list_v1 === true,
+                  extra: (frame) => frame.kind === "docs" && (frame.op === "refresh" || frame.doc_id === docId),
+                  load: sharing
+                      ? undefined
+                      : async (api, signal) => ({
+                            ...(await api<DocVersion>(path, { signal })),
+                            share: null,
+                            thread_share_id: null,
+                            revision: null,
+                            threads: [],
+                            archives: [],
+                        }),
                   onEnd: () => clearShareDrafts(account, asked),
                   accept(value) {
                       if (!("share" in value) || !value.share) return true;
@@ -159,7 +174,7 @@ export default function SharedDocument({
             back
             subtitle={authorized && whose && <p className="mn_DocShare_from">{whose}</p>}
         >
-            {view.state.ended ? (
+            {view.state.ended || !(docId || sharing) ? (
                 <p className="mn_DocsLoading" role="status">
                     {docId ? "This document is no longer available." : "This document is no longer shared with you."}
                 </p>

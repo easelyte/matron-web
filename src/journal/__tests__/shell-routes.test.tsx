@@ -944,7 +944,7 @@ describe("ShellHistory, an address not shown yet", () => {
         it("opens a loaded document once the journal has answered, and Back goes to the list", async () => {
             const { client, history, stop } = await load("/app/docs/shared/plan");
             expect(client.state.trackerView).toBeUndefined();
-            client.patch({ connection: "online", features: { docs_list_v1: true } });
+            client.patch({ connection: "online", features: { docs_list_v1: true, docs_share_v1: true } });
             await jest.advanceTimersByTimeAsync(0);
             expect(client.state.trackerView).toMatchObject({ view: "docs", selectedDoc: { id: "plan", shared: true } });
             expect(window.location.pathname).toBe("/app/docs/shared/plan");
@@ -973,6 +973,37 @@ describe("ShellHistory, an address not shown yet", () => {
                 stop();
             },
         );
+
+        it("has no shared documents where the journal shares nothing", async () => {
+            const { client, history, stop } = await load("/app/docs/shared/plan");
+            client.patch({ connection: "online", features: { docs_list_v1: true } });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(history.getSnapshot().unresolved?.reason).toBe("none");
+            expect(client.state.trackerView).toBeUndefined();
+            stop();
+        });
+
+        it("closes a document by a step back, or in its own entry when it was the first page", async () => {
+            const { client, history, stop } = await load("/app/docs/menu");
+            client.patch({ connection: "online", features: { docs_list_v1: true } });
+            await jest.advanceTimersByTimeAsync(0);
+            const back = jest.spyOn(window.history, "back").mockImplementation(() => undefined);
+            const close = () => client.openTrackerView({ view: "docs" });
+            const length = window.history.length;
+            history.closeTo(close);
+            expect(back).not.toHaveBeenCalled();
+            expect(window.location.pathname).toBe("/app/docs");
+            expect(window.history.length).toBe(length);
+            expect(history.getSnapshot().canBack).toBe(false);
+
+            client.openTrackerView({ view: "docs", doc: { id: "menu" } });
+            expect(window.location.pathname).toBe("/app/docs/menu");
+            history.closeTo(close);
+            expect(back).toHaveBeenCalledTimes(1);
+            expect(window.location.pathname).toBe("/app/docs/menu");
+            back.mockRestore();
+            stop();
+        });
 
         it("says the link couldn't be opened when the journal never answers", async () => {
             const { history, stop } = await load("/app/docs");
