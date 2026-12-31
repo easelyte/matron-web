@@ -305,7 +305,7 @@ export function ShareComments({
             input?.focus();
         } else {
             onChat?.();
-            client.closeTrackerView();
+            // Closes the page as well, in one step of the Back history.
             void client.selectConversation(destination).then(() => {
                 requestAnimationFrame(() => {
                     if (client.getSnapshot().selectedConversationId === destination)
