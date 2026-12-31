@@ -24,16 +24,20 @@ import { claudeNow, decidedItems, decisionWords, doneRows, MILESTONE_STEP, type 
 import { splitStatus, timelineWhen, withoutPrUrls } from "../page/brief-model";
 import { BriefSection, PrLines } from "../page/brief";
 import "./brief.pcss";
+import { agentKindName } from "../../agent-name";
 
-/** Where the mission stands: the lead, the paragraph under it, and what Claude is doing now. */
+/** Where the mission stands: the lead, the paragraph under it, and what is being done now. */
 export function BriefLead({
     detail,
     now,
     onTrackerLink,
+    agentKind,
 }: {
     detail: MissionDetail;
     now: number;
     onTrackerLink?: TrackerLinkHandler;
+    /** A conversation's `agent_kind`, where the app knows it. */
+    agentKind?: (conversationId: string) => string | null | undefined;
 }): React.ReactElement {
     const { mission } = detail;
     const status = splitStatus(mission.status);
@@ -63,7 +67,7 @@ export function BriefLead({
                 <p className="mn_BriefNow" data-activity={line.activity}>
                     <span className="mn_BriefNow_doing">
                         <span className="mn_BriefNow_dot" aria-hidden="true" />
-                        Claude now: {line.doing}
+                        {agentKindName(line.convoId ? agentKind?.(line.convoId) : null)} now: {line.doing}
                         {line.since || line.updated ? " ·" : null}
                     </span>
                     {line.since ? (

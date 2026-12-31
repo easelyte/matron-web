@@ -158,7 +158,7 @@ export function rowState(reports: Map<number, Set<string>>): string {
 export function serviceSentence(service?: Service): string {
     switch (service?.blocked) {
         case "agent_too_old":
-            return "Needs a newer Claude version on this box.";
+            return `Needs a newer ${service.agent === "codex" ? "Codex" : "Claude"} version on this box.`;
         case "hooks_off":
             return "Off because the safety check isn't running.";
         case "unknown":
