@@ -512,9 +512,11 @@ export type DocsGoogleFrame =
 export interface JournalControlFrame {
     features?: {
         docs?: boolean;
+        project_share_v1?: boolean;
         docs_share_v1?: boolean;
         google_docs_share_v1?: boolean;
         docs_edit_v1?: boolean;
+        project_suggestions_v1?: boolean;
         people_chat?: number;
         people_chat_to?: number;
     };
@@ -666,6 +668,15 @@ export interface JournalArchiveFrame {
     at?: unknown;
 }
 
+export interface JournalSharedFrame {
+    kind: "shared";
+    event: "mission_added" | "mission_changed" | "mission_removed";
+    mission_id: string;
+    grant_id?: string;
+    what?: "milestone" | "item" | "mission" | "grant";
+    owner?: SharedMission["owner"];
+}
+
 export type ServerFrame =
     | DocsFrame
     | DocsShareFrame
@@ -681,7 +692,8 @@ export type ServerFrame =
     | JournalDefaultsFrame
     | JournalBoxDefaultsFrame
     | JournalPinsFrame
-    | JournalArchiveFrame;
+    | JournalArchiveFrame
+    | JournalSharedFrame;
 
 export interface SessionStatus {
     // MCP extras the process was spawned with. Absent on older bridges means unknown; [] means none.
@@ -884,7 +896,9 @@ export interface FocusTarget {
 }
 
 export interface ClientState {
+    features?: JournalControlFrame["features"];
     docsEnabled?: boolean;
+    projectShareEnabled?: boolean;
     docsShareEnabled?: boolean;
     docsEditEnabled?: boolean;
     googleDocsEnabled?: boolean;
@@ -1304,7 +1318,6 @@ export interface Memory {
     scope?: string;
     origin_convo_id: string | null;
     origin_device_id: number | null;
-    origin_private?: boolean;
     created_by: "user" | "agent";
     updated_by: "user" | "agent";
     created_at: number;
@@ -1340,6 +1353,15 @@ export interface TrackerContributor {
     via: "user" | "agent";
 }
 
+export interface ProjectSharePreview {
+    missions: number;
+    finished: number;
+    kept_out?: number;
+    can_share?: boolean;
+    reason?: "private_box" | "closed";
+    blocked_owner_ids?: (string | number)[];
+}
+
 /** A share of a mission or project with another person (journal `GET /grants/:id`), as much of it
  *  as the apps read. */
 export interface Grant {
@@ -1350,7 +1372,7 @@ export interface Grant {
     state: "awaiting_owner" | "pending" | "active" | "declined" | "revoked" | "expired";
     subject_id?: string;
     mission?: { id: string; title: string; num: number };
-    project?: { id: string; title: string; num: number };
+    project?: { id: string; title: string; num: number } | null;
     owner?: { user_id?: number; name?: string; address?: string };
     grantee?: { name?: string; address?: string };
     contact_id?: string;
@@ -1367,6 +1389,7 @@ export interface Grant {
 /** `POST /grants/:id/answer` body. `exclude_media` is the owner's, on a hand-over only. */
 export interface GrantAnswer {
     decision: "approve" | "decline";
+    level?: Grant["level"];
     exclude_media?: string[];
     /** The owner's say on what they keep on the copy, on a hand-over approval only. */
     keep_level?: "read" | "contribute";
@@ -1616,6 +1639,7 @@ export interface MissionLastMilestone {
 }
 
 export interface Mission extends TrackerFacts {
+    kept_out?: boolean;
     id: string;
     num: number;
     state: TrackerMissionState;
@@ -1696,7 +1720,7 @@ export type SharedAccess = "read" | "contribute";
 export interface SharedMission extends Mission {
     owner: { user_id: number; name: string; address?: string; github_login?: string | null };
     shared_via?: "grant";
-    grant?: { id: string; level: string } | null;
+    grant?: { id: string; level: string; subject_kind?: Grant["subject_kind"] } | null;
     access?: SharedAccess;
     /** Open items in it waiting on the signed-in user. */
     for_you?: number;
@@ -1741,7 +1765,21 @@ export interface MissionConversation {
 }
 
 /** A project (journal `GET /projects`): groups missions; carries rollups of its missions. */
+export interface ProjectRecipient {
+    name: string;
+    level: SharedAccess;
+    contact_id?: string;
+    user_id?: number;
+    id?: string | number;
+}
+
+export interface FilingShare {
+    seen: (string | number)[];
+    changed: (rows: ProjectRecipient[]) => void;
+}
+
 export interface Project extends TrackerFacts {
+    shared_with?: ProjectRecipient[];
     id: string;
     num: number;
     state: "open" | "closed";

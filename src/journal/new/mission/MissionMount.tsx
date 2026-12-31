@@ -36,7 +36,7 @@ export function MissionMount({
 }: {
     client: MatronJournalClient;
     detail: MissionDetail;
-    project?: Pick<Project, "num" | "title"> | null;
+    project?: Pick<Project, "num" | "title" | "shared_with"> | null;
     /** Every known project: the move choices are its open ones. Undefined without projects. */
     projects?: Project[];
     onBack: () => void;
@@ -44,6 +44,8 @@ export function MissionMount({
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
+    const { projectShareEnabled } = client.getSnapshot();
+    const recipients = projects?.find((row) => row.id === mission.project_id)?.shared_with ?? project?.shared_with;
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],
@@ -83,7 +85,26 @@ export function MissionMount({
                 onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
                 moveTargets={projects ? moveTargets(projects) : []}
                 onEditFacts={(fields) => client.setMissionFacts(mission.id, fields)}
-                onMove={projects ? (projectId) => client.moveTrackerMission(mission.id, projectId) : undefined}
+                projectRecipients={recipients}
+                onKeepOut={
+                    projectShareEnabled || mission.kept_out || !!recipients?.length
+                        ? async (keptOut, filing) => {
+                              const error = await client.keepMissionOut(mission.id, keptOut, filing);
+                              if (error === null || (keptOut && error))
+                                  setNotice({
+                                      failed: !!error,
+                                      message:
+                                          error ??
+                                          (keptOut ? "Kept out of project sharing" : "Included in project sharing"),
+                                  });
+                              return error;
+                          }
+                        : undefined
+                }
+                onRefreshProjects={() => void client.loadProjects()}
+                onMove={
+                    projects ? (projectId, share) => client.moveTrackerMission(mission.id, projectId, share) : undefined
+                }
                 onClose={(summary) => client.closeTrackerMission(mission.id, summary)}
                 onCopyLink={onCopyLink}
                 loadClosedItems={(cursor) => client.fetchMissionClosedItems(mission, cursor)}

@@ -41,7 +41,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
     {
         key: "newChats",
         label: "New chats",
-        keywords: "default effort default model offer to move pins to a new session",
+        keywords: "default effort default model offer to move pins to a new session remember my last choices",
     },
     { key: "boxes", label: "Boxes", keywords: "box defaults agent model effort claude codex" },
     {

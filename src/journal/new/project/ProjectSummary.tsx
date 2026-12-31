@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState } from "react";
 
 import { dateTimeFormat, formatShortDate } from "../../date-format";
-import { ErrorView } from "../../error-view";
+import type { MatronJournalClient } from "../../client";
 import { ChevronRightIcon, ConversationsIcon, DecisionsIcon, FileIcon, ImageFileIcon, ProjectsIcon } from "../../icons";
 import { MarkdownBody } from "../../markdown";
 import { snippetText } from "../../plain-text";
@@ -19,12 +19,14 @@ import { HEALTH_LABELS, missionHealth, fixedWhen, prLinks, splitStatus, withoutP
 import { shortAge } from "../page/parts";
 import type { useWaitingCard } from "../page/waiting";
 import { FileTile } from "./FileTile";
+import { ProjectNext } from "./ProjectNext";
 import { decisionWord, missionName, missionNow, sortMissions } from "./model";
 
 export interface ProjectSummaryProps {
     detail: ProjectDetail;
     next?: string | null;
     retryNext?: () => void;
+    suggestionsClient?: MatronJournalClient;
     waiting?: ReturnType<typeof useWaitingCard>;
     allWaiting?: boolean;
     onToggleWaiting?: () => void;
@@ -250,11 +252,13 @@ export function ProjectSummary(props: ProjectSummaryProps): React.ReactElement {
                             )}
                         </section>
                     )}
-                    {open && (retryNext || next?.trim()) && (
-                        <section className="mn_BriefSection mn_PjNext">
-                            <BriefSection title="Next" />
-                            {retryNext ? <ErrorView retry={retryNext} /> : <p>{next?.trim()}</p>}
-                        </section>
+                    {open && (
+                        <ProjectNext
+                            client={props.suggestionsClient}
+                            projectId={project.id}
+                            next={next}
+                            retryNext={retryNext}
+                        />
                     )}
                 </div>
             )}

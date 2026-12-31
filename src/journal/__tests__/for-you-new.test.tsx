@@ -786,3 +786,33 @@ describe("For you row order in the new look", () => {
         expect(shownNums()).toEqual([1, 3, 2]);
     });
 });
+
+it("names Accept and Decline with their project offer headlines", () => {
+    const offer = fixtureScreen(ITEMS, state("list")).items[0];
+    const titles = [
+        "Sam wants to share the whole project “Release checklist” with you.",
+        "Priya wants to share the whole project “Visual refresh” with you.",
+    ];
+    renderState("list", {
+        items: titles.map((title, index) => ({
+            ...offer,
+            title,
+            num: index + 1,
+            kind: "approval",
+            needsYou: true,
+            projectShare: true,
+            consentAnswers: ["Accept", "Decline"],
+        })),
+        initialTab: "needs-you",
+        initialQuery: "",
+        selectedNum: null,
+    });
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>(".mn_FyPeopleCardActions button")];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Accept", "Decline", "Accept", "Decline"]);
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(
+        rows().flatMap((row) => {
+            const headline = row.querySelector(".mn_FyRow_title")?.textContent?.trim();
+            return [`Accept: ${headline}`, `Decline: ${headline}`];
+        }),
+    );
+});

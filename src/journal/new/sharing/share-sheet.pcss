@@ -43,6 +43,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 [data-look="new"] .mn_ShareHead h2 {
     flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: var(--matron-type-bar);
     font-weight: var(--matron-weight-semibold);
@@ -378,4 +380,24 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 }
 [data-look="new"] .mn_ShareSheet:has(.mn_ShareDanger) .mn_ShareFoot {
     flex-direction: row;
+}
+
+[data-look="new"] .mn_ShareWarning p + p {
+    margin-top: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_ProjectSharedList header {
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mn_ShareManageButton {
+    position: relative;
+}
+
+[data-look="new"] .mn_ShareManageButton::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: var(--matron-height-glass);
+    content: "";
+    translate: 0 -50%;
 }

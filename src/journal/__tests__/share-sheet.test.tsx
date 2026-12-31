@@ -279,6 +279,19 @@ it("keeps access unchanged when a sharing mutation is unavailable", async () => 
     expect(container.textContent).toContain("Viewer · Active");
 });
 
+it("says why work from a private computer can't be handed over", async () => {
+    jest.spyOn(client, "changeMissionShare").mockRejectedValue(
+        new JournalApiError("Refused", 409, "conflict", undefined, { blocked_by: "private_mission" }),
+    );
+    await render();
+    await more();
+    await click("Editor");
+    expect(container.querySelector("[role=alert]")?.textContent).toContain(
+        "from a private computer, so it stays with you",
+    );
+    expect(container.textContent).toContain("Viewer · Active");
+});
+
 it.each(["active", "awaiting_user"])(
     "session %s removal describes the actual scope and uses the share ID",
     async (state) => {
@@ -422,7 +435,7 @@ it("can decline an ownership raise still awaiting the owner's approval without r
     expect(container.textContent).toContain("Viewer · Active; Ownership transfer awaiting approval");
     await more();
     await click("Decline request");
-    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "decline" });
+    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "decline", level: "owner" });
     expect(container.textContent).toContain("Viewer · Active");
     expect(container.textContent).not.toContain("Ownership transfer");
 });
@@ -544,4 +557,152 @@ it("blocks stale list actions during a live read and after its failure", async (
     const retry = document.querySelector<HTMLButtonElement>("[role=dialog] [role=alert] button")!;
     await act(async () => retry.click());
     expect(submit.disabled).toBe(false);
+});
+
+it("previews future project access and disables contacts on another server", async () => {
+    const preview = { missions: 12, finished: 5, kept_out: 2, private_items: 3 };
+    jest.spyOn(client, "projectShares").mockResolvedValue({ grants: [], preview });
+    jest.spyOn(client, "listContacts").mockResolvedValue([
+        { id: "ct_sam", address: "sam", peer_user: "sam", display_name: "Sam", state: "active" },
+        { id: "ct_priya", address: "priya@example.com", peer_user: "priya", state: "active" },
+    ]);
+    const offer = jest.spyOn(client, "shareSubject").mockResolvedValue({ ...grant, subject_kind: "project" });
+    await act(async () => root.render(<ShareSurface client={client} kind="project" id="fixture" projectShare />));
+    await click("Share");
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const people = [...dialog.querySelectorAll<HTMLButtonElement>(".mn_SharePerson")];
+    expect(people.find((person) => person.textContent?.includes("priya"))?.disabled).toBe(true);
+    await act(async () => people.find((person) => person.textContent?.includes("Sam"))!.click());
+    expect(dialog.querySelector("strong")?.textContent).toBe(
+        "Anything you or Claude add to this project later is shared too, without asking you again.",
+    );
+    expect(dialog.textContent).toContain("12 now, 5 of them finished");
+    expect(dialog.textContent).toContain("2 missions that are kept out");
+    expect(dialog.textContent).not.toContain("3 private items");
+    await click("Editor");
+    await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Share")!.click());
+    expect(offer).toHaveBeenCalledWith("project", "fixture", { contact: "ct_sam", level: "contribute" });
+    expect(container.textContent).toContain("Sent. Waiting for Sam to accept.");
+});
+
+it("changes and stops a project grant on the project route", async () => {
+    const read = jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [{ ...grant, subject_kind: "project" }],
+        preview: { missions: 0, finished: 0 },
+    });
+    const change = jest.spyOn(client, "changeMissionShare").mockResolvedValue(grant);
+    const stop = jest.spyOn(client, "removeMissionShare").mockImplementation(async () => {
+        read.mockResolvedValue({ grants: [], preview: { missions: 0, finished: 0 } });
+    });
+    await act(async () =>
+        root.render(<ShareSurface client={client} kind="project" id="fixture" projectShare="manage" />),
+    );
+    await more();
+    await click("Editor");
+    expect(change).toHaveBeenCalledWith("fixture", grant.id, "contribute", "project");
+    await more();
+    await click("Stop sharing");
+    expect(document.body.textContent).toContain("They lose this project now.");
+    await click("Stop sharing");
+    expect(stop).toHaveBeenCalledWith("fixture", grant.id, "project");
+    expect(document.body.textContent).toContain("Not shared");
+});
+
+const projectSheet = async (projectShare?: "manage" | "pick", transfer?: boolean) =>
+    act(async () =>
+        root.render(
+            <ShareSurface
+                client={client}
+                kind="project"
+                id="fixture"
+                projectShare={projectShare}
+                transfer={transfer}
+                projectMissionIds={["ms_fixture"]}
+            />,
+        ),
+    );
+
+it("dismisses a project picker when capability is lost", async () => {
+    jest.spyOn(client, "projectShares").mockResolvedValue({ grants: [], preview: { missions: 0, finished: 0 } });
+    await projectSheet("pick");
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await projectSheet();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("ignores an overlap count from a cancelled recipient confirmation and restores focus", async () => {
+    const sam = {
+        ...grant,
+        id: "gr_sam",
+        contact_id: "ct_sam",
+        subject_kind: "project" as const,
+        grantee: { name: "Sam" },
+    };
+    jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [{ ...grant, subject_kind: "project" }, sam],
+        preview: { missions: 1, finished: 0 },
+    });
+    let finish!: (grants: Grant[]) => void;
+    jest.spyOn(client, "listGrants")
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+        .mockResolvedValue([]);
+    await projectSheet("manage");
+    await more();
+    await click("Stop sharing");
+    await click("Cancel");
+    const focus = document.activeElement?.getAttribute("aria-label");
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="More for Sam"]')!.click());
+    await click("Stop sharing");
+    await act(async () => finish([{ ...grant, subject_id: "ms_fixture" }]));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Any missions");
+    expect(focus).toBe("More for alice");
+});
+
+it("disables sharing a private project and transfer to an active recipient", async () => {
+    const eligible = jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [],
+        preview: { missions: 0, finished: 0, can_share: false, reason: "private_box" },
+    });
+    await projectSheet("pick");
+    const person = () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!;
+    expect(person().disabled).toBe(true);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toMatch(/private computer/i);
+    eligible.mockResolvedValue({
+        grants: [{ ...grant, contact_id: "ct_bob", subject_kind: "project" }],
+        preview: { missions: 0, finished: 0, blocked_owner_ids: ["ct_bob"] },
+    });
+    await projectSheet("pick", true);
+    expect(person().disabled).toBe(true);
+});
+
+it("does not refresh owner reads for incoming shared mission updates", async () => {
+    const projects = jest
+        .spyOn(client, "projectShares")
+        .mockResolvedValue({ grants: [], preview: { missions: 0, finished: 0 } });
+    await projectSheet("pick");
+    projects.mockClear();
+    const contacts = jest.mocked(client.listContacts).mockClear();
+    await act(async () => receive({ kind: "shared", event: "mission_updated", mission_id: "ms_sample" }));
+    expect(projects).not.toHaveBeenCalled();
+    expect(contacts).not.toHaveBeenCalled();
+});
+
+it("explains why a closed project cannot offer Editor and still allows lowering access", async () => {
+    const bob = { ...grant, id: "gr_bob", grantee: { name: "bob" }, level: "contribute" } as const;
+    jest.spyOn(client, "projectShares").mockResolvedValue({
+        grants: [
+            { ...grant, subject_kind: "project" },
+            { ...bob, subject_kind: "project" },
+        ],
+        preview: { missions: 0, finished: 0, can_share: false, reason: "closed" },
+    });
+    const change = jest.spyOn(client, "changeMissionShare").mockResolvedValue(grant);
+    await projectSheet("manage");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This project is closed.");
+    await more();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Editor");
+    await more();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="More for bob"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitemradio"]')!.click());
+    expect(change).toHaveBeenCalledWith("fixture", bob.id, "read", "project");
 });

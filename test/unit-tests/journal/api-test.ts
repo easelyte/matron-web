@@ -1164,7 +1164,7 @@ describe("JournalApi project filing", () => {
         expect(sent().body).toEqual({ title: "Launch" });
     });
 
-    it("merges a project into another by POST /projects/:id/merge with only `into`", async () => {
+    it("merges by POST /projects/:id/merge with optional recipient confirmation", async () => {
         fetchMock.mockResolvedValue(jsonResponse({ project: { id: "pj_2" }, merged: { id: "pj_1" } }));
         const api = new JournalApi("https://journal.example", "token");
 
@@ -1174,6 +1174,11 @@ describe("JournalApi project filing", () => {
         expect(url).toBe("https://journal.example/projects/pj_1/merge");
         expect(init.method).toBe("POST");
         expect(body).toEqual({ into: "pj_2" });
+
+        fetchMock.mockClear();
+        await api.mergeProject("pj_1", "pj_2", true, ["ct_bob", 5]);
+
+        expect(sent().body).toEqual({ into: "pj_2", confirm_shared: true, shared_seen: ["ct_bob", 5] });
     });
 
     it("moves a mission by PATCHing its project", async () => {

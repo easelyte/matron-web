@@ -147,6 +147,18 @@ describe("Settings in the new look", () => {
         expect(toggle().getAttribute("aria-checked")).toBe("false");
     });
 
+    it("finds the last choices switch in New chats and persists an opt-in", async () => {
+        await openSettings();
+        await search("remember my last choices");
+        expect(sheet().querySelectorAll(".mn_SetNav_item")).toHaveLength(1);
+        await act(async () => navItem("newChats").click());
+        const toggle = sheet().querySelector<HTMLButtonElement>('[data-setting="remember-last-choices"]')!;
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle.click());
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        expect(localStorage.getItem("matron.lastChoices:https%3A%2F%2Fchat.example:2")).toBe("true");
+    });
+
     it("opens the dialog in the new look on Account, with every group in the side list", async () => {
         await openSettings();
 
