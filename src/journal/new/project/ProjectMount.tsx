@@ -75,7 +75,7 @@ export function ProjectMount({
     const navigation = useContext(MoreNavigationContext);
     const [transfer, setTransfer] = useState<string>();
     const [share, setShare] = useState<{ id: string; mode: "manage" | "pick" }>();
-    const { projectShareEnabled, conversations, agents } = client.getSnapshot();
+    const { projectShareEnabled, conversations, agents, features } = client.getSnapshot();
     const projectSharing =
         !!projectShareEnabled || !!project.shared_with?.length || (share?.id === id && share.mode === "manage");
     const shareStatus = useDeferredStatus(ShareSurface);
@@ -237,7 +237,8 @@ export function ProjectMount({
             onAddMission={(missionId, share) => client.moveTrackerMission(missionId, id, share)}
             onEditFacts={(fields) => client.setProjectFacts(id, fields)}
             onEditStatus={(status) => client.setProjectStatus(id, status)}
-            onRename={(title) => client.renameTrackerProject(id, title)}
+            onRename={(title, look) => client.renameTrackerProject(id, title, look)}
+            looks={features?.project_emoji_v1 === true}
             onMerge={(intoId, confirmShared, filing) => client.mergeTrackerProject(id, intoId, confirmShared, filing)}
             onCloseProject={(summary) => client.closeTrackerProject(id, summary)}
             onAskCoordinator={() => client.askCoordinatorAboutProject(project.title)}

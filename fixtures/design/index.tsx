@@ -107,6 +107,7 @@ import {
     ROW_STUDY_SELECTED,
 } from "./chats-demo";
 import { mockIntegrations } from "./integrations";
+import { dressProject, dressProjects, nameChats } from "./looks";
 import { coordinatorRequestsFixture } from "./coordinator-requests";
 import {
     COMMENT_REFS,
@@ -283,6 +284,8 @@ const theme = params.get("theme") === "dark" ? "dark" : "light";
 const requestedLook = params.get("look") ?? (params.has("gallery") && approvalSetupMode ? "new" : "current");
 const look = requestedLook === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
+/** `&looks=1`: chats and projects with the user's own names, icons and colours (looks.ts). */
+const looks = params.get("looks");
 setTheme(theme);
 // Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
 document.documentElement.setAttribute("data-harness-look", look);
@@ -1279,6 +1282,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
                 trackerItem: { item, comments: [] },
             });
         };
+    if (looks === "1") shares.forEach(({ owner_project }) => dressProject(owner_project));
+    if (looks) dressProjects(state, timeline, looks, params.get("directory") === "1");
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
@@ -3130,6 +3135,7 @@ function mountChats(): void {
                   ),
         );
     }
+    if (looks) nameChats(client, state, looks);
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-portal")) {
         const record = (action: string): void => {

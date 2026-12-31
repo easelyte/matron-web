@@ -245,6 +245,8 @@ jobs:
             - run: pnpm design:mission-track --strict
             - run: pnpm design:project-page --strict
             - run: pnpm design:header-baselines --strict
+            # A project's emoji and colour, a chat's name and icon: measured against the same screens bare.
+            - run: pnpm design:names-and-icons
             - run: pnpm design:sharing --strict
             - run: pnpm design:share-sheet
             # The production build: the manifest makes the app installable (Chrome's own verdict plus

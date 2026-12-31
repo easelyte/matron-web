@@ -105,22 +105,27 @@ export function ChatAvatar({
     peopleRoom = false,
     coordinator = false,
     running = false,
+    icon,
 }: {
     client?: MatronJournalClient;
+    /** The emoji the user gave the chat, in place of any picture. */
+    icon?: string;
     boxAvatar?: string | null;
     room?: boolean;
     peopleRoom?: boolean;
     coordinator?: boolean;
     running?: boolean;
 }): React.ReactElement | null {
-    if (!coordinator && !room && !boxAvatar) return null;
+    if (!coordinator && !room && !boxAvatar && !icon) return null;
     return (
         <span
-            className={`mn_ChatAvatar${coordinator ? " mn_CoordinatorAvatar" : ""}${room ? " mn_ChatAvatar_room" : ""}${running ? " mn_RunRing" : ""}`}
+            className={`mn_ChatAvatar${coordinator ? " mn_CoordinatorAvatar" : ""}${room && !icon ? " mn_ChatAvatar_room" : ""}${running ? " mn_RunRing" : ""}`}
             aria-hidden="true"
         >
             {coordinator ? (
                 <CoordinatorAvatar client={client} fallback={CoordinatorIcon} />
+            ) : icon ? (
+                <span className="mn_OwnIcon">{icon}</span>
             ) : room ? (
                 <PrototypeIcon name={peopleRoom ? "users" : "agentRoom"} />
             ) : (

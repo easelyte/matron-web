@@ -12,12 +12,6 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mn_Field_input.mn_Field_input_line {
-    min-height: 0;
-    height: var(--matron-height-field);
-    resize: none;
-}
-
 [data-look="new"] :is(.mn_PjSummaryHost .mn_Page, .mn_FootPanel .mn_PjFiles) {
     --project-rule: color-mix(in srgb, var(--matron-text-primary) 10%, transparent);
     --project-control: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
@@ -672,4 +666,23 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mn_NewProjectMission .mn_Field_input {
         min-height: 44px;
     }
+}
+
+/* The project's emoji on its colour, as tall as the title's line. */
+[data-look="new"] .mn_PageTitle > .mn_PjTile {
+    display: inline-grid;
+    place-items: center;
+    width: 1lh;
+    height: 1lh;
+    margin-inline-end: var(--matron-space-3);
+    border-radius: var(--matron-radius-chip);
+    background: var(--mn-pending-project-tint, var(--matron-surface-sunken));
+    color: var(--mn-pending-project-ink, var(--matron-text-tertiary));
+    font-size: inherit;
+    vertical-align: bottom;
+}
+
+[data-look="new"] .mn_PjTile > svg {
+    width: 1em;
+    height: 1em;
 }

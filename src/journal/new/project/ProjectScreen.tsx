@@ -24,6 +24,7 @@ import type {
     FilingShare,
     Mission,
     Project,
+    ProjectLook,
     ProjectRecipient,
     ProjectSection,
     TimelineProjectSummary,
@@ -31,7 +32,7 @@ import type {
 import { mergeTargets } from "../../tracker/ProjectFiling";
 import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
-import type { DeferredStatus } from "../../lazy";
+import { deferred, type DeferredStatus } from "../../lazy";
 import type { Feedback } from "../../feedback";
 import { FactsSheet, type SaveFacts } from "../page/FactsSheet";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
@@ -41,6 +42,12 @@ import { addableMissions } from "./model";
 import "../legacy-palette.pcss";
 import "./project.pcss";
 import { ProjectSummary, type ProjectSummaryProps } from "./ProjectSummary";
+
+const ProjectLookFields = deferred(
+    () => import("./ProjectLookFields").then((module) => module.ProjectLookFields),
+    (_props, failed, retry) => (failed ? <ErrorView retry={retry} /> : null),
+    false,
+);
 
 export interface ProjectScreenProps extends Omit<
     ProjectSummaryProps,
@@ -67,7 +74,10 @@ export interface ProjectScreenProps extends Omit<
     onAddMission?: (missionId: string, share?: FilingShare) => Promise<string | null>;
     onEditFacts?: SaveFacts;
     onEditStatus?: (status: string) => Promise<string | null>;
-    onRename?: (title: string) => Promise<string | null>;
+    /** `look` only when it changed. */
+    onRename?: (title: string, look?: ProjectLook) => Promise<string | null>;
+    /** The journal keeps an emoji and a colour for a project. */
+    looks?: boolean;
     onMerge?: (intoId: string, confirmShared?: boolean, share?: FilingShare) => Promise<string | null>;
     onCloseProject?: (summary: string) => Promise<string | null>;
     /** Resolves false when the request could not be sent. */
@@ -101,6 +111,8 @@ function ActionSheet({
     const liveStatus = project.status ?? "";
     const statusAt = project.status_updated_at;
     const [statusBase, setStatusBase] = useState({ text: liveStatus, at: statusAt });
+    const wasLook = { emoji: project.emoji ?? "", colour: project.colour ?? null };
+    const [look, setLook] = useState(wasLook);
     const [chat, setChat] = useState("");
     const request = useRef<{ title: string; chat: string; key: string } | undefined>(undefined);
     const [target, setTarget] = useState<Project | null>(null);
@@ -359,13 +371,14 @@ function ActionSheet({
     }
     const trimmed = text.trim();
     const length = trimmed.length;
+    const relooked = look.emoji !== wasLook.emoji || look.colour !== wasLook.colour;
     const valid =
         kind === "close" ||
         (!!length &&
             (rename
-                ? trimmed !== project.title
+                ? trimmed !== project.title || relooked
                 : !closed && length <= 600 && trimmed !== statusBase.text.trim() && trimmed !== liveStatus.trim()));
-    const save = () => void run(() => submit(trimmed));
+    const save = () => void run(() => (rename && relooked ? props.onRename!(trimmed, look) : submit(trimmed)));
     const input = {
         className: rename ? "mn_Field_input mn_Field_input_line" : "mn_Field_input",
         value: text,
@@ -432,6 +445,7 @@ function ActionSheet({
                     <textarea {...input} placeholder={editing ? undefined : "How it went"} />
                 )}
             </label>
+            {rename && props.looks && <ProjectLookFields look={look} disabled={busy} onChange={setLook} />}
             {editing && length >= 540 && <p className="mn_BriefEmpty">{length} / 600</p>}
             {errorLine}
         </Sheet>
@@ -586,6 +600,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     </DetailBack>
                     <TrackerHeadArrows />
                     <h1 className="mn_PageTitle" title={project.title} ref={title} tabIndex={-1}>
+                        {(project.emoji || project.colour) && (
+                            <span className="mn_PjTile" data-project-colour={project.colour} aria-hidden="true">
+                                {project.emoji || <ProjectsIcon />}
+                            </span>
+                        )}
                         {project.title}
                     </h1>
                     {!open && <span className="mn_PjClosed">Closed</span>}

@@ -35,6 +35,7 @@ import type {
     SharedMission,
     TimelineFinishedPage,
     TimelineListRow,
+    ProjectLook,
     TimelineMedia,
     TimelineStory,
     TimelineWeek,
@@ -192,17 +193,31 @@ const ListIcon = (): React.ReactElement => (
 
 function Media({
     media,
+    look,
     mediaUrl,
 }: {
     media: TimelineMedia | null;
+    /** The project's emoji and colour, for a tile without a picture. */
+    look: ProjectLook;
     mediaUrl?: (blobId: string) => Promise<string>;
 }): React.ReactElement {
     const art = useRef<HTMLSpanElement>(null);
     const picture = media && isPicture(media.content_type);
     const src = useLazyMediaUrl(art, media && picture ? media.blob_id : null, mediaUrl);
     return (
-        <span ref={art} className={`mn_PxArt${src ? "" : " mn_PxArt_empty"}`} aria-hidden="true">
-            {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <ProjectsIcon />}
+        <span
+            ref={art}
+            className={`mn_PxArt${src ? "" : " mn_PxArt_empty"}`}
+            data-project-colour={(!src && look.colour) || undefined}
+            aria-hidden="true"
+        >
+            {src ? (
+                <img src={src} alt="" loading="lazy" decoding="async" />
+            ) : look.emoji ? (
+                <span className="mn_PxArt_emoji">{look.emoji}</span>
+            ) : (
+                <ProjectsIcon />
+            )}
             {media && !picture && media.name ? <span className="mn_PxArt_name">{media.name}</span> : null}
         </span>
     );
@@ -229,6 +244,7 @@ function Marks({ marks }: { marks: TimelineStory["marks"] }): React.ReactElement
 function ProjectCard({
     title,
     media,
+    look,
     view,
     mediaUrl,
     onOpen,
@@ -236,6 +252,7 @@ function ProjectCard({
 }: {
     title: string;
     media: TimelineMedia | null;
+    look: ProjectLook;
     view: ProjectsView;
     mediaUrl?: (blobId: string) => Promise<string>;
     onOpen: () => void;
@@ -243,7 +260,7 @@ function ProjectCard({
 }): React.ReactElement {
     return (
         <button type="button" className={view === "tiles" ? "mn_PxCard" : "mn_PxRow"} onClick={onOpen}>
-            <Media media={media} mediaUrl={mediaUrl} />
+            <Media media={media} look={look} mediaUrl={mediaUrl} />
             <span className="mn_PxCard_body">
                 <span className="mn_PxCard_title">{title}</span>
                 {children}
@@ -416,6 +433,7 @@ function AllProjects({
                             title={project.title}
                             view={view}
                             media={mediaByProject.get(project.num) ?? null}
+                            look={project}
                             mediaUrl={mediaUrl}
                             onOpen={() => onOpenProject(project.num)}
                         >
@@ -495,6 +513,7 @@ function SharedCard({
         <ProjectCard
             title={group.project.title}
             media={group.project.media}
+            look={group.project}
             view={view}
             mediaUrl={mediaUrl}
             onOpen={() => onOpen?.(group.key)}
@@ -1085,6 +1104,7 @@ export function ProjectsScreen(props: ProjectsScreenAllProps): React.ReactElemen
                                     key={story.project.id}
                                     title={story.title?.trim() || story.project.title}
                                     media={story.media}
+                                    look={story.project}
                                     view={view}
                                     mediaUrl={mediaUrl}
                                     onOpen={() => onOpenProject(story.project.num)}

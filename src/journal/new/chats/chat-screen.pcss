@@ -124,6 +124,11 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-size-glyph);
 }
 
+/* A phone shows the chat's own icon before its title, not in a circle. */
+[data-look="new"] .mj_ChatHeader:not(.mj_SubChatHeader) .mj_HeaderTitleGlyph {
+    margin-inline-end: var(--matron-space-3);
+}
+
 /* The text block: the title (and the mission chip beside it) over the meta line, 4px apart, as
    tall as the 36px avatar. */
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleCluster {

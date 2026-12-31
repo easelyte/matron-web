@@ -28,7 +28,7 @@ const MissionDocuments = lazy(() => import("../docs/MissionDocuments"));
 
 export function MissionMount({
     client,
-    detail,
+    detail: read,
     project,
     projects,
     onBack,
@@ -44,7 +44,22 @@ export function MissionMount({
     onOpenProject?: (num: number) => void;
     now?: number;
 }): React.ReactElement {
-    const { mission } = detail;
+    const { mission } = read;
+    const names = useSyncExternalStore(client.subscribe, () => client.getSnapshot().chatLabels);
+    // Its chats as the user named them.
+    const detail = useMemo(
+        () =>
+            names?.size
+                ? {
+                      ...read,
+                      conversations: read.conversations.map((chat) => ({
+                          ...chat,
+                          auto_title: names.get(chat.id)?.label || chat.auto_title,
+                      })),
+                  }
+                : read,
+        [read, names],
+    );
     const { projectShareEnabled } = client.getSnapshot();
     const listed = projects?.find((row) => row.id === mission.project_id);
     // A listed project with no one on it is not shared, whatever an older read of this page said.

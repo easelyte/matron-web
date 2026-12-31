@@ -914,3 +914,54 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
 }
+
+/* A sheet's labelled field and its error line. */
+
+[data-look="new"] .mn_Field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Field + .mn_Field {
+    margin-block-start: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_Field_label {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Field_input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--matron-height-page-textarea);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    resize: vertical;
+}
+
+[data-look="new"] .mn_Field_input.mn_Field_input_line {
+    min-height: 0;
+    height: var(--matron-height-field);
+    resize: none;
+}
+
+[data-look="new"] .mn_SheetError {
+    margin: var(--matron-space-4) 0 0;
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+}
+
+/* Under 600: 16 or more, or iOS zooms the page when one takes focus. The sheets are portalled out
+   of the page, so the window's width decides. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_Field_input {
+        font-size: var(--matron-type-bar);
+    }
+}

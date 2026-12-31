@@ -59,13 +59,13 @@ import {
     triggerWords,
 } from "../../routines";
 import { displayTitle } from "../../SessionTag";
-import { type ClientState, type Conversation, conversationTitle } from "../../types";
+import type { ClientState, Conversation } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, SearchCapsule } from "../primitives/primitives";
 import { CoordinatorAvatar } from "../../CoordinatorAvatar";
 import { CoordinatorIcon } from "../shell/rail-icons";
-import { isSingleEmoji, PIN_EMOJI_GROUPS } from "./pin-emoji";
+import { EmojiPicker } from "./EmojiPicker";
 import "./coordinator-sheets.pcss";
 
 // ── Frame ─────────────────────────────────────────────────────────────────────────────────────
@@ -984,20 +984,24 @@ function PinEditSheetNew({
 }): React.ReactElement {
     const existing = state.journalPins?.find((pin) => pin.convo_id === convoId);
     const conversation = state.conversations.find((candidate) => candidate.id === convoId);
-    const [label, setLabel] = useState(
-        () => existing?.label ?? pinLabelFromTitle(conversation ? conversationTitle(conversation) : ""),
-    );
-    const [emoji, setEmoji] = useState(() => existing?.emoji ?? "");
+    // A pin shows the chat's own name where the journal has those, and the start of its title without one.
+    const optional = conversation?.own_name !== undefined;
+    const suggested = pinLabelFromTitle(conversation?.title.trim() || convoId);
+    const [label, setLabel] = useState(() => (optional ? conversation.own_name! : (existing?.label ?? suggested)));
+    const [emoji, setEmoji] = useState(() => conversation?.own_icon ?? existing?.emoji ?? "");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string>();
     const mountedRef = useSheetLifecycle(onClose);
     const trimmed = clampPinLabel(label);
+    const shown = trimmed || (optional ? suggested : "?");
 
     const save = async (): Promise<void> => {
-        if (saving || !trimmed) return;
+        if (saving || (!trimmed && !optional)) return;
         setSaving(true);
         setError(undefined);
-        const failure = await client.savePin(convoId, { label: trimmed, emoji: emoji.trim() });
+        let failure = await client.savePin(convoId, { label: trimmed || suggested, emoji: emoji.trim() });
+        // The journal takes no pin without a label, and keeps what it gets as the chat's name.
+        if (!failure && !trimmed) failure = await client.saveChatLabel(convoId, { label: "" });
         if (!mountedRef.current) return;
         setSaving(false);
         if (failure) setError(failure);
@@ -1018,7 +1022,7 @@ function PinEditSheetNew({
                     type="submit"
                     className="mj_UploadConfirm_send mn_PinSheet_save"
                     data-action="save-pin"
-                    disabled={saving || !trimmed}
+                    disabled={saving || (!trimmed && !optional)}
                 >
                     {existing ? "Save" : "Pin"}
                 </button>
@@ -1027,7 +1031,7 @@ function PinEditSheetNew({
             <div>
                 <div className="mn_PinSheet_preview">
                     <span className="mn_PinSheet_glyph" data-emoji={Boolean(emoji)} aria-hidden="true">
-                        {pinGlyph({ label: trimmed || "?", emoji: emoji.trim() })}
+                        {pinGlyph({ label: shown, emoji: emoji.trim() })}
                     </span>
                     <label className="mn_PinSheet_srOnly" htmlFor="mj-pin-label">
                         Name
@@ -1037,7 +1041,7 @@ function PinEditSheetNew({
                         type="text"
                         value={label}
                         maxLength={PIN_LABEL_MAX}
-                        placeholder="Name"
+                        placeholder={optional ? "Automatic title" : "Name"}
                         data-autofocus
                         autoComplete="off"
                         onChange={(event) => setLabel(event.target.value)}
@@ -1047,168 +1051,17 @@ function PinEditSheetNew({
                     The name shows in place of the chat&apos;s title. With no emoji chosen, its first letter shows.
                 </p>
             </div>
-            <PinEmojiPicker emoji={emoji} letter={pinGlyph({ label: trimmed || "?", emoji: "" })} onPick={setEmoji} />
+            <EmojiPicker
+                emoji={emoji}
+                none={{ face: pinGlyph({ label: shown, emoji: "" }), label: "Use first letter" }}
+                onPick={setEmoji}
+            />
             {error && (
                 <p className="mj_UploadConfirm_error" role="alert">
                     {error}
                 </p>
             )}
         </DeviceSheet>
-    );
-}
-
-const FIRST_LETTER = ["", "Use first letter"] as const;
-const PIN_EMOJI = PIN_EMOJI_GROUPS.flatMap((group) => group.emoji);
-const PIN_EMOJI_BROWSE_GROUPS = PIN_EMOJI_GROUPS.map((group, index) =>
-    index === 0 ? { ...group, emoji: [FIRST_LETTER, ...group.emoji] } : group,
-);
-
-function pinEmojiKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
-    const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
-    const button = event.target as HTMLButtonElement;
-    const index = buttons.indexOf(button);
-    if (index < 0) return;
-
-    switch (event.key) {
-        case "Enter":
-            event.preventDefault();
-            button.click();
-            break;
-        case "ArrowLeft":
-        case "ArrowRight":
-            event.preventDefault();
-            buttons[index + (event.key === "ArrowLeft" ? -1 : 1)]?.focus();
-            break;
-        case "ArrowUp":
-        case "ArrowDown": {
-            event.preventDefault();
-            const up = event.key === "ArrowUp";
-            const candidates = buttons.filter((tile) =>
-                up ? tile.offsetTop < button.offsetTop : tile.offsetTop > button.offsetTop,
-            );
-            const rowTop = (up ? candidates.at(-1) : candidates[0])?.offsetTop;
-            const row = candidates.filter((tile) => tile.offsetTop === rowTop);
-            // A heading can leave a short row. Stay as close to the same column as possible.
-            row.reduce(
-                (nearest, tile) =>
-                    Math.abs(tile.offsetLeft - button.offsetLeft) < Math.abs(nearest.offsetLeft - button.offsetLeft)
-                        ? tile
-                        : nearest,
-                row[0],
-            )?.focus();
-            break;
-        }
-    }
-}
-
-function PinEmojiPicker({
-    emoji,
-    letter,
-    onPick,
-}: {
-    emoji: string;
-    letter: string;
-    onPick: (value: string) => void;
-}): React.ReactElement {
-    const [open, setOpen] = useState(true);
-    const [query, setQuery] = useState("");
-    const [active, setActive] = useState("");
-    const trigger = useRef<HTMLButtonElement>(null);
-    const grid = useRef<HTMLDivElement>(null);
-    const trimmed = query.trim();
-    const needle = trimmed.toLowerCase().replaceAll("\uFE0F", "");
-    const matches = trimmed
-        ? PIN_EMOJI.filter(([glyph, name]) => needle && (glyph.replaceAll("\uFE0F", "") + " " + name).includes(needle))
-        : [];
-    if (isSingleEmoji(trimmed) && !matches.some(([glyph]) => glyph.replaceAll("\uFE0F", "") === needle)) {
-        matches.unshift([trimmed, trimmed]);
-    }
-    const groups = trimmed ? [{ label: "", emoji: matches }] : PIN_EMOJI_BROWSE_GROUPS;
-    const tabStop = groups.some((group) => group.emoji.some(([glyph]) => glyph === active))
-        ? active
-        : groups[0].emoji[0]?.[0];
-    return (
-        <div
-            className="mn_PinPicker"
-            data-escape-local={open ? "" : undefined}
-            onKeyDownCapture={(event) => {
-                if (event.key === "Escape" && open) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setOpen(false);
-                    trigger.current?.focus();
-                }
-            }}
-        >
-            <div className="mn_PinPicker_tools">
-                <button ref={trigger} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-                    Emoji
-                </button>
-                {open && (
-                    <div
-                        className="mn_PinPicker_search"
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter") event.preventDefault();
-                            if (event.key !== "ArrowDown") return;
-                            const first = grid.current?.querySelector("button");
-                            if (!first) return;
-                            event.preventDefault();
-                            first.focus();
-                        }}
-                    >
-                        <SearchCapsule
-                            label="Search emoji"
-                            placeholder="Search"
-                            value={query}
-                            onChange={(value) => {
-                                setQuery(value);
-                                setActive("");
-                                if (grid.current) grid.current.scrollTop = 0;
-                            }}
-                        />
-                    </div>
-                )}
-            </div>
-            {open && (
-                <div
-                    className="mn_PinPicker_grid"
-                    ref={grid}
-                    role="group"
-                    aria-label="Emoji picker"
-                    onKeyDown={pinEmojiKeyDown}
-                >
-                    {groups.map((group) => (
-                        <React.Fragment key={group.label}>
-                            {group.label && <h3 className="mn_PinPicker_heading">{group.label}</h3>}
-                            {group.emoji.map(([glyph, name]) => (
-                                <button
-                                    key={glyph}
-                                    type="button"
-                                    aria-label={name}
-                                    title={name}
-                                    aria-pressed={emoji === glyph}
-                                    tabIndex={glyph === tabStop ? 0 : -1}
-                                    onFocus={() => setActive(glyph)}
-                                    onClick={() => onPick(glyph)}
-                                >
-                                    {glyph || letter}
-                                </button>
-                            ))}
-                        </React.Fragment>
-                    ))}
-                    {trimmed && matches.length === 0 && (
-                        <p className="mn_PinPicker_none" role="status">
-                            Nothing matches “{trimmed}”.
-                        </p>
-                    )}
-                </div>
-            )}
-            {!open && emoji && (
-                <button type="button" onClick={() => onPick("")}>
-                    Use first letter
-                </button>
-            )}
-        </div>
     );
 }
 

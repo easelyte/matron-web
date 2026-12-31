@@ -27,7 +27,14 @@ import { DetailBack } from "../new/shell/BackHistory";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import { useModalTabTrap } from "../use-focus-trap";
 import { useSidePanelEscape } from "../new/side-panel/use-side-panel";
-import { answerTo, type ChatTasksState, type Conversation, type TrackerItem, type TrackerItemCreate } from "../types";
+import {
+    answerTo,
+    type ChatTasksState,
+    type Conversation,
+    conversationTitle,
+    type TrackerItem,
+    type TrackerItemCreate,
+} from "../types";
 import { chatTaskSections } from "./chat-tasks";
 import { DetailVariantContext } from "./detail-variant";
 import { itemOriginTitle, kindLabel } from "./format";
@@ -192,7 +199,7 @@ export function ChatTasksPane({
     );
     const originTitles = useMemo(() => {
         const map = new Map<string, string>();
-        for (const convo of conversations) map.set(convo.id, convo.title.trim() || convo.id);
+        for (const convo of conversations) map.set(convo.id, conversationTitle(convo));
         return map;
     }, [conversations]);
     const originTitle = (item: TrackerItem): string =>

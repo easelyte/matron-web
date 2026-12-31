@@ -339,8 +339,13 @@ Please see LICENSE files in the repository root for full details.
     place-items: center;
     height: var(--matron-height-projects-art);
     overflow: hidden;
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-tertiary);
+    background: var(--mn-pending-project-tint, var(--matron-surface-sunken));
+    color: var(--mn-pending-project-ink, var(--matron-text-tertiary));
+}
+
+[data-look="new"] .mn_PxArt_emoji {
+    font-size: calc(var(--matron-type-page) * 2);
+    line-height: 1;
 }
 
 [data-look="new"] .mn_PxArt img {
@@ -440,6 +445,10 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-size-projects-thumbnail);
     border-radius: var(--matron-radius-row);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_PxRow .mn_PxArt_emoji {
+    font-size: calc(var(--matron-type-bar) * 2);
 }
 
 [data-look="new"] .mn_PxRow .mn_PxArt_name {
@@ -1025,4 +1034,47 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
         translate: -50% -50%;
     }
+}
+
+/*
+ * A project's eight colours: a tint for its tile and an ink for the icon on it. The token file has
+ * box hues but no project ones, so these wait here under pending names, mixed so that no two look
+ * alike and the icon keeps 3:1 on its tint. The project page and its sheet, in the same chunk, use
+ * them too.
+ */
+[data-look="new"] [data-project-colour] {
+    --mn-pending-project-ink: var(--matron-box-7);
+    --mn-pending-project-tint: color-mix(in srgb, var(--mn-pending-project-ink) 32%, var(--matron-surface-card));
+}
+
+[data-look="new"] [data-project-colour="red"] {
+    --mn-pending-project-ink: color-mix(in srgb, var(--matron-status-failed), var(--matron-status-needs-you) 20%);
+}
+
+[data-look="new"] [data-project-colour="orange"] {
+    --mn-pending-project-ink: color-mix(in srgb, var(--matron-status-failed), var(--matron-status-needs-you) 65%);
+}
+
+[data-look="new"] [data-project-colour="yellow"] {
+    --mn-pending-project-ink: var(--matron-box-2);
+}
+
+[data-look="new"] [data-project-colour="green"] {
+    --mn-pending-project-ink: var(--matron-box-1);
+}
+
+[data-look="new"] [data-project-colour="teal"] {
+    --mn-pending-project-ink: color-mix(in srgb, var(--matron-box-3), var(--matron-box-5) 20%);
+}
+
+[data-look="new"] [data-project-colour="blue"] {
+    --mn-pending-project-ink: var(--matron-box-5);
+}
+
+[data-look="new"] [data-project-colour="purple"] {
+    --mn-pending-project-ink: var(--matron-box-4);
+}
+
+[data-look="new"] [data-project-colour="pink"] {
+    --mn-pending-project-ink: var(--matron-box-6);
 }
