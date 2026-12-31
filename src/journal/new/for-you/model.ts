@@ -78,6 +78,8 @@ export interface ForYouItem {
     /** Shows the whole title, over as many lines as it takes: who would get a document must not be cut off. */
     wholeTitle?: boolean;
     projectShare?: boolean;
+    /** A share or hand-over ask: its row offers Decline beside Accept, as its card does. */
+    declinable?: boolean;
     shareCardId?: string;
     /** The chat that filed the item, when it can be opened from here: the row menu's "Go to chat". */
     ownerChat?: { id: string; title: string };
@@ -189,7 +191,7 @@ export function toRow(item: ForYouItem, now: number): ForYouRow {
         wholeTitle: item.wholeTitle,
         projectShare: item.projectShare,
         secondary:
-            button && (item.peopleCard || item.projectShare || button.label === SHARE_DOC)
+            button && (item.peopleCard || item.projectShare || item.declinable || button.label === SHARE_DOC)
                 ? [consentChoices(item)?.no].find((label) => label !== button.label)
                 : undefined,
         muted: !item.open || item.spare || item.answered === true,
@@ -319,5 +321,6 @@ export function fromTrackerItem(
         needsDetail: item.step_up === true || answers.multiSelect,
         consentAnswers: approval ? rowConsentAnswers(item) : undefined,
         ...(item.consent === "people_chat_card" && { peopleCard: true }),
+        ...((item.consent === "share" || item.consent === "handover") && { declinable: true }),
     };
 }

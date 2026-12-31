@@ -3846,11 +3846,11 @@ export class MatronJournalClient {
     // `itemId`/`missionId`: a number selects that row; `null` explicitly CLEARS that selection
     // (mutual exclusion — see openTrackerItem/openTrackerMission); `undefined` preserves the prev
     // selection. `null ?? prev` would resolve to prev, so the clear needs the explicit === null arm.
-    /** The grant of a shared project Projects should open when it next shows. */
-    public sharedProjectWanted: string | null = null;
+    /** The grant of a shared project or mission Projects should open when it next shows. */
+    public shareWanted: string | null = null;
 
-    public openSharedProject(grantId: string): void {
-        this.sharedProjectWanted = grantId;
+    public openShare(grantId: string): void {
+        this.shareWanted = grantId;
         this.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
     }
 
@@ -4001,14 +4001,17 @@ export class MatronJournalClient {
      * `matron://consent/<kind>/<id>` link; null when it is not there or the lookup fails. The
      * mirror is filed in the same conversation as its card, open or already decided.
      */
-    public async findConsentItem(convoId: string, consentUrl: string): Promise<number | null> {
-        return (await this.findConsentItemRow(convoId, consentUrl))?.num ?? null;
+    public async findConsentItem(convoId: string, consentUrl: string, since?: number): Promise<number | null> {
+        return (await this.findConsentItemRow(convoId, consentUrl, since))?.num ?? null;
     }
 
     /** The consent mirror item itself (its state says whether the ask is still open); null as above. */
-    public async findConsentItemRow(convoId: string, consentUrl: string): Promise<TrackerItem | null> {
+    public async findConsentItemRow(convoId: string, consentUrl: string, since = 0): Promise<TrackerItem | null> {
         const api = this.api;
         if (!api || !convoId || !consentUrl) return null;
+        // A share asked again files a new item under the same link: a card's own is the first one
+        // filed since the card.
+        let own: TrackerItem | null = null;
         try {
             let cursor: string | undefined;
             for (let page = 0; page < CONSENT_LOOKUP_PAGES; page++) {
@@ -4018,15 +4021,18 @@ export class MatronJournalClient {
                     limit: 500,
                     cursor,
                 });
-                const hit = items.find((item) => (item.links ?? []).some((link) => link?.url === consentUrl));
-                if (hit) return hit;
-                if (!next_cursor) return null;
+                for (const item of items) {
+                    if (!(item.links ?? []).some((link) => link?.url === consentUrl)) continue;
+                    if (!since) return item;
+                    if (item.created_at >= since && !(own && own.created_at <= item.created_at)) own = item;
+                }
+                if (!next_cursor) break;
                 cursor = next_cursor;
             }
         } catch {
             // An unreachable tracker reads as "not found": the card then says where to answer.
         }
-        return null;
+        return own;
     }
 
     /** One share of the user's (or with the user), for a card to show how it was answered. */
@@ -6974,6 +6980,11 @@ export class MatronJournalClient {
         // row leaves "Needs you" and the badge drops before the refetches below land.
         const { item: written, comment } = posted;
         if (written) this.applyWrittenItem(written, signal ? comment : undefined);
+        // Accepting a share on its item opens what was shared, as the card's button does.
+        if (body.action === "Accept" && written?.consent === "share" && getLook("projects") === "new") {
+            const grant = written.links?.[0]?.url.split("/").pop();
+            if (grant) this.openShare(grant);
+        }
         this.bumpTrackerItemRevision(written?.num ?? Number(String(id).replace(/^#/, "")));
         const refresh = async (): Promise<void> => {
             if (this.isSelectedTrackerItem(id)) await this.loadItem(id);

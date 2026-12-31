@@ -101,15 +101,15 @@ describe("parsePeopleCard for a hand-over", () => {
 
     it("words each side and names the subject", () => {
         const out = parsePeopleCard(handoverOut)!;
-        expect(out.label).toBe("Giving a project");
+        expect(out.label).toBe("Giving a mission");
         expect(out.person).toBe("bob");
-        expect(out.headline).toBe("Your assistant wants to give a project to bob");
-        expect(out.topicLabel).toBe("Project");
+        expect(out.headline).toBe("Your assistant wants to give a mission to bob");
+        expect(out.topicLabel).toBe("Mission");
         expect(out.topic).toBe("Docs site");
 
         const incoming = parsePeopleCard(handoverIn)!;
         expect(incoming.person).toBe("alice");
-        expect(incoming.headline).toBe("alice wants to give a project to you");
+        expect(incoming.headline).toBe("alice wants to give a mission to you");
 
         const project = parsePeopleCard(projectOut)!;
         expect(project.headline).toBe("Your assistant wants to give a project to bob");
@@ -202,9 +202,9 @@ describe("handoverPhase", () => {
 
     it("counts what crosses, leaving out zeros", () => {
         expect(handoverCountsText(parsePeopleCard(handoverOut)!.handover!)).toBe(
-            "1 project · 3 steps · 5 tasks · 9 comments · 2 files",
+            "1 mission · 3 steps · 5 tasks · 9 comments · 2 files",
         );
-        expect(handoverCountsText(parsePeopleCard(projectOut)!.handover!)).toBe("3 projects · 1 task");
+        expect(handoverCountsText(parsePeopleCard(projectOut)!.handover!)).toBe("3 missions · 1 task");
     });
 });
 
@@ -264,7 +264,7 @@ describe("hand-over card", () => {
 
         expect(container.querySelector(".mj_HandoverBrief")?.textContent).toContain("the export dialog");
         expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain(
-            "1 project · 3 steps · 5 tasks · 9 comments · 2 files",
+            "1 mission · 3 steps · 5 tasks · 9 comments · 2 files",
         );
         expect(boxes(container).map((box) => box.checked)).toEqual([true, true]);
         expect(container.textContent).toContain("palette.png");
@@ -437,7 +437,7 @@ describe("hand-over card", () => {
         const loadGrant = jest.fn().mockResolvedValue(grant({ id: "gr_8", direction: "in", state: "pending" }));
         const container = await render(handoverIn, { loadGrant, answerGrant });
 
-        expect(container.textContent).toContain("alice wants to give a project to you");
+        expect(container.textContent).toContain("alice wants to give a mission to you");
         expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain("You would get");
         expect(container.querySelector(".mj_HandoverCounts")?.textContent).toContain("2 files");
         expect(boxes(container)).toEqual([]);

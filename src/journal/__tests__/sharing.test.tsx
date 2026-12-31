@@ -223,7 +223,7 @@ it("offers to open an accepted project from its card", async () => {
     jest.spyOn(client, "getSnapshot").mockReturnValue({ ...client.getSnapshot(), projectShareEnabled: true });
     jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, subject_kind: "project" });
     jest.spyOn(client, "answerGrant").mockResolvedValue({ ...grant, subject_kind: "project", state: "active" });
-    const open = jest.spyOn(client, "openSharedProject").mockImplementation(() => undefined);
+    const open = jest.spyOn(client, "openShare").mockImplementation(() => undefined);
     await renderCard({
         ...event,
         payload: { ...event.payload, subject: { kind: "project", title: "Release checklist", num: 1 } },
@@ -258,4 +258,89 @@ it("says what a raise changes", async () => {
     expect(container.querySelector(".mn_SharingHeadline")?.textContent).toBe(
         "alice wants to share the whole project “Community orchard” with you. You’re a Viewer now. This makes you an Editor.",
     );
+});
+
+it("opens an accepted mission from its card", async () => {
+    setLook("projects", "new");
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, state: "active" });
+    const open = jest.spyOn(client, "openShare").mockImplementation(() => undefined);
+    await renderCard();
+    await click("Open mission");
+    expect(open).toHaveBeenCalledWith(grant.id);
+    localStorage.clear();
+});
+
+it("looks for the item filed for this card, not for an earlier share of the same thing", async () => {
+    jest.spyOn(client, "loadGrant").mockResolvedValue(grant);
+    await renderCard({
+        ...event,
+        ts: 5000,
+        payload: { ...event.payload, grant_id: grant.id },
+    });
+    expect(client.findConsentItemRow).toHaveBeenCalledWith(event.convo_id, expect.any(String), 5000);
+});
+
+it("keeps a settled card settled when the same share is asked again", async () => {
+    jest.mocked(client.findConsentItemRow).mockResolvedValue({
+        state: "closed",
+        resolution: "decided",
+        closed_at: 10_000,
+    } as never);
+    jest.spyOn(client, "loadGrant").mockResolvedValue({ ...grant, updated_at: 60_000 });
+    await renderCard();
+    expect(container.textContent).toContain("Answered");
+    expect(button("Accept")).toBeUndefined();
+});
+
+it("updates an open card when its share was answered elsewhere", async () => {
+    jest.useFakeTimers();
+    const load = jest.spyOn(client, "loadGrant").mockResolvedValue(grant);
+    await renderCard();
+    expect(button("Accept")).toBeTruthy();
+    load.mockResolvedValue({ ...grant, state: "active" });
+    await act(async () => {
+        (client as unknown as { emitLive(call: (l: { frame?(f: object): void }) => void): void }).emitLive((l) =>
+            l.frame?.({ kind: "people", event: "changed", grant_id: grant.id }),
+        );
+        jest.advanceTimersByTime(200);
+    });
+    expect(button("Accept")).toBeUndefined();
+    expect(container.textContent).toContain("Accepted");
+    jest.useRealTimers();
+});
+
+it.each([
+    ["mission", "Mission"],
+    ["project", "Project"],
+])("calls a shared %s a %s on the card", (kind, word) => {
+    const card = parsePeopleCard({ ...event.payload, subject: { kind, title: "Release checklist" } })!;
+    expect([card.label, card.headline, card.topicLabel]).toEqual([
+        `Sharing a ${kind}`,
+        `alice wants to share a ${kind} with you`,
+        word,
+    ]);
+});
+
+it("finds a card's own item among the asks filed under one link", async () => {
+    const real = new MatronJournalClient();
+    const url = "matron://consent/share/gr_fixture";
+    const rows = [1000, 9000, 5001].map((created_at) => ({ created_at, links: [{ url }] }));
+    Object.assign(real, { api: { items: async () => ({ items: rows, next_cursor: null }) } });
+    expect((await real.findConsentItemRow("chat", url, 5000))?.created_at).toBe(5001);
+});
+
+it("opens what was shared when Accept is tapped on the item", async () => {
+    setLook("projects", "new");
+    const real = new MatronJournalClient();
+    const item = { id: "it_1", num: 4, consent: "share", links: [{ url: "matron://consent/share/gr_fixture" }] };
+    Object.assign(real, { api: { postItemComment: async () => ({ item }) } });
+    const stub = real as unknown as Record<string, unknown>;
+    stub.applyWrittenItem = jest.fn();
+    stub.bumpTrackerItemRevision = jest.fn();
+    const open = jest.spyOn(real, "openShare").mockImplementation(() => undefined);
+    await real.postTrackerComment(4, { action: "Decline" });
+    expect(open).not.toHaveBeenCalled();
+    await real.postTrackerComment(4, { action: "Accept" });
+    expect(open).toHaveBeenCalledWith("gr_fixture");
+    localStorage.clear();
 });

@@ -1397,6 +1397,7 @@ export interface Grant {
     copy_id?: string | null;
     /** On a hand-over: what the old owner keeps on the copy. */
     keep_level?: "read" | "contribute";
+    updated_at?: number;
 }
 
 /** `POST /grants/:id/answer` body. `exclude_media` is the owner's, on a hand-over only. */

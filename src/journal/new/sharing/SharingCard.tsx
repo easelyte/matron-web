@@ -13,6 +13,7 @@ import { asString, type JournalEvent, type GrantAnswer } from "../../types";
 import { useLook } from "../../look";
 import "./sharing.pcss";
 import { displayAddress } from "./address";
+import { watchSharingReads } from "./share-model";
 import { ProjectShareWarning } from "./ProjectShareWarning";
 
 type Props = { client: MatronJournalClient; event: JournalEvent; readOnly: boolean };
@@ -21,17 +22,19 @@ export function SharingCard({ client, event, readOnly }: Props): React.ReactElem
     const newLook = useContext(ChatsLookContext);
     const card = parsePeopleCard(event.payload);
     if (!card) return null;
+    // A share's card reads the item filed for it, not one of an earlier ask under the same link.
+    const own: [number?] = card.kind === "mission_share" ? [event.ts] : [];
     if (!newLook || card.kind === "contact_request" || card.kind === "contact_invite" || card.talk) {
         return (
             <PeopleCardView
                 event={event}
                 card={card}
-                findItem={(id, url) => client.findConsentItem(id, url)}
+                findItem={(id, url) => client.findConsentItem(id, url, ...own)}
                 onOpenItem={(num) => client.openTrackerItem(num)}
                 loadGrant={(id) => client.loadGrant(id)}
                 answerGrant={readOnly ? undefined : (id, body) => client.answerGrant(id, body)}
                 answerInviteAsk={readOnly ? undefined : (id, decision) => client.answerInviteAsk(id, decision)}
-                loadConsentItem={(id, url) => client.findConsentItemRow(id, url)}
+                loadConsentItem={(id, url) => client.findConsentItemRow(id, url, ...own)}
             />
         );
     }
@@ -64,7 +67,9 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
         let live = true;
         async function load(): Promise<string> {
             if (!id) return "ended";
-            const item = card.consentUrl ? await client.findConsentItemRow(event.convo_id, card.consentUrl) : null;
+            const item = card.consentUrl
+                ? await client.findConsentItemRow(event.convo_id, card.consentUrl, share ? event.ts : 0)
+                : null;
             if (item?.state === "closed") {
                 const chosen = item.chosen_actions?.[0]?.toLowerCase();
                 if (chosen === "approve" || chosen === "accept") return "active";
@@ -77,6 +82,9 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                 const state =
                     grant.pending_level === level ? grant.pending_state : grant.level === level ? grant.state : null;
                 if (!state) return "ended";
+                // Answered, and the share has moved on since: this card's ask is not the current one.
+                if (item?.state === "closed" && (grant.updated_at ?? 0) > (item.closed_at ?? Infinity) + 1000)
+                    return "answered";
                 return state === (out ? "awaiting_owner" : "pending") ? "open" : state;
             }
             if (room) {
@@ -92,7 +100,6 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
             const row = rows.find((s) => s.id === id);
             return row?.state === "awaiting_owner" ? "open" : row?.state || "ended";
         }
-        setStatus("loading");
         load().then(
             (s) => {
                 if (live) {
@@ -116,6 +123,19 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
             live = false;
         };
     }, [client, id, revision, event.convo_id]);
+    // Answered on another device, withdrawn or asked again: read where it stands now.
+    useEffect(
+        () =>
+            watchSharingReads(
+                client,
+                (frame) => {
+                    const { kind, grant_id } = frame as { kind?: string; grant_id?: string };
+                    return kind === "people" && (!grant_id || grant_id === id);
+                },
+                () => setRevision((n) => n + 1),
+            ),
+        [client, id],
+    );
     async function answer(decision: GrantAnswer["decision"]): Promise<void> {
         if (busy || status !== "open" || readOnly) return;
         setBusy(true);
@@ -174,6 +194,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                 sent: "Awaiting acceptance",
                 starting: "Approved",
                 declined: "Declined",
+                answered: "Answered",
                 expired: "Expired",
                 revoked: "Withdrawn",
                 withdrawn: "Withdrawn",
@@ -258,10 +279,10 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                                 : outcome}
                     </div>
                 ))}
-            {wholeProject && !out && status === "active" && projectsLook === "new" && (
+            {share && !out && status === "active" && projectsLook === "new" && (
                 <footer className="mn_SharingActions">
-                    <button className="mn_SharingPrimary" onClick={() => client.openSharedProject(id)}>
-                        Open project
+                    <button className="mn_SharingPrimary" onClick={() => client.openShare(id)}>
+                        {wholeProject ? "Open project" : "Open mission"}
                     </button>
                 </footer>
             )}

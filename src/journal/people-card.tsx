@@ -138,7 +138,7 @@ export function accessWords(level: unknown): string {
  * user do meanwhile, and is left out for a level the apps do not know.
  */
 function raiseHeadline(who: string, level: unknown, fromLevel: unknown, title: string): string {
-    const mission = title || "a project";
+    const mission = title || "a mission";
     const ask = level === "read" ? `to view ${mission}` : `to help with ${mission}`;
     let now = "";
     if (fromLevel === "read") now = " (you can view it now)";
@@ -237,30 +237,29 @@ export function parsePeopleCard(payload: EventPayload): PeopleCard | null {
             label = "Invite link";
             headline = "Your assistant wants to make an invite link for someone";
             break;
-        case "mission_share":
-            label = "Sharing a project";
+        case "mission_share": {
+            const what = fieldOf(payload.subject, "kind") === "project" ? "project" : "mission";
+            label = `Sharing a ${what}`;
             // A whole project's `mission.title` is a warning for older apps; its own title is beside it.
-            topic =
-                fieldOf(payload.subject, "kind") === "project"
-                    ? fieldOf(payload.subject, "title")
-                    : fieldOf(payload.mission, "title");
+            topic = what === "project" ? fieldOf(payload.subject, "title") : fieldOf(payload.mission, "title");
             headline = out
-                ? `Your assistant wants to share a project with ${person || "someone"}`
+                ? `Your assistant wants to share a ${what} with ${person || "someone"}`
                 : payload.raise === true
                   ? raiseHeadline(who, payload.level, payload.from_level, topic)
-                  : `${who} wants to share a project with you`;
-            topicLabel = "Project";
+                  : `${who} wants to share a ${what} with you`;
+            topicLabel = what === "project" ? "Project" : "Mission";
             access = accessWords(payload.level);
             break;
+        }
         case "mission_handover": {
             handover = parseHandover(payload, direction);
-            const what = "a project";
-            label = "Giving a project";
+            const what = `a ${handover.subjectKind}`;
+            label = `Giving ${what}`;
             headline = out
                 ? `Your assistant wants to give ${what} to ${person || "someone"}`
                 : `${who} wants to give ${what} to you`;
             topic = fieldOf(payload.subject, "title");
-            topicLabel = "Project";
+            topicLabel = handover.subjectKind === "project" ? "Project" : "Mission";
             break;
         }
         case "session_share":
@@ -360,7 +359,7 @@ export function handoverOutcomeText(phase: HandoverPhase, direction: "in" | "out
 export function handoverCountsText(details: HandoverDetails): string {
     const { missions, milestones, items, comments, attachments } = details.counts;
     const parts: string[] = [];
-    if (missions > 0) parts.push(plural(missions, "project"));
+    if (missions > 0) parts.push(plural(missions, "mission"));
     if (milestones > 0) parts.push(plural(milestones, "step"));
     if (items > 0) parts.push(plural(items, "task"));
     if (comments > 0) parts.push(plural(comments, "comment"));
