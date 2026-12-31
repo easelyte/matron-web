@@ -1875,12 +1875,27 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_FindInChat_glyph {
-        display: none;
+        position: relative;
+        z-index: 1;
+        flex: none;
+        width: var(--matron-size-glyph-search);
+        height: var(--matron-size-glyph-search);
+        margin: 0 calc(-1 * (var(--matron-space-6) + var(--matron-size-glyph-search) + var(--matron-space-4))) 0
+            var(--matron-space-6);
+        color: var(--matron-text-tertiary);
+        pointer-events: none;
     }
 
     [data-look="new"] .mj_FindInChat_input {
         height: var(--matron-height-glass);
-        padding: 0 var(--matron-space-6);
+        padding: 0 var(--matron-space-6) 0
+            calc(var(--matron-space-6) + var(--matron-size-glyph-search) + var(--matron-space-4));
+    }
+
+    /* Still announced while empty, but it leaves its room to the field. */
+    [data-look="new"] .mj_FindInChat_position:empty {
+        min-width: 0;
+        margin-left: calc(-1 * var(--matron-space-4));
     }
 
     [data-look="new"] .mj_FindInChat_button {

@@ -599,7 +599,7 @@ describe("one search field", () => {
         expect(surface).toMatch(/--mn-search-fill: var\(--matron-surface-card\)/);
         expect(surface).toMatch(/border: var\(--matron-border-hair\) solid var\(--mn-search-line\)/);
         expect(surface).toMatch(/border-radius: var\(--matron-radius-field\)/);
-        const size = css.match(/input\.mn_SearchInput\.mn_SearchInput\s*\) \{([^}]*)\}/)?.[1];
+        const size = css.match(/\.mn_PxFilter_field\s*\) \{([^}]*)\}/)?.[1];
         expect(size).toMatch(/height: var\(--matron-height-field\)/);
     });
 
@@ -609,7 +609,7 @@ describe("one search field", () => {
             const at = css.indexOf(condition);
             expect(at).toBeGreaterThanOrEqual(0);
             expect(css.slice(at, css.indexOf("\n}\n", at))).toMatch(
-                /input\.mn_SearchInput\.mn_SearchInput\s*\) \{\s*height: var\(--matron-height-glass\)/,
+                /\.mn_PxFilter_field\s*\) \{\s*height: var\(--matron-height-glass\)/,
             );
         }
         expect(css).not.toMatch(/\.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*(?:glass-blur|shadow-glass)/);

@@ -303,7 +303,7 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- The one search field ---------- */
 
 /* Every search field in the new look, whatever draws it: the capsule, the Chats and Docs bar, the
-   Projects filter, a sheet's bare input (.mn_SearchInput) and find in chat. A light field (white, or
+   Projects filter and find in chat. A light field (white, or
    the card fill in dark) with a hairline that reads against the page, a white sheet and a header bar
    alike. Screens set where it sits and how wide it is, never its surface. The doubled classes lift it
    over each screen's own field rules. */
@@ -312,7 +312,6 @@ Please see LICENSE files in the repository root for full details.
         .mn_SearchCapsule_field .mn_SearchCapsule_box,
         .mj_ConversationSearch_field,
         .mn_PxFilter_field,
-        input.mn_SearchInput.mn_SearchInput,
         input.mj_FindInChat_input.mj_FindInChat_input
     ) {
     --mn-search-fill: var(--matron-surface-card);
@@ -329,7 +328,6 @@ Please see LICENSE files in the repository root for full details.
         .mn_SearchCapsule_field .mn_SearchCapsule_box,
         .mj_ConversationSearch_field,
         .mn_PxFilter_field,
-        input.mn_SearchInput.mn_SearchInput,
         input.mj_FindInChat_input.mj_FindInChat_input
     ):focus-within {
     border-color: var(--matron-accent-fill);
@@ -337,12 +335,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* One size too, except find in chat, which keeps its header bar's. */
 [data-look="new"][data-look="new"]
-    :is(
-        .mn_SearchCapsule_field .mn_SearchCapsule_box,
-        .mj_ConversationSearch_field,
-        .mn_PxFilter_field,
-        input.mn_SearchInput.mn_SearchInput
-    ) {
+    :is(.mn_SearchCapsule_field .mn_SearchCapsule_box, .mj_ConversationSearch_field, .mn_PxFilter_field) {
     box-sizing: border-box;
     gap: var(--matron-space-4);
     height: var(--matron-height-field);
@@ -365,15 +358,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"][data-look="new"]
-    :is(.mn_SearchCapsule_input, .mj_SearchField_input, input.mn_SearchInput, .mj_FindInChat_input)::placeholder {
+    :is(.mn_SearchCapsule_input, .mj_SearchField_input, .mj_FindInChat_input)::placeholder {
     color: var(--matron-text-tertiary);
-}
-
-/* A sheet's bare input sets its own font: on touch, keep it at 16 so a tablet does not zoom. */
-@media (pointer: coarse) {
-    [data-look="new"][data-look="new"] input.mn_SearchInput.mn_SearchInput {
-        font-size: var(--matron-type-bar);
-    }
 }
 
 /* A phone's field is 44 high, the touch target, with 16 text (iOS zooms into a field under 16 when
@@ -382,17 +368,8 @@ Please see LICENSE files in the repository root for full details.
    (Container and media conditions cannot read custom properties, so the width is written here.) */
 @container shell (max-width: 599px) {
     [data-look="new"][data-look="new"]
-        :is(
-            .mn_SearchCapsule_field .mn_SearchCapsule_box,
-            .mj_ConversationSearch_field,
-            .mn_PxFilter_field,
-            input.mn_SearchInput.mn_SearchInput
-        ) {
+        :is(.mn_SearchCapsule_field .mn_SearchCapsule_box, .mj_ConversationSearch_field, .mn_PxFilter_field) {
         height: var(--matron-height-glass);
-    }
-
-    [data-look="new"][data-look="new"] input.mn_SearchInput.mn_SearchInput {
-        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_input {
@@ -402,17 +379,8 @@ Please see LICENSE files in the repository root for full details.
 
 @media (max-width: 599px) {
     [data-look="new"][data-look="new"]:not([data-shell="new"] *)
-        :is(
-            .mn_SearchCapsule_field .mn_SearchCapsule_box,
-            .mj_ConversationSearch_field,
-            .mn_PxFilter_field,
-            input.mn_SearchInput.mn_SearchInput
-        ) {
+        :is(.mn_SearchCapsule_field .mn_SearchCapsule_box, .mj_ConversationSearch_field, .mn_PxFilter_field) {
         height: var(--matron-height-glass);
-    }
-
-    [data-look="new"][data-look="new"]:not([data-shell="new"] *) input.mn_SearchInput.mn_SearchInput {
-        font-size: var(--matron-type-bar);
     }
 
     [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_input {

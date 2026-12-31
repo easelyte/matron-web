@@ -168,7 +168,7 @@ function verify(label, m, phone, theme) {
         w: phone ? 152 : lane - 170,
         h: phone ? 44 : 28,
         radius: 11,
-        pad: phone ? "0px 12px" : "0px 9px",
+        pad: phone ? "0px 12px 0px 35px" : "0px 9px",
         // The one search field's surface and hairline (design:search-field), not the header's glass.
         borderWidth: 1,
         fill: c.surface,
@@ -180,7 +180,8 @@ function verify(label, m, phone, theme) {
         placeholderColor: c.tertiary,
         filter: "none",
     });
-    if (phone) eq("search glyph hidden", m.icon, { w: 0, h: 0 });
+    // A phone's glyph stands in the field, as every search field's does.
+    if (phone) eq("search glyph in the field", m.icon, { w: 15, h: 15, x: 28 });
     else
         eq("search glyph", m.icon, {
             x: gutter,

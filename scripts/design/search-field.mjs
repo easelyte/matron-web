@@ -14,7 +14,11 @@ Please see LICENSE files in the repository root for full details.
  *              glyph, and 16 text wherever focusing could zoom the page (a phone's width, or touch)
  *   contrast   the hairline 1.5:1 against what the field sits on (page, white sheet, header bar),
  *              the placeholder 4.5:1 on the fill
- *   fade       the Search page's filter chips fade at a clipped edge, and only there
+ *   glyph      every field has the glyph inside it (find in chat on a desktop has it beside)
+ *   line       a button drawn on the field's line is as tall and as round as the field
+ *   find       on a phone the field reaches what follows it: no hole before the count and arrows
+ *   fade       the Search page's filter chips fade at a clipped edge, and only there, and the last
+ *              one can be scrolled fully into view
  *
  *   node scripts/design/search-field.mjs [--shots dir]   (after `pnpm build:design`)
  *
@@ -146,7 +150,7 @@ const FIELDS = {
             await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
             await page.getByRole("menuitem", { name: "Share", exact: true }).click();
         },
-        box: '.mn_ShareSheet input[aria-label="Search contacts"]',
+        box: ".mn_ShareSheet .mn_SearchCapsule_box",
     },
     "doc-share-contacts": {
         params: "screen=chats&docs-share=owner",
@@ -162,7 +166,7 @@ const FIELDS = {
             await page.getByRole("button", { name: "Alex commented on Packing plan" }).click();
             await page.getByRole("button", { name: "Ask your agent", exact: true }).click();
         },
-        box: ".mn_DocShare_picker input",
+        box: ".mn_DocShare_picker .mn_SearchCapsule_box",
     },
 };
 
@@ -204,12 +208,45 @@ function measure(box) {
     const ground = under.reduce((low, top) => over(top, low), [255, 255, 255, 1]);
     const style = getComputedStyle(box);
     const input = box.matches("input") ? box : box.querySelector("input");
-    const icon = box.querySelector("svg");
+    const frame = box.getBoundingClientRect();
+    // Find in chat's field is the input itself: its glyph is a sibling drawn over it (on a phone).
+    const inside = (svg) => {
+        const r = svg?.getBoundingClientRect();
+        return r && r.width && r.left >= frame.left && r.right <= frame.right ? svg : null;
+    };
+    const icon = box.matches("input")
+        ? inside(box.parentElement.querySelector(":scope > svg"))
+        : box.querySelector("svg");
+    // Buttons with a border or a fill of their own on the field's line: searched for in the row
+    // around the field, never in anything much taller than it.
+    let scope = box;
+    while (scope.parentElement && scope.parentElement.getBoundingClientRect().height <= frame.height * 2.5)
+        scope = scope.parentElement;
+    const uneven = [...scope.querySelectorAll("button")]
+        .filter((button) => {
+            const r = button.getBoundingClientRect();
+            const middle = r.top + r.height / 2;
+            const drawn = getComputedStyle(button);
+            return (
+                !box.contains(button) &&
+                r.width &&
+                middle > frame.top &&
+                middle < frame.bottom &&
+                ((parseFloat(drawn.borderTopWidth) && rgba(drawn.borderTopColor)[3]) ||
+                    rgba(drawn.backgroundColor)[3]) &&
+                (Math.abs(r.height - frame.height) > 0.5 || drawn.borderTopLeftRadius !== style.borderTopLeftRadius)
+            );
+        })
+        .map((button) => `${button.textContent.trim()} ${button.getBoundingClientRect().height}px`);
+    let next = box.nextElementSibling;
+    while (next && (!next.getBoundingClientRect().width || next.matches("span:empty"))) next = next.nextElementSibling;
     const fill = over(rgba(style.backgroundColor), ground);
     const line = over(rgba(style.borderTopColor), ground);
     const placeholder = rgba(getComputedStyle(input, "::placeholder").color);
     return {
-        height: box.getBoundingClientRect().height,
+        height: frame.height,
+        uneven: uneven.join(", "),
+        after: next ? Math.round(next.getBoundingClientRect().left - frame.right) : null,
         radius: style.borderTopLeftRadius,
         border: style.borderTopWidth,
         fill: same(fill),
@@ -242,13 +279,15 @@ function judge(name, width, touch, m) {
         shadow: "none",
         blur: "none",
         text,
-        icon: m.icon === null ? null : 15,
+        icon: find && !narrow ? null : 15,
+        uneven: "",
     };
     const problems = Object.entries(want)
         .filter(([key, value]) => m[key] !== value)
         .map(([key, value]) => `${key} ${m[key]}, want ${value}`);
     // 1.45: "about 1.5"; the darkest ground is the header's find bar.
     if (m.lineContrast < 1.45) problems.push(`hairline ${m.lineContrast.toFixed(2)}:1`);
+    if (find && narrow && m.after > 8) problems.push(`${m.after}px hole after the field`);
     if (m.textContrast < 4.5) problems.push(`placeholder ${m.textContrast.toFixed(2)}:1`);
     return problems;
 }
@@ -256,9 +295,19 @@ function judge(name, width, touch, m) {
 /** The Search page's chips: a fade where the row scrolls on, none where it ends. */
 function chips() {
     const row = document.querySelector(".mn_Search_chips");
+    const start = row.scrollLeft > 1;
     const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
-    const mask = getComputedStyle(row).maskImage;
-    return end === (mask !== "none") ? undefined : `chips ${end ? "clipped with no fade" : "fit but fade"}`;
+    const want = start && end ? "both" : start ? "start" : end ? "end" : "none";
+    const faded = getComputedStyle(row).maskImage !== "none";
+    if (row.dataset.fade !== want || faded !== (want !== "none")) return `chips fade ${row.dataset.fade}, want ${want}`;
+}
+
+/** Scrolled to its end, the row shows the whole of its last chip. */
+function lastChip() {
+    const row = document.querySelector(".mn_Search_chips");
+    row.scrollLeft = row.scrollWidth;
+    const chip = row.lastElementChild.getBoundingClientRect();
+    if (chip.right > row.getBoundingClientRect().right + 0.5) return "last chip cannot be scrolled into view";
 }
 
 async function check(browser, base, [name, field], width, touch) {
@@ -284,8 +333,12 @@ async function check(browser, base, [name, field], width, touch) {
             await page.waitForTimeout(250);
             problems.push(...judge(name, width, touch, await box.evaluate(measure)).map((p) => `${theme}: ${p}`));
             if (name === "search") {
-                const fade = await page.evaluate(chips);
-                if (fade) problems.push(`${theme}: ${fade}`);
+                for (const step of [chips, lastChip, chips]) {
+                    const fault = await page.evaluate(step);
+                    if (fault) problems.push(`${theme}: ${fault}`);
+                    await page.waitForTimeout(100);
+                }
+                await page.locator(".mn_Search_chips").evaluate((row) => (row.scrollLeft = 0));
             }
             if (SHOTS && touch === width < 600)
                 await page.screenshot({ path: path.join(SHOTS, `${name}-${width}-${theme}.png`) });

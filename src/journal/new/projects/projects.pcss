@@ -1010,3 +1010,21 @@ Please see LICENSE files in the repository root for full details.
         translate: -50% -50%;
     }
 }
+
+/* New project is on the search field's line: as tall and as round as the field, at both widths. */
+[data-look="new"] .mn_PxFilter > .mn_PillButton {
+    height: var(--matron-height-field);
+    border-radius: var(--matron-radius-field);
+}
+
+@container shell (max-width: 599px) {
+    [data-look="new"] .mn_PxFilter > .mn_PillButton {
+        height: var(--matron-height-glass);
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"]:not([data-shell="new"] *) .mn_PxFilter > .mn_PillButton {
+        height: var(--matron-height-glass);
+    }
+}

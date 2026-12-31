@@ -70,26 +70,30 @@ export function ConversationChooserFilter({
     inputId,
     placeholder,
     chooser,
+    field,
 }: {
     inputId: string;
     placeholder: string;
     chooser: ReturnType<typeof useConversationChooser>;
+    /** A caller's own field in place of the plain input. */
+    field?: React.ReactNode;
 }): React.ReactElement {
     const { query, setQuery, setBox, view } = chooser;
     return (
         <>
             <div>
                 <label htmlFor={inputId}>Conversation</label>
-                <input
-                    id={inputId}
-                    className="mn_SearchInput"
-                    type="text"
-                    value={query}
-                    autoFocus
-                    autoComplete="off"
-                    placeholder={placeholder}
-                    onChange={(event) => setQuery(event.target.value)}
-                />
+                {field ?? (
+                    <input
+                        id={inputId}
+                        type="text"
+                        value={query}
+                        autoFocus
+                        autoComplete="off"
+                        placeholder={placeholder}
+                        onChange={(event) => setQuery(event.target.value)}
+                    />
+                )}
             </div>
             {view.boxes.length > 0 && (
                 <div className="mj_ConversationListTabs mj_PinSheet_boxes" role="group" aria-label="Filter by box">
