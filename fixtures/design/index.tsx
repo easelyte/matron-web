@@ -60,6 +60,7 @@ Please see LICENSE files in the repository root for full details.
 import { approvalSetupFixture } from "../approval-setup";
 import { harmonyChat } from "./harmony";
 import { peopleChatCards, peopleChatFixture } from "./people-chat";
+import { peopleSessionFixture } from "./people-chat-session";
 import { peopleWorkFixture } from "./people-chat-work";
 import { projectArtwork } from "./project-art";
 import { queuedItem } from "./queued-item";
@@ -3023,7 +3024,8 @@ function mountChats(): void {
     if (params.has("harmony")) harmonyChat(state, selected);
     const peopleChat = params.get("peopleChat");
     if (peopleChat) {
-        if (peopleChat.startsWith("link-")) peopleWorkFixture(client, state, peopleChat);
+        if (peopleChat.startsWith("session-")) peopleSessionFixture(client, state, peopleChat);
+        else if (peopleChat.startsWith("link-")) peopleWorkFixture(client, state, peopleChat);
         else peopleChatFixture(state, peopleChat, params.has("list"));
         if (["open", "cards", "start", "no-contacts"].includes(peopleChat)) {
             const setState = (value: Partial<ClientState>): void =>

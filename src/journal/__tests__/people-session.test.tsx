@@ -188,10 +188,10 @@ test("the steps stand between the messages they were done for, and the session's
     const rows = view.rows();
     expect(rows).toHaveLength(5);
     expect(rows[0]).toContain("make a plan");
-    expect(rows[1]).toContain("2 steps");
+    expect(rows[1]).toMatch(/^Done. 2 steps/);
     expect(rows[2]).toContain("Here's the plan.");
     expect(rows[3]).toContain("shorter");
-    expect(rows[4]).toContain("1 step");
+    expect(rows[4]).toMatch(/^Done. 1 step/);
     expect(view.timeline()).not.toContain("I wrote the plan and posted it.");
     expect(view.timeline().match(/make a plan/g)).toHaveLength(1);
 });

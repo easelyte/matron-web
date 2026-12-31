@@ -182,12 +182,21 @@ export function placeTurns(
         if (row.kind === "event" && row.event.sender === "user:") anchor = row.event.seq;
         else after.set(anchor, [...(after.get(anchor) ?? []), row]);
     }
+    // Steps stay the card they are: a normal chat makes them one line where no answer follows,
+    // and here the answer is always in the chat's own rows.
+    const grouped = (rows: TimelineRow[]): TimelineRow[] =>
+        rows.flatMap((row, index) => {
+            if (row.kind === "turn") return [row];
+            if (index && rows[index - 1].kind !== "turn") return [];
+            const end = rows.findIndex((next, at) => at > index && next.kind === "turn");
+            return group(rows.slice(index, end < 0 ? undefined : end));
+        });
     const out: TimelineRow[] = [];
     let between = after.get(undefined);
     for (const row of [undefined, ...chat]) {
         if (row) out.push(between && row.kind === "event" ? { ...row, continuation: false } : row);
         if (row) between = row.kind === "event" ? after.get(row.event.seq) : undefined;
-        if (between) out.push(...group(between));
+        if (between) out.push(...grouped(between));
     }
     return out;
 }

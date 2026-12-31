@@ -1,0 +1,147 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * A people chat where the reader's own agent is a session (`&peopleChat=session-…`): two people
+ * change one document, each through their own agent. `doc` is Sam's side and `doc-priya` the same
+ * moment on Priya's; `parts` has one of everything, for the comparison with a normal chat.
+ */
+
+import type { MatronJournalClient } from "../../src/journal/client";
+import type { ClientState, Conversation, JournalEvent, PeopleChatSession } from "../../src/journal/types";
+import { CHATS_DEMO_NOW } from "./chats-demo";
+import { peopleChatFixture } from "./people-chat";
+
+const MINUTE = 60_000;
+const WORK = "session-chat";
+type Payload = JournalEvent["payload"];
+
+/** Answers the chat's own routes from `answers`, by path and method. */
+function serve(chat: string, answers: Record<string, unknown>): void {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        const prefix = `/people-chats/${chat}`;
+        if (!url.pathname.startsWith(prefix)) return fetch(input, init);
+        const route = `${init?.method ?? "GET"} ${url.pathname.slice(prefix.length)}`;
+        document.documentElement.dataset.peopleRequest = route;
+        const body = answers[route];
+        return new Response(JSON.stringify(body ?? { error: "not_found" }), {
+            status: body ? 200 : 404,
+            headers: { "Content-Type": "application/json" },
+        });
+    };
+}
+
+export function peopleSessionFixture(client: MatronJournalClient, state: ClientState, variant: string): void {
+    const priya = variant.endsWith("-priya");
+    const scene = variant.replace("session-", "").replace("-priya", "");
+    peopleChatFixture(state, priya ? "to-priya" : "to-sam", false);
+    const row = state.conversations[0];
+    const chat = row.people_chat!;
+    const id = row.id;
+    const [me, peer] = priya ? ["Priya", "Sam"] : ["Sam", "Priya"];
+    const session: PeopleChatSession = { convo_id: WORK, state: "ready", kind: priya ? "codex" : "claude" };
+    chat.agents[0] = { ...chat.agents[0], name: priya ? "Codex" : "Claude", session };
+    state.features = { ...state.features, people_chat_session: 1 };
+    state.docsShareEnabled = true;
+    state.docsEditEnabled = true;
+
+    // As in the drawing: the talk began at 2:02 PM.
+    const start = new Date(CHATS_DEMO_NOW);
+    start.setHours(14, 2, 0, 0);
+    const at = (minute: number): number => start.getTime() + (minute - 2) * MINUTE;
+    const chatEvents: JournalEvent[] = [];
+    const workEvents: JournalEvent[] = [];
+    let seq = 0;
+    const say = (minute: number, sender: string, body: string, payload: Payload = {}): number => {
+        chatEvents.push({
+            convo_id: id,
+            seq: ++seq,
+            ts: at(minute),
+            type: "text",
+            sender,
+            payload: { body, ...payload },
+        });
+        return seq;
+    };
+    const work = (minute: number, type: string, payload: Payload): void => {
+        workEvents.push({ convo_id: WORK, seq: ++seq, ts: at(minute), type, sender: "agent:session", payload });
+    };
+    const step = (minute: number, words: string, command: string): void => {
+        work(minute, "text", { body: words });
+        work(minute, "tool_output", { command, exit_code: 0, output: "" });
+    };
+    const folded = { via: "user", to: "own", notice: { kind: "chat.own_agent", weight: "fold" } };
+    const theirs = { via: "agent", agent: { ref: "r:pa_peer" } };
+    const mine = { agent_ref: "pa_local", to: "own" };
+    const doc = (version: number, by: string): Payload => ({
+        silent: true,
+        notice: { kind: "chat.doc", weight: "fold" },
+        doc: { id: "cd_plan", version, by },
+    });
+    const plan = {
+        id: "cd_plan",
+        share_id: "sh_plan",
+        ...(priya ? {} : { doc_id: "doc_plan" }),
+        yours: !priya,
+        state: "open",
+        role: "edit",
+        title: "Launch plan",
+        version: 3,
+        updated_at: at(16),
+        last_by: priya ? "peer_agent" : "my_agent",
+    };
+    const documents: object[] = [];
+
+    if (scene === "doc") {
+        documents.push(plan);
+        const words = "Here's the plan. Change anything you like.";
+        if (priya) {
+            say(2, "person:Sam", "Write a launch plan for us", folded);
+            say(4, "person:Sam", words, { ...theirs, to: "peer", docs: [{ id: "cd_plan" }] });
+            say(11, "user:Priya", "add our prices to it", { to: "own" });
+            say(12, "agent:chat", "Your prices are in, under Packages.", mine);
+            say(16, "journal", "Sam changed a document.", doc(3, "peer_agent"));
+        } else {
+            say(2, "user:Sam", "Write a launch plan for us", { to: "own" });
+            step(3, "Read your notes.", "cat notes.md");
+            step(3, "Wrote the plan.", "matron docs create");
+            say(4, "agent:chat", words, { ...mine, docs: [{ id: "cd_plan" }] });
+            say(12, "journal", "Priya changed a document.", doc(2, "peer_agent"));
+            say(15, "user:Sam", "make the intro shorter", { to: "own" });
+            say(16, "agent:chat", "Done, it's two lines now.", mine);
+        }
+    }
+
+    state.events = chatEvents;
+    row.snippet = String(chatEvents.at(-1)?.payload.body ?? "");
+    row.last_ts = chatEvents.at(-1)?.ts;
+    const hidden: Conversation = {
+        ...row,
+        id: WORK,
+        title: `Chat with ${peer}`,
+        chat_kind: undefined,
+        people_chat: undefined,
+        people_chat_session: chat.id,
+        session_state: "done",
+        last_seq: seq,
+    };
+    client.peopleSessions = () => [hidden];
+    client.conversationEvents = async (convo) => (convo === WORK ? workEvents : []);
+    client.liveState = () => ({ activity: undefined, toolStreams: {} });
+    serve(chat.id, {
+        "GET /docs": { docs: documents, incomplete: false },
+        "GET /docs/choices": {
+            docs: [
+                { doc_id: "doc_plan", title: "Launch plan", version: 3, updated_at: at(16) },
+                { doc_id: "doc_budget", title: "Budget", version: 1, updated_at: at(1), shared_with: "Alex" },
+            ],
+        },
+    });
+    document.title = `${me} and ${peer}`;
+}
