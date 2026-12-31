@@ -630,6 +630,7 @@ export function ShareSurface({
                     </label>
                     <input
                         id={`share-search-${id}`}
+                        className="mn_SearchInput"
                         placeholder="Search contacts"
                         aria-label="Search contacts"
                         value={search}

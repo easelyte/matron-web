@@ -82,6 +82,7 @@ export function ConversationChooserFilter({
                 <label htmlFor={inputId}>Conversation</label>
                 <input
                     id={inputId}
+                    className="mn_SearchInput"
                     type="text"
                     value={query}
                     autoFocus

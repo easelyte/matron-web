@@ -16,9 +16,9 @@
       "borderRadius": 11,
       "fontSize": 13,
       "background": [
-        230,
-        228,
-        222,
+        219,
+        217,
+        211,
         255
       ],
       "paddingLeft": 12
@@ -343,9 +343,9 @@
     },
     "search": {
       "background": [
-        15,
-        20,
-        28,
+        14,
+        19,
+        27,
         255
       ],
       "colour": [

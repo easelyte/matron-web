@@ -227,67 +227,8 @@ Please see LICENSE files in the repository root for full details.
     cursor: text;
 }
 
-/* The Mac and web field is a compact control, as tall as the others beside it; a phone's field is
-   the 44 glass capsule (the glass variant, or a screen's narrow rule). */
-[data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
-    /* A screen whose spec asks for a taller field sets --mn-search-field-height (For you: 40). */
-    height: var(--mn-search-field-height, var(--matron-height-control));
-    border-radius: var(--matron-radius-field);
-    background: var(--matron-surface-sunken);
-}
-
 [data-look="new"] .mn_SearchCapsule_glass .mn_SearchCapsule_box {
     height: var(--matron-height-glass);
-}
-
-/* Under 600 the field is the phone's one search field: the 44 glass capsule, on every screen that
-   uses it, with 16 text (iOS zooms into a field under 16 when it takes focus). Inside the new app frame the frame's own width decides (the `shell` container, the
-   same phone step as shell.pcss); outside it (the current frame), the window's width does.
-   (Container and media conditions cannot read custom properties, so the width is written here.) */
-@container shell (max-width: 599px) {
-    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
-        height: var(--matron-height-glass);
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-        border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow:
-            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
-            var(--matron-shadow-glass);
-        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-    }
-
-    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_input {
-        font-size: var(--matron-type-bar);
-    }
-}
-
-@media (max-width: 599px) {
-    [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_box {
-        height: var(--matron-height-glass);
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-        border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow:
-            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
-            var(--matron-shadow-glass);
-        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-    }
-
-    [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_input {
-        font-size: var(--matron-type-bar);
-    }
-}
-
-@media (max-width: 599px) and (prefers-reduced-transparency: reduce) {
-    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
-        background: var(--matron-surface-raised);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-    }
 }
 
 [data-look="new"] .mn_SearchCapsule_icon {
@@ -357,6 +298,113 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_SearchCapsule_glass .mn_SearchCapsule_cancel {
     font-size: var(--matron-type-row-title);
+}
+
+/* ---------- The one search field ---------- */
+
+/* Every search field in the new look, whatever draws it: the capsule, the Chats and Docs bar, the
+   Projects filter and a sheet's bare input (.mn_SearchInput). A little darker than a sunken well, with
+   a quiet hairline that still reads against the page. Screens set where it sits and how wide it is,
+   never its size or surface. The doubled classes lift it over each screen's own field rules. */
+[data-look="new"][data-look="new"]
+    :is(
+        .mn_SearchCapsule_field .mn_SearchCapsule_box,
+        .mj_ConversationSearch_field,
+        .mn_PxFilter_field,
+        input.mn_SearchInput.mn_SearchInput
+    ) {
+    --mn-search-fill: color-mix(in srgb, var(--matron-surface-sunken) 95%, black);
+    --mn-search-line: color-mix(in srgb, var(--matron-text-tertiary) 32%, var(--matron-surface-page));
+
+    box-sizing: border-box;
+    gap: var(--matron-space-4);
+    height: var(--matron-height-field);
+    min-height: 0;
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--mn-search-line);
+    border-radius: var(--matron-radius-field);
+    background: var(--mn-search-fill);
+}
+
+[data-look="new"][data-look="new"]
+    :is(
+        .mn_SearchCapsule_field .mn_SearchCapsule_box,
+        .mj_ConversationSearch_field,
+        .mn_PxFilter_field,
+        input.mn_SearchInput.mn_SearchInput
+    ):focus-within {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"][data-look="new"]
+    :is(
+        .mn_SearchCapsule_field .mn_SearchCapsule_box,
+        .mj_ConversationSearch_field,
+        .mn_PxFilter_field,
+        input.mn_SearchInput.mn_SearchInput
+    )
+    :is(.mn_SearchCapsule_icon, .mj_SearchField_icon) {
+    width: var(--matron-size-glyph-search);
+    height: var(--matron-size-glyph-search);
+    margin: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"][data-look="new"]
+    .mj_SearchField:is(.mj_ConversationSearch_field, .mn_PxFilter_field)
+    .mj_SearchField_input {
+    padding: 0 var(--matron-space-1);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"][data-look="new"]
+    :is(.mn_SearchCapsule_input, .mj_SearchField_input, input.mn_SearchInput)::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+/* A phone's field is 44 high, the touch target, with 16 text (iOS zooms into a field under 16 when
+   it takes focus). Inside the new app frame the frame's own width decides (the `shell` container, the
+   same phone step as shell.pcss); outside it (the current frame, a portal), the window's width does.
+   (Container and media conditions cannot read custom properties, so the width is written here.) */
+@container shell (max-width: 599px) {
+    [data-look="new"][data-look="new"]
+        :is(
+            .mn_SearchCapsule_field .mn_SearchCapsule_box,
+            .mj_ConversationSearch_field,
+            .mn_PxFilter_field,
+            input.mn_SearchInput.mn_SearchInput
+        ) {
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"][data-look="new"] input.mn_SearchInput.mn_SearchInput {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_input {
+        font-size: var(--matron-type-bar);
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"][data-look="new"]:not([data-shell="new"] *)
+        :is(
+            .mn_SearchCapsule_field .mn_SearchCapsule_box,
+            .mj_ConversationSearch_field,
+            .mn_PxFilter_field,
+            input.mn_SearchInput.mn_SearchInput
+        ) {
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"][data-look="new"]:not([data-shell="new"] *) input.mn_SearchInput.mn_SearchInput {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_input {
+        font-size: var(--matron-type-bar);
+    }
 }
 
 /* ---------- Sheet ---------- */

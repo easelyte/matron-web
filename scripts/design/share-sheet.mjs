@@ -135,7 +135,7 @@ try {
                         await geometry(page, ".mn_ShareContent input", {
                             width: phone ? 358 : 496,
                             height: phone ? 44 : 40,
-                            radius: "10px",
+                            radius: "11px",
                         });
                         await geometry(page, ".mn_SharePrimary", {
                             height: phone ? 44 : 26,
