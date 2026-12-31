@@ -44,15 +44,26 @@ function capitalize(word: string): string {
     return word ? word[0].toLocaleUpperCase() + word.slice(1) : word;
 }
 
+const CLAUDE_MODEL = /\b(opus|sonnet|haiku|fable)\b(?:[- ](\d{1,2})\b(?:[-.](\d{1,2})\b)?)?/i;
+const OPENAI_MODEL = /\b(gpt|codex|openai|o\d)\b/i;
+
+/** "Opus 5.6" from a Claude model id or label; an alias with no version is its family, "Opus". */
+function claudeModel(text: string): string | undefined {
+    const [, family, major, minor] = CLAUDE_MODEL.exec(text) ?? [];
+    if (!family) return;
+    const name = capitalize(family.toLowerCase());
+    return major ? `${name} ${minor ? `${major}.${minor}` : major}` : name;
+}
+
 /**
- * The name an agent goes by in the chat: the model family ("Opus", "Sonnet") when the model is
- * known, "Codex" for an OpenAI model, else the sender's own name, capitalized.
+ * The short name of an agent, for chips and the status sheet: the model family ("Opus", "Sonnet")
+ * when the model is known, "Codex" for an OpenAI model, else the sender's own name, capitalized.
  */
 export function agentName(model: string | undefined, sender: string): string {
     const lower = model?.toLowerCase() ?? "";
     const family = MODEL_FAMILIES.find((name) => lower.includes(name));
     if (family) return capitalize(family);
-    if (/\b(gpt|codex|openai|o\d)\b/.test(lower)) return "Codex";
+    if (OPENAI_MODEL.test(lower)) return "Codex";
     const separator = sender.indexOf(":");
     return capitalize(separator === -1 ? sender : sender.slice(separator + 1));
 }
@@ -67,15 +78,10 @@ export function modelEffortLine(model: string, effort: string | null | undefined
 /** A compact label for the main chat header, using the active session model and backend. */
 export function chatHeaderModel(status: SessionStatus | undefined, codex: boolean): string | undefined {
     const model = status?.model?.trim();
-    if (codex || (model && /\b(gpt|codex|openai|o\d)\b/i.test(model))) return "Codex";
+    if (codex || (model && OPENAI_MODEL.test(model))) return "Codex";
     if (!model || /^(default|unknown)$/i.test(model)) return;
     const label = status?.model_options?.find((option) => option.value === model)?.label?.trim();
-    const claude = /\b(opus|sonnet|haiku|fable)\b(?:[- ](\d+)(?:[-.](\d{1,2})\b)?)?/i;
-    const family = claude.exec(model) ?? (label ? claude.exec(label) : null);
-    if (!family) return label || model;
-    const [, name, major, minor] = family;
-    const version = minor ? `${major}.${minor}` : major;
-    return version ? `${capitalize(name.toLowerCase())} ${version}` : capitalize(name.toLowerCase());
+    return claudeModel(model) ?? (label ? (claudeModel(label) ?? label) : model);
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -151,26 +157,18 @@ export function stepsSummary(items: readonly TurnItem[]): string {
     return parts.map((part, index) => (index ? part[0].toLowerCase() + part.slice(1) : part)).join(", ");
 }
 
+export const fromAgent = (event: JournalEvent): boolean =>
+    (event.sender === "agent" || event.sender.startsWith("agent:")) && !isSystemNoticeEvent(event);
+
 /** The model an agent's own message says it was written by, when the event carries one. */
-function ownAgentModel(event: JournalEvent): string | undefined {
-    if ((event.sender !== "agent" && !event.sender.startsWith("agent:")) || isSystemNoticeEvent(event))
-        return undefined;
-    const model = event.payload?.model;
+export function ownAgentModel(event: JournalEvent): string | undefined {
+    const model = fromAgent(event) ? event.payload?.model : undefined;
     return typeof model === "string" && model.trim() ? model.trim() : undefined;
 }
 
+/** The name above a message: the model that wrote it with its version ("Opus 5.6"), "Codex" for
+ * an OpenAI model, else the sender's own name. */
 export function messageAgentName(event: JournalEvent): string {
     const model = ownAgentModel(event);
-    return model ? modelEffortLine(model, null) : displaySender(event.sender);
-}
-
-/** Name a streaming reply as the agent's last message was named. */
-export function streamAgentName(events: readonly JournalEvent[]): string {
-    for (let index = events.length - 1; index >= 0; index -= 1) {
-        const event = events[index];
-        if (event.sender !== "agent" && !event.sender.startsWith("agent:")) continue;
-        if (isSystemNoticeEvent(event)) continue;
-        return messageAgentName(event);
-    }
-    return "agent";
+    return model ? (claudeModel(model) ?? agentName(model, model)) : displaySender(event.sender);
 }
