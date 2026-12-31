@@ -2190,31 +2190,42 @@ function ConversationListView({
                             )}
                         </section>
                     )}
-                    {rowGroups.map((group) => (
-                        <section className="mj_ConversationListGroup" key={group.label} aria-label={group.label}>
-                            <div className="mj_ConversationListGroup_label" aria-hidden="true">
-                                {group.label}
-                            </div>
-                            <div role="list">
-                                {group.rows.flatMap((conversation) => [
-                                    renderConversation(conversation, false),
-                                    ...nestedChildRows(conversation),
-                                ])}
-                            </div>
-                        </section>
-                    ))}
+                    {chatsSkin ? (
+                        <chatsSkin.ChatListWindow
+                            groups={rowGroups}
+                            renderRow={renderConversation}
+                            developerView={developerView}
+                            subagents={subagentSummaries}
+                            state={state}
+                        />
+                    ) : (
+                        rowGroups.map((group) => (
+                            <section className="mj_ConversationListGroup" key={group.label} aria-label={group.label}>
+                                <div className="mj_ConversationListGroup_label" aria-hidden="true">
+                                    {group.label}
+                                </div>
+                                <div role="list">
+                                    {group.rows.flatMap((conversation) => [
+                                        renderConversation(conversation, false),
+                                        ...nestedChildRows(conversation),
+                                    ])}
+                                </div>
+                            </section>
+                        ))
+                    )}
                     {tab === "active" &&
                         (!chatsOn || chatTab === "all") &&
-                        !hasAnyActive &&
-                        archivedTotal === 0 &&
-                        !pinSection.length && (
-                            <p className="mj_ConversationListEmpty">Your agent conversations will appear here.</p>
+                        !visibleRows.length &&
+                        !pinSection.length &&
+                        (!hasAnyActive || activeBox === null) && (
+                            <p className="mj_ConversationListEmpty">
+                                {hasAnyActive
+                                    ? "No conversations match your search."
+                                    : archivedTotal
+                                      ? "No active conversations."
+                                      : "Your agent conversations will appear here."}
+                            </p>
                         )}
-                    {tab === "active" &&
-                        (!chatsOn || chatTab === "all") &&
-                        !hasAnyActive &&
-                        archivedTotal > 0 &&
-                        !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
                     {chatsSkin && !visibleRows.length && (
                         <chatsSkin.ChatListEmpty
                             tab={chatTab}
@@ -2223,24 +2234,17 @@ function ConversationListView({
                             hasPins={pinSection.length > 0}
                         />
                     )}
-                    {tab === "active" &&
-                        (!chatsOn || (chatTab === "all" && activeBox === null)) &&
-                        hasAnyActive &&
-                        !visibleRows.length &&
-                        !pinSection.length && (
-                            <p className="mj_ConversationListEmpty">No conversations match your search.</p>
-                        )}
-                    {tab === "favorites" && !hasAnyFavorite && (
-                        <p className="mj_ConversationListEmpty">No favorite conversations yet.</p>
+                    {tab === "favorites" && !visibleRows.length && (
+                        <p className="mj_ConversationListEmpty">
+                            {hasAnyFavorite ? "No favorites match your search." : "No favorite conversations yet."}
+                        </p>
                     )}
-                    {tab === "favorites" && hasAnyFavorite && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">No favorites match your search.</p>
-                    )}
-                    {tab === "archived" && archivedTotal === 0 && (
-                        <p className="mj_ConversationListEmpty">No archived conversations.</p>
-                    )}
-                    {tab === "archived" && archivedTotal > 0 && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">No archived conversations match your search.</p>
+                    {tab === "archived" && !visibleRows.length && (
+                        <p className="mj_ConversationListEmpty">
+                            {archivedTotal
+                                ? "No archived conversations match your search."
+                                : "No archived conversations."}
+                        </p>
                     )}
                     {/* Inside the conversation list scroll container so the Messages section
                                         scrolls with the chat list — a long hit list stays reachable. */}

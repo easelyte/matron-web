@@ -93,6 +93,7 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    chatsDemoLongList,
     coordinatorIdentityEvents,
     coordinatorQuietEvents,
     coordinatorSpawnEvents,
@@ -1327,6 +1328,14 @@ function mountChats(): void {
         stub.loadSettings = async () => undefined;
         stub.accountEmail = async () => ({ email: null });
     }
+    // The long list's last chat gets a message and moves to the top.
+    if (params.has("rows"))
+        window.addEventListener("fixture-chat-arrives", () => {
+            const { conversations, archivedIds } = client.getSnapshot();
+            const last = conversations.findLast((chat) => !archivedIds.has(chat.id))!;
+            const chats = [{ ...last, last_ts: CHATS_DEMO_NOW }, ...conversations.filter((chat) => chat !== last)];
+            (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({ conversations: chats });
+        });
     // The touch check opens chats through the same client action as the production rows and pins.
     // There is no journal database in the harness, so supply the selected chat locally.
     if (params.get("tap") === "1" || params.has("sidebarSubagents")) {
@@ -1560,6 +1569,7 @@ function mountChats(): void {
             }),
         };
     const rowStudy = params.has("rowStudy");
+    const longList = params.has("rows") ? chatsDemoLongList(Number(params.get("rows"))) : undefined;
     const coordinatorPicture = rowStudy || params.get("coordinator-picture") === "1";
     const pictureId = "fixture-coordinator-picture";
     if (coordinatorPicture) {
@@ -1781,7 +1791,8 @@ function mountChats(): void {
             : SESSION,
         // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above;
         // `&title=short`: the open chat's title fits one line at every width.
-        conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
+        ...(longList && { archivedIds: longList.archivedIds }),
+        conversations: [...CHATS_DEMO_CONVERSATIONS, ...(longList?.conversations ?? [])].map((convo) =>
             convo.id !== CHATS_DEMO_SELECTED
                 ? params.has("missionRows") && convo.id === "c-e1"
                     ? {
