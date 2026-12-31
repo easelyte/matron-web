@@ -250,6 +250,7 @@ export function UsersSettings({ client }: { client: MatronJournalClient }): Reac
     const [error, setError] = useState<string>();
     const [editing, setEditing] = useState<JournalUser>();
     const mounted = useRef(true);
+    const newSettings = useNewSettings();
 
     const refresh = useCallback(async (): Promise<void> => {
         try {
@@ -296,7 +297,12 @@ export function UsersSettings({ client }: { client: MatronJournalClient }): Reac
                                 </span>
                             </span>
                             <span className="mj_DevicesList_actions">
-                                <button type="button" data-user-action="email" onClick={() => setEditing(user)}>
+                                <button
+                                    type="button"
+                                    className={newSettings ? "mj_SettingsSheet_rowButton" : undefined}
+                                    data-user-action="email"
+                                    onClick={() => setEditing(user)}
+                                >
                                     Email…
                                 </button>
                             </span>

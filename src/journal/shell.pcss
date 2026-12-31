@@ -1748,33 +1748,32 @@ label.mj_SettingsSheet_row {
     padding-block: 6px;
 }
 
-.mj_SettingsSheet_select {
-    min-width: 0;
-    max-width: 60%;
-    padding: 3px 6px;
-    border: 1px solid var(--mj-color-border-interactive-secondary);
-    border-radius: var(--mj-radius-md);
-    background: var(--mj-color-bg-canvas-default);
-    color: inherit;
-    font: inherit;
-}
-
-/* The zone reads as a button like its neighbours. The real select lies unseen on top, so a tap opens
-   the device's own picker; its 16px text stops iOS zooming in, and it takes taps across 44px. */
-.mj_SettingsSheet_zone {
+/* A dropdown (SettingsSelect.tsx) reads as a button like its neighbours. The real select lies
+   unseen on top, so a tap opens the device's own picker; its 16px text stops iOS zooming in, and it
+   takes taps across 44px. */
+.mj_SettingsSheet_dropdown {
     position: relative;
     display: inline-flex;
     flex: none;
+    max-width: 60%;
     align-items: center;
     gap: var(--mj-space-1x);
 }
 
-.mj_SettingsSheet_zone > svg {
+.mj_SettingsSheet_dropdownValue {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_SettingsSheet_dropdown > svg {
+    flex: none;
     width: var(--mj-icon-sm);
     height: var(--mj-icon-sm);
 }
 
-.mj_SettingsSheet_zone > select {
+.mj_SettingsSheet_dropdown > select {
     position: absolute;
     z-index: 1; /* above the tap band row buttons draw on a phone */
     inset-inline: 0;
@@ -1787,9 +1786,8 @@ label.mj_SettingsSheet_row {
     translate: 0 -50%;
 }
 
-.mj_SettingsSheet_select:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: -1px;
+.mj_SettingsSheet_dropdown:has(> select:disabled) {
+    opacity: 0.5;
 }
 
 /* Boxes: one card per agent box, its name heading the agent / model / effort rows. */
@@ -1804,6 +1802,18 @@ label.mj_SettingsSheet_row {
 
 .mj_SettingsSheet_input {
     width: 60%;
+    min-width: 0;
+    padding: 3px 6px;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-default);
+    color: inherit;
+    font: inherit;
+}
+
+.mj_SettingsSheet_input:focus-visible {
+    outline: 2px solid var(--mj-color-text-action-accent);
+    outline-offset: -1px;
 }
 
 .mj_SettingsSheet_input::placeholder {
