@@ -66,15 +66,16 @@ it("filters the actual endpoint response by range and grouping, sums only priced
     await act(async () => click("Usage"));
     expect(loadTokens).toHaveBeenCalledTimes(1);
     expect(money()).toContain("≈ $49 at API prices · Nov 30 – Dec 6");
-    expect(rows()).toEqual(["GPT-533%≈ $13", "Opus33%≈ $37", "unpriced-model33%"]);
+    expect(rows()).toEqual(["GPT-533%≈ $13", "Opus33%≈ $37", "unpriced-model33%No price"]);
     expect(container.querySelector(".mn_UoEstimate")!.getAttribute("title")).toContain("Some usage isn't priced");
+    expect(container.querySelector(".mn_UoBreak")!.textContent).toContain("Some usage has no known price");
     click("By account");
-    expect(rows()).toEqual(["north67%≈ $37", "harbor33%≈ $13"]);
+    expect(rows()).toEqual(["north67%≈ $37+", "harbor33%≈ $13"]);
     click("By machine");
-    expect(rows()).toEqual(["box-b67%≈ $13", "box-a33%≈ $37"]);
+    expect(rows()).toEqual(["box-b67%≈ $13+", "box-a33%≈ $37"]);
     click("Day");
     expect(money()).toContain("≈ $37 at API prices · Dec 6");
-    expect(rows()).toEqual(["box-a50%≈ $37", "box-b50%"]);
+    expect(rows()).toEqual(["box-a50%≈ $37", "box-b50%No price"]);
     click("Month");
     expect(money()).toContain("≈ $71 at API prices · Nov 7 – Dec 6");
     click("Custom");
@@ -103,9 +104,9 @@ it("does not invent costs or account attribution from old machine/day aggregate 
         ),
     );
     expect(money()).toContain("Estimate unavailable");
-    expect(rows()).toEqual(["GPT-5100%"]);
+    expect(rows()).toEqual(["GPT-5100%No price"]);
     click("By account");
-    expect(rows()).toEqual(["Unknown account100%"]);
+    expect(rows()).toEqual(["Unknown account100%No price"]);
 });
 
 it("dates a stale current allowance reading at its actual sample date, not today", async () => {
@@ -162,6 +163,40 @@ it("keeps same-named accounts from different providers separate and accepts expl
     const result = ranked(data, "account", ["2026-12-06", "2026-12-06"]);
     expect(result.rows.map((r) => r.name)).toEqual(["Claude · same", "Codex · same"]);
     expect(result.cost).toBeCloseTo(29.2 + 2.525);
+});
+
+it("counts every release of a family on one line, also one with no price yet", async () => {
+    const { tokenDays, ranked } = await import("../new/boxes/usage-overview");
+    const line = (models: string[]) =>
+        ranked(
+            tokenDays({ by_day_account_machine_model: models.map((m) => day(m, "2026-12-06", "a", "m")) }),
+            "model",
+            ["2026-12-06", "2026-12-06"],
+        ).rows.map(({ name, cost, unpriced }) => [name, cost === null ? null : +cost.toFixed(3), unpriced]);
+    // A million tokens of each type, so a line's cost is the sum of its models' four prices.
+    expect(line(["claude-opus-5-6", "claude-opus-5-5-20261101", "claude-opus-5-6[1m]"])).toEqual([
+        ["Opus", 87.6, false],
+    ]);
+    expect(line(["claude-opus-5-6", "claude-opus-9-1"])).toEqual([["Opus", 29.2, true]]);
+    expect(line(["claude-opus-9-1", "opus"])).toEqual([["Opus", null, true]]);
+    expect(line(["claude-sonnet-5-6", "claude-3-5-sonnet-20241022"])).toEqual([["Sonnet", 14.6, true]]);
+    expect(line(["claude-fable-5-2", "claude-haiku-5-5"])).toEqual([
+        ["Fable", 58.2, false],
+        ["Haiku", 0.735, false],
+    ]);
+    expect(line(["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.3-astra"])).toEqual([
+        ["GPT Sol", 29.2, false],
+        ["GPT Astra", 58.4, false],
+    ]);
+    expect(line(["gpt-9-sol", "gpt-6.2-astra-law"])).toEqual([
+        ["GPT Astra", null, true],
+        ["GPT Sol", null, true],
+    ]);
+    expect(line(["gpt-5.5", "gpt-5.5-2026-04-01"])).toEqual([["GPT-5.5", 81, false]]);
+    expect(line(["gpt-5-codex", "gpt-5-mini"])).toEqual([
+        ["GPT-5", 12.625, false],
+        ["GPT-5 mini", 2.525, false],
+    ]);
 });
 
 const at = (date: string) => Date.parse(date);

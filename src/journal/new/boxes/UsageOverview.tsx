@@ -96,7 +96,7 @@ export function UsageOverview({
     const basis =
         "Standard API list rates (USD per million input, output, cache read and write tokens), as of " +
         PRICES_AS_OF +
-        "; 5-minute Claude cache writes. Not your subscription bill." +
+        "; 5-minute Claude cache writes, no long-prompt rates. Not your subscription bill." +
         (data.unpriced ? " Some usage isn't priced (unknown model or missing token-type counts)." : "") +
         (incomplete ? " The journal may only return the last seven days." : "");
     const tag = (
@@ -321,6 +321,7 @@ export function UsageOverview({
                         <small role="status">No usage recorded in this range</small>
                     )}
                     {incomplete && <small>Only available token history is included.</small>}
+                    {data.unpriced && <small>Some usage has no known price and is not in the estimate.</small>}
                     <div className="mn_UoRows">
                         {data.rows.map((row) => (
                             <div className="mn_UoRow" key={row.name}>
@@ -329,7 +330,9 @@ export function UsageOverview({
                                     <i style={{ width: row.share + "%" }} />
                                 </div>
                                 <strong>{Math.round(row.share)}%</strong>
-                                <strong className="mn_UoMoney">{row.cost === null ? "" : money(row.cost)}</strong>
+                                <strong className="mn_UoMoney">
+                                    {row.cost === null ? "No price" : money(row.cost) + (row.unpriced ? "+" : "")}
+                                </strong>
                             </div>
                         ))}
                     </div>

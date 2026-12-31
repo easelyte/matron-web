@@ -21,22 +21,55 @@ export function rangeDates(range: Range, now: number, custom: Dates): Dates {
         : [isoDay(now - (range === "Day" ? 0 : range === "Week" ? 6 : 29) * DAY), isoDay(now)];
 }
 
-// Standard first-party USD / million tokens. Claude assumes 5-minute cache creation;
-// GPT-5 has no separate write surcharge (writes billed as ordinary input).
+// Standard first-party USD / million tokens: input, output, cache read, cache write. Claude
+// assumes 5-minute cache writes; models with a higher long-prompt rate use their ordinary one,
+// as day totals do not say how long each prompt was.
 // https://platform.claude.com/docs/en/about-claude/pricing
 // https://developers.openai.com/api/docs/pricing
-export const PRICES_AS_OF = "2026-12-07";
-const PRICES: [RegExp, string, readonly [number, number, number, number]][] = [
-    [/^claude-opus-5-5(?:-\d{8})?$/, "Opus", [4, 20, 0.2, 5]],
-    [/^claude-sonnet-5-5(?:-\d{8})?$/, "Sonnet", [2, 10, 0.1, 2.5]],
-    [/^claude-sonnet-5(?:-\d{8})?$/, "Sonnet", [2, 10, 0.2, 2.5]],
-    [/^claude-opus-(?:4-[5-8]|5)(?:-\d{8})?$/, "Opus", [5, 25, 0.5, 6.25]],
-    [/^claude-sonnet-4(?:-[56])?(?:-\d{8})?$/, "Sonnet", [3, 15, 0.3, 3.75]],
-    [/^gpt-5(?:\.1)?(?:-codex)?(?:-\d{4}-\d{2}-\d{2})?$/, "GPT-5", [1.25, 10, 0.125, 1.25]],
-    [/^gpt-5-mini(?:-\d{4}-\d{2}-\d{2})?$/, "GPT-5 mini", [0.25, 2, 0.025, 0.25]],
-    [/^gpt-5\.5(?:-\d{4}-\d{2}-\d{2})?$/, "GPT-5.5", [2.5, 15, 0.25, 2.5]],
-    [/^gpt-5\.2(?:-codex)?(?:-\d{4}-\d{2}-\d{2})?$/, "GPT-5.2", [1.75, 14, 0.175, 1.75]],
+export const PRICES_AS_OF = "2026-12-31";
+const PRICES: [RegExp, readonly [number, number, number, number]][] = [
+    [/^claude-fable-5-2$/, [8, 40, 0.2, 10]],
+    [/^claude-fable-5-1$/, [10, 50, 0.25, 12.5]],
+    [/^claude-fable-5$/, [10, 50, 1, 12.5]],
+    [/^claude-opus-5-[56]$/, [4, 20, 0.2, 5]],
+    [/^claude-opus-(?:4-[5-8]|5)$/, [5, 25, 0.5, 6.25]],
+    [/^claude-sonnet-5-[56]$/, [2, 10, 0.1, 2.5]],
+    [/^claude-sonnet-5$/, [2, 10, 0.2, 2.5]],
+    [/^claude-sonnet-4(?:-[56])?$/, [3, 15, 0.3, 3.75]],
+    [/^claude-haiku-5-5$/, [0.1, 0.5, 0.01, 0.125]],
+    [/^claude-haiku-4-5$/, [1, 5, 0.1, 1.25]],
+    [/^gpt-6\.[23]-astra$/, [8, 40, 0.4, 10]],
+    [/^gpt-6-astra$/, [10, 50, 1, 12.5]],
+    [/^gpt-6\.[12]-sol$/, [2, 10, 0.1, 2.5]],
+    [/^gpt-6-sol$/, [2, 10, 0.2, 2.5]],
+    [/^gpt-6\.1-terra$/, [1, 5, 0.05, 1.25]],
+    [/^gpt-6-luna$/, [0.1, 0.5, 0.01, 0.125]],
+    [/^gpt-5\.6-sol$/, [5, 30, 0.5, 6.25]],
+    [/^gpt-5\.6-terra$/, [2, 12, 0.2, 2.5]],
+    [/^gpt-5\.6-luna$/, [0.2, 1.2, 0.02, 0.25]],
+    // No cache write price: writes are billed as ordinary input.
+    [/^gpt-5\.5$/, [5, 30, 0.5, 5]],
+    [/^gpt-5\.[23](?:-codex)?$/, [1.75, 14, 0.175, 1.75]],
+    [/^gpt-5(?:\.1)?(?:-codex)?$/, [1.25, 10, 0.125, 1.25]],
+    [/^gpt-5-mini$/, [0.25, 2, 0.025, 0.25]],
 ];
+
+/** A model id without its release date or context-size suffix. */
+const modelId = (model: string): string =>
+    model
+        .toLowerCase()
+        .replace(/\[[^\]]*\]$/, "")
+        .replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, "");
+
+/** The line a model is counted under. It goes by the family's name, not by the price table, so
+ * a new release joins its family before it has a price. */
+function modelFamily(id: string, raw: string): string {
+    const name = /^(?:claude-)?(?:[\d-]+-)?(opus|sonnet|haiku|fable|mythos)\b/.exec(id)?.[1];
+    if (name) return name[0].toUpperCase() + name.slice(1);
+    const gpt = /^gpt-(\d+(?:\.\d+)?)(?:-(sol|terra|luna|astra)\b)?(?:-codex)?(-mini)?/.exec(id);
+    if (!gpt) return raw;
+    return gpt[2] ? "GPT " + gpt[2][0].toUpperCase() + gpt[2].slice(1) : "GPT-" + gpt[1] + (gpt[3] ? " mini" : "");
+}
 
 type TokenDay = { day: string; account: string; model: string; machine: string; tokens: number; cost: number | null };
 const count = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
@@ -55,8 +88,8 @@ export function tokenDays(raw: unknown): TokenDay[] {
     return rows.flatMap((value): TokenDay[] => {
         const r = obj(value);
         if (!dayValid(r.day) || !text(r.model) || !text(r.machine)) return [];
-        const model = r.model.toLowerCase();
-        const price = PRICES.find(([match]) => match.test(model));
+        const model = modelId(r.model);
+        const price = PRICES.find(([match]) => match.test(model))?.[1];
         const counts = [
             r.input_tokens,
             r.output_tokens,
@@ -68,7 +101,7 @@ export function tokenDays(raw: unknown): TokenDay[] {
         if (!count(tokens)) return [];
         const cost =
             price && counts.every(count) && typedTotal === tokens
-                ? counts.reduce((sum, n, i) => sum + n * price[2][i], 0) / 1_000_000
+                ? counts.reduce((sum, n, i) => sum + n * price[i], 0) / 1_000_000
                 : null;
         return [
             {
@@ -76,7 +109,7 @@ export function tokenDays(raw: unknown): TokenDay[] {
                 account: text(r.account)
                     ? (r.agent === "claude" ? "Claude · " : r.agent === "codex" ? "Codex · " : "") + r.account
                     : "Unknown account",
-                model: price?.[1] ?? r.model,
+                model: modelFamily(model, r.model),
                 machine: r.machine,
                 tokens,
                 cost,
@@ -86,17 +119,17 @@ export function tokenDays(raw: unknown): TokenDay[] {
 }
 
 export function ranked(days: TokenDay[], group: Group, [from, to]: Dates) {
-    const rows = new Map<string, { name: string; tokens: number; cost: number | null }>();
+    const rows = new Map<string, { name: string; tokens: number; cost: number | null; unpriced: boolean }>();
     let total = 0,
         cost: number | null = null,
         unpriced = false;
     for (const day of days) {
         if (day.day < from || day.day > to || day.tokens === 0) continue;
         const name = day[group];
-        const row = rows.get(name) ?? { name, tokens: 0, cost: null };
+        const row = rows.get(name) ?? { name, tokens: 0, cost: null, unpriced: false };
         row.tokens += day.tokens;
         total += day.tokens;
-        if (day.cost === null) unpriced = true;
+        if (day.cost === null) row.unpriced = unpriced = true;
         else {
             row.cost = (row.cost ?? 0) + day.cost;
             cost = (cost ?? 0) + day.cost;
