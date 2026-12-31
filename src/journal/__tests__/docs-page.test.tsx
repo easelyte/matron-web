@@ -51,7 +51,7 @@ let root: Root;
 let container: HTMLDivElement;
 let docs: OwnDocument[];
 let shares: SharedSummary[];
-let fail: Partial<Record<"docs" | "shares" | "create", Error>>;
+let fail: Partial<Record<"docs" | "shares" | "create" | "remove", Error>>;
 let version: number;
 let requests: { path: string; method?: string; body?: Record<string, unknown> }[];
 
@@ -105,7 +105,12 @@ beforeEach(() => {
             if (fail.create) throw fail.create;
             docs = [own("new", "Untitled", 0), ...docs];
             value = { doc: { id: "new", title: "Untitled", version: 1 } };
-        } else if (url.pathname === "/docs") {
+        } else if (options.method === "DELETE") {
+            if (fail.remove) throw fail.remove;
+            docs = docs.filter(({ doc_id }) => path !== "/docs/" + doc_id);
+            value = {};
+        } else if (options.method === "PUT") value = { doc: { version: ++version } };
+        else if (url.pathname === "/docs") {
             if (fail.docs) throw fail.docs;
             const from = Number(url.searchParams.get("cursor") ?? 0);
             value = { docs: docs.slice(from, from + 2), next_cursor: from + 2 < docs.length ? String(from + 2) : null };
@@ -450,6 +455,71 @@ describe("the open document", () => {
         await act(async () => closeTo.mock.calls[0][0]());
         expect(client.getSnapshot().trackerView?.selectedDoc).toBeUndefined();
         width.mockRestore();
+    });
+});
+
+describe("Delete", () => {
+    const deletions = () => requests.filter(({ method }) => method === "DELETE");
+    const actions = () =>
+        [...container.querySelectorAll(".mn_DocShare_bar > button:not(.mn_DocsVersion)")].map((node) =>
+            node.textContent?.trim(),
+        );
+
+    it("is there for the reader's own documents, and takes the row away once confirmed", async () => {
+        await show();
+        await openRow("Launch plan");
+        expect(button("Download")).toBeDefined();
+        expect(button("Delete document")).toBeUndefined();
+        await openRow("Opening day");
+        expect(actions()).toEqual(["Open chat", "Download", "Delete", "0"]);
+        await press("Delete document");
+        const sheet = document.querySelector('[role="dialog"]')!;
+        expect(sheet.textContent).toBe(
+            "Delete document?Deleting “Opening day” cannot be undone.CancelDelete permanently",
+        );
+        await press("Cancel");
+        expect(deletions()).toEqual([]);
+        await press("Delete document");
+        await press("Delete permanently");
+        expect(deletions()).toMatchObject([
+            { path: "/docs/opening", body: { base_version: 1, mutation_key: expect.any(String) } },
+        ]);
+        expect(client.getSnapshot().trackerView?.selectedDoc).toBeUndefined();
+        expect(rows().join()).not.toContain("Opening day");
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("sends the same request again after a failure, and says when the document changed", async () => {
+        await show();
+        await openRow("Budget");
+        fail.remove = new TypeError("offline");
+        await press("Delete document");
+        await press("Delete permanently");
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Couldn’t delete this document.");
+        fail.remove = new JournalApiError("", 409, "stale_version");
+        await press("Retry");
+        const [first, second] = deletions();
+        expect(second.body).toEqual(first.body);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(paper()).toContain("The document changed. Review it before deleting.");
+        expect(rows().join()).toContain("Budget");
+    });
+
+    it("takes a new document with its last words, and leaves nothing of it on the device", async () => {
+        await show();
+        await press("New document");
+        const title = document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, "Costs");
+            title.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await press("Delete document");
+        await act(async () => new Promise((done) => setTimeout(done, 20)));
+        await press("Delete permanently");
+        expect(deletions()).toMatchObject([{ path: "/docs/new", body: { base_version: 2 } }]);
+        await act(async () => new Promise((done) => setTimeout(done, 20)));
+        expect(localStorage.length).toBe(0);
+        expect(rows().join()).not.toContain("Untitled");
     });
 });
 

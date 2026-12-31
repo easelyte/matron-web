@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { YOUR_AGENT } from "../../agent-name";
+import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import { formatClockTime } from "../../date-format";
 import type { Session } from "../../types";
@@ -21,7 +22,8 @@ import { downloadDocument } from "./document";
 import { hasEditDraft } from "./edit-drafts";
 import type { PageEdit } from "./editor/EditorPage";
 import { SaveLine } from "./editor/SaveLine";
-import { usePage } from "./editor/save-state";
+import { leavePages, usePage } from "./editor/save-state";
+import { useDeletion } from "./Deletion";
 import { useOwnPage } from "./own-page";
 import { OwnerVersion } from "./OwnerVersion";
 import { ShareAccess } from "./ShareAccess";
@@ -46,11 +48,12 @@ export default function SharedDocument({
     account,
     target,
     ask,
-    close,
+    close: leave,
     onChat,
     homeChat,
     place,
     typing = false,
+    onDeleted,
 }: {
     client: MatronJournalClient;
     account: Session;
@@ -65,7 +68,10 @@ export default function SharedDocument({
     place?: "beside";
     /** Opens with its text ready to be written: a document that was just started. */
     typing?: boolean;
+    /** Set where the reader can delete a document of their own. */
+    onDeleted?: () => void;
 }) {
+    const close = () => leavePages(leave);
     const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const sharing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
     const { shareId: given, docId, threadId, card } = target;
@@ -170,6 +176,26 @@ export default function SharedDocument({
         title,
         updated: view.restart,
     });
+    // A lost answer leaves open whether it is gone: the same request then says so again.
+    const mutation = useRef<{ base_version: number; mutation_key: string } | undefined>(undefined);
+    const deletion = useDeletion(
+        docId && value ? { id: docId, title: value.title, version: value.version } : undefined,
+        async ({ id, version }) => {
+            if (mutation.current?.base_version !== version)
+                mutation.current = { base_version: version, mutation_key: crypto.randomUUID() };
+            try {
+                await view.api(docPath(id), { method: "DELETE", body: mutation.current });
+            } catch (failure) {
+                const { status = 0, code } = failure instanceof JournalApiError ? failure : {};
+                if (status === 409 && code === "stale_version") {
+                    view.restart();
+                    return "stale";
+                }
+                if (status !== 404) throw failure;
+            }
+            onDeleted?.();
+        },
+    );
     const editPath = docId ? docPath(docId) : path;
     const { save, flush } = usePage(editPath);
     const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
@@ -282,6 +308,7 @@ export default function SharedDocument({
                 </p>
             ) : (
                 <>
+                    {deletion.notice}
                     <ShareComments
                         key={shareId}
                         client={client}
@@ -321,7 +348,11 @@ export default function SharedDocument({
                                 {place && whose && <div className="mn_DocShare_from">{whose}</div>}
                                 {view.state.stale && <span role="status">Not up to date</span>}
                                 {homeChat && (
-                                    <button type="button" className="mn_DocsAction mn_DocShare_chat" onClick={homeChat}>
+                                    <button
+                                        type="button"
+                                        className="mn_DocsAction mn_DocShare_chat"
+                                        onClick={() => leavePages(homeChat)}
+                                    >
                                         Open chat
                                     </button>
                                 )}
@@ -341,6 +372,7 @@ export default function SharedDocument({
                                 >
                                     Download
                                 </button>
+                                {onDeleted && owner && !archive && deletion.button}
                                 {editing && docId && own.button()}
                                 {editing && received && (unsent || (base !== undefined && !typable)) && (
                                     <button type="button" className="mn_DocsAction" onClick={() => setEditOpen(true)}>
@@ -399,6 +431,7 @@ export default function SharedDocument({
                     )}
                 </>
             )}
+            {deletion.sheet}
             {editing && docId && own.window}
             {inviting && docId && value && (
                 <DocSharePicker

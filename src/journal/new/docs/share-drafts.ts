@@ -17,8 +17,8 @@ export type Passage = {
     key: string;
     anchor: Anchor;
     version: number;
-    /** Settles once the server has a version with these words. */
-    saved?: Promise<void>;
+    /** Saves them where they are typed in. The version that has them, 0 if unknown; nothing where that failed. */
+    holds?: (range: Range) => Promise<number | undefined>;
 };
 type Post = (signal: AbortSignal) => Promise<{ thread_id: string }>;
 type Draft = {

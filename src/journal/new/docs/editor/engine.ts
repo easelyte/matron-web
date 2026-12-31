@@ -18,7 +18,7 @@ import { open, save, type Saved } from "./bridge";
 import { backTab, commands, enterTable, inCode, item, lineBreak, startOfHeading, tab, typedMarkdown } from "./commands";
 import { listKeys, listPlugins } from "./lists";
 import type { Clash } from "./merge";
-import { change, offers, offersFor, withTheirs } from "./offers";
+import { change, offers, offersFor, offersOf } from "./offers";
 import { pasting } from "./paste";
 import { schema } from "./schema";
 import { adopt } from "./sync";
@@ -55,8 +55,14 @@ export interface Engine {
     /** Shows the caret above whatever covers the page. */
     reveal(): void;
     saved(): Saved;
-    /** Takes a newer text that holds this page's own changes too. */
-    take(text: string, clashes: Clash[], who: string): void;
+    /** Takes a newer text that holds this page's own changes too. The reader can undo what they chose. */
+    take(text: string, clashes: Clash[], chosen?: boolean): void;
+    /** Leaves only these choices open, with the names known by now. */
+    ask(clashes: Clash[]): void;
+    /** Whether words chosen here are part of a line nobody chose between yet. */
+    disputed(range: Range): boolean;
+    /** Reads what the keyboard has put in the page but not told yet. */
+    catchUp(): void;
     /** Runs now, or once a letter being composed is done. */
     quiet(run: () => void): void;
     destroy(): void;
@@ -68,6 +74,10 @@ export interface EngineOptions {
     above(): boolean;
     scroller(): HTMLElement | null;
     changed(place: Place, typed: boolean): void;
+    /** The reader chose between their own line and the other version's. */
+    choose(id: number, theirs: boolean): void;
+    /** The text is all of the document: nothing was taken off its start. */
+    whole(): boolean;
     openLink(): void;
     copied(ok: boolean): void;
     /** Follows a link inside the app; false where it leads outside. */
@@ -77,7 +87,7 @@ const held = new PluginKey<boolean>("held");
 const slashed = /(?:^|\s)\/(\w{0,12})$/;
 
 export function createEngine(host: HTMLElement, options: EngineOptions): Engine {
-    let source = open(options.markdown, schema, parse);
+    let source = open(options.markdown, schema, parse, undefined, options.whole());
     const flush = () => (view as unknown as { domObserver: { flush(): void } }).domObserver.flush();
     const before = (state: EditorState) => {
         const { $from } = state.selection;
@@ -126,13 +136,13 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
     };
     /** A change from elsewhere is under way: the reader typed nothing. */
     let taking = false;
-    const take: Engine["take"] = (text, clashes, who) => {
+    const take: Engine["take"] = (text, clashes, chosen) => {
         taking = true;
-        source = open(text, schema, parse, source.next);
+        source = open(text, schema, parse, source.next, options.whole());
         const tr = adopt(view.state, source);
-        view.dispatch(tr.setMeta("addToHistory", false).setMeta("taken", true));
-        const add = offersFor(view.state.doc, source, clashes, who);
-        if (add.length) view.dispatch(change(view.state, { add }));
+        view.dispatch(tr.setMeta("addToHistory", !!chosen).setMeta("taken", true));
+        if (clashes.length || offersOf(view.state).length)
+            view.dispatch(change(view.state, { all: offersFor(view.state.doc, source, clashes) }));
         taking = false;
     };
     const top =
@@ -174,16 +184,7 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
                     keymap({ ArrowUp: top("up"), ArrowLeft: top("left"), Backspace: top("left") }),
                     tableEditing(),
                     codeColours(),
-                    offers(parse, (offer, theirs) => {
-                        if (theirs) {
-                            const now = open(save(source, view.state.doc, parse).markdown, schema, parse);
-                            const text = withTheirs(view.state.doc, now, offer);
-                            if (text === undefined) return;
-                            source = open(text, schema, parse, source.next);
-                            view.dispatch(adopt(view.state, source));
-                        }
-                        view.dispatch(change(view.state, { done: offer.id }));
-                    }),
+                    offers(parse, options.choose),
                     new Plugin<boolean>({
                         key: held,
                         state: { init: () => false, apply: (tr, on) => tr.getMeta(held) ?? on },
@@ -296,6 +297,14 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
         },
         saved: () => save(source, view.state.doc, parse),
         take,
+        ask: (still) => view.dispatch(change(view.state, { still })),
+        disputed(range) {
+            const at = (node: globalThis.Node, offset: number) => view.posAtDOM(node, offset);
+            const from = at(range.startContainer, range.startOffset);
+            const to = at(range.endContainer, range.endOffset);
+            return offersOf(view.state).some((offer) => offer.from < to && offer.to > from);
+        },
+        catchUp: () => (view.isDestroyed ? undefined : flush()),
         quiet,
         destroy() {
             view.destroy();

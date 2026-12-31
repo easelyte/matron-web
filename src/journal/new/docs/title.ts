@@ -5,8 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { merge, type Clash } from "./editor/merge";
-
 /** What the journal calls a document nobody has named. */
 export const UNTITLED = "Untitled";
 const LONGEST = 120;
@@ -31,34 +29,23 @@ const plain = (text: string): string =>
         .trim()
         .toLowerCase();
 
-const first =
-    /^(\s*(?:#{1,2}[ \t]+(?=\S)|(?=[^\r\n]+\r?\n(?:=+|-+)[ \t]*(?:\r?\n|$))))([^\r\n]+?)((?:[ \t]+#+)?[ \t]*(?:\r?\n(?:=+|-+)[ \t]*(?:\r?\n|$)|\r?\n|$))/;
+/** A first line that is a heading: its sign, its words and its end. Only one without a sign has its underline too. */
+const signed = /^(\s*#{1,2}[ \t]+(?=\S))([^\r\n]+?)((?:[ \t]+#+)?[ \t]*(?:\r?\n|$))/;
+const underlined = /^(\s*)([^\r\n]+?)([ \t]*\r?\n(?:=+|-+)[ \t]*(?:\r?\n|$))/;
+const heading = (text: string) => signed.exec(text) ?? (/^\s*#{1,6}(?:\s|$)/.test(text) ? null : underlined.exec(text));
 
 /** The text's first heading, where it only repeats the document's title, and everything after it. */
 export function splitTitle({ title, markdown }: Titled): { line: string; body: string } {
-    const found = title === undefined ? null : first.exec(markdown);
+    const found = title === undefined ? null : heading(markdown);
     const line = found && plain(found[2]) === plain(title!) ? found[0] : "";
     return { line, body: markdown.slice(line.length) };
 }
 
-interface Clashes {
-    text: string;
-    clashes: Clash[];
-}
-/** Two people's changes to one document. Where both gave it a new name, `mine` stays. */
-export function mergeTitled(base: Titled, mine: Titled, next: Titled): { doc: Titled; clashes: Clash[] } {
-    const [from, own, their] = [base, mine, next].map(splitTitle);
-    const { text, clashes }: Clashes = merge(from.body, own.body, their.body);
-    const title = mine.title === base.title ? next.title : mine.title;
-    const line = their.line === from.line ? own.line : their.line;
-    return { doc: { title, markdown: joinTitle(line, text, title) }, clashes };
-}
-
 /** The text with its first heading saying the title, where it has such a heading. */
 export function joinTitle(line: string, body: string, title = ""): string {
-    const found = first.exec(line);
+    const found = heading(line);
     if (!found) return line + body;
     const says = plain(found[2]) === plain(title) ? found[2] : title.replace(/[\\`*_[\]<>&~#|$]/g, "\\$&");
-    const heading = found[1] + says + found[3];
-    return heading + (body.trim() && !/\n$/.test(heading) ? "\n\n" : "") + body;
+    const head = found[1] + says + found[3];
+    return head + (body.trim() && !/\n$/.test(head) ? "\n\n" : "") + body;
 }

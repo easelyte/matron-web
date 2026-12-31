@@ -41,6 +41,7 @@ let container: HTMLDivElement;
 let app: MatronJournalClient;
 let version: number;
 let markdown: string;
+let named: string;
 let role: "edit" | "comment";
 let threads: Thread[];
 let failure: Error | undefined;
@@ -50,7 +51,7 @@ let joins: boolean;
 let announced: boolean;
 let writes: { path: string; body: Record<string, unknown> }[];
 
-const shared = () => ({ title: "Launch plan", version, updated_at: 1, revision: version, threads });
+const shared = () => ({ title: named, version, updated_at: 1, revision: version, threads });
 const received = (): Received => ({
     ...shared(),
     share_id: "share",
@@ -65,6 +66,7 @@ const received = (): Received => ({
 beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     localStorage.clear();
+    named = "Launch plan";
     [version, markdown, role, threads, failure, joins, announced, writes] = [
         3,
         plan,
@@ -115,6 +117,8 @@ afterEach(async () => {
     jest.restoreAllMocks();
 });
 
+const closed = jest.fn();
+beforeEach(() => closed.mockClear());
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 20)));
 async function open(target: SharedTarget = { shareId: "share" }, features = {}) {
     await act(async () =>
@@ -126,12 +130,7 @@ async function open(target: SharedTarget = { shareId: "share" }, features = {}) 
     );
     await act(async () =>
         root.render(
-            <SharedDocument
-                client={app}
-                account={app.getSnapshot().session!}
-                target={target}
-                close={() => undefined}
-            />,
+            <SharedDocument client={app} account={app.getSnapshot().session!} target={target} close={closed} />,
         ),
     );
     await settle();
@@ -220,6 +219,79 @@ it("saves the last words when the document closes, and keeps them here where tha
     expect(localStorage.getItem(store)).toBeNull();
 });
 
+it("tries again when asked, once it has stopped by itself", async () => {
+    await open({ shareId: null, docId: "plan" }, { docs_list_v1: true, docs_join_saves: true });
+    failure = new JournalApiError("", 409, "stale_version");
+    await put("Summer: ");
+    await leave();
+    await settle();
+    expect(writes).toHaveLength(5);
+    const strip = () => document.querySelector(".mn_DocSaveError")?.textContent;
+    expect(strip()).toBe("The document keeps changing elsewhere. Your text is still here.Retry");
+    await leave();
+    await settle();
+    expect(writes).toHaveLength(5);
+    failure = undefined;
+    await act(async () => button("Retry")!.click());
+    await settle();
+    expect(markdown).toContain("Summer: Doors");
+    expect(strip()).toBeUndefined();
+});
+
+describe("on a device without room", () => {
+    const copy = jest.fn(async (_: string) => undefined);
+    const full = () => document.querySelector(".mn_DocSaveError")?.textContent;
+    beforeEach(() => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+        copy.mockClear();
+        jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("", "QuotaExceededError");
+        });
+    });
+    async function offline() {
+        await open();
+        failure = new TypeError("Failed to fetch");
+        await put("Summer: ");
+        await leave();
+        await settle();
+    }
+
+    it("the page stays open with words that can't be saved, and gives them out", async () => {
+        await offline();
+        expect(full()).toBe(
+            "Your words aren’t saved, and this device’s storage is full. Keep this page open, or copy them.Copy",
+        );
+        await act(async () => button("Back")!.click());
+        await settle();
+        expect(closed).not.toHaveBeenCalled();
+        await act(async () => button("Copy")!.click());
+        expect(copy).toHaveBeenCalledWith(plan.replace("Doors", "Summer: Doors"));
+        await act(async () => button("Back")!.click());
+        await settle();
+        expect(closed).toHaveBeenCalled();
+    });
+
+    it("words of a page that closed all the same can still be copied", async () => {
+        await offline();
+        await act(async () => root.render(null));
+        await settle();
+        const sheet = document.querySelector('[role="dialog"]')!;
+        expect(sheet.textContent).toContain("“Launch plan” isn’t saved, and this device’s storage is full.");
+        await act(async () => button("Copy")!.click());
+        expect(copy).toHaveBeenCalledWith(plan.replace("Doors", "Summer: Doors"));
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("nothing is said while the words are saved", async () => {
+        await open();
+        await put("Summer: ");
+        await leave();
+        await settle();
+        expect(markdown).toContain("Summer: Doors");
+        expect(full()).toBeUndefined();
+    });
+});
+
 it("drops the words when the owner stops sharing", async () => {
     await open();
     await put("Summer: ");
@@ -250,6 +322,88 @@ it("is only read where the reader can comment, and stops being typed in when tha
 });
 
 describe("comments", () => {
+    // A test page has no layout.
+    beforeEach(() => {
+        Range.prototype.getBoundingClientRect = () => new DOMRect();
+        Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    });
+    afterEach(() => {
+        Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+        Reflect.deleteProperty(Range.prototype, "getClientRects");
+    });
+    async function select(text: string) {
+        const words = [...page()!.querySelectorAll("p")].find((one) => one.textContent?.includes(text))!.firstChild!;
+        const at = words.textContent!.indexOf(text);
+        await act(async () => {
+            page()!.focus();
+            document.getSelection()!.setBaseAndExtent(words, at, words, at + text.length);
+            document.dispatchEvent(new Event("selectionchange"));
+        });
+        await settle();
+    }
+    async function write(text: string) {
+        await act(async () => button("Comment")!.click());
+        const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => button("Send comment")!.click());
+        await settle();
+    }
+    const sent = () => writes.map(({ path }) => path.replace(/^.*\//, ""));
+
+    it("go to the version that has their words", async () => {
+        await open();
+        await put("Summer: ");
+        await select("Summer: Doors");
+        await write("All of them?");
+        expect(sent()).toEqual(["share", "threads"]);
+        expect(markdown).toContain("Summer: Doors open");
+        expect(writes[1].body).toMatchObject({ base_version: 4, anchor: { quote: "Summer: Doors" } });
+    });
+
+    it("are not sent while their words can't be saved, and go once they are", async () => {
+        await open();
+        await put("Summer: ");
+        await select("Summer: Doors");
+        failure = new TypeError("Failed to fetch");
+        await write("All of them?");
+        expect(sent()).not.toContain("threads");
+        expect(document.querySelector(".mn_DocShare_thread [role=alert]")?.textContent).toBe(
+            "These words aren’t saved yet, so the comment wasn’t sent. Retry",
+        );
+        failure = undefined;
+        await act(async () => button("Retry")!.click());
+        await settle();
+        expect(sent().at(-1)).toBe("threads");
+        expect(writes.at(-1)!.body).toMatchObject({ base_version: 4, anchor: { quote: "Summer: Doors" } });
+    });
+
+    it("are not sent about words that are gone again", async () => {
+        await open();
+        await select("photo wall");
+        const saved = markdown;
+        await act(async () => button("Comment")!.click());
+        markdown = saved.replace("photo wall", "music");
+        version = 4;
+        await act(async () =>
+            internals(app).handleFrame({ kind: "docs_share", op: "changed", share_id: "share", revision: 4 }),
+        );
+        await settle();
+        const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Which one?");
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => button("Send comment")!.click());
+        await settle();
+        expect(sent()).toEqual([]);
+        expect(document.querySelector(".mn_DocShare_thread [role=alert]")?.textContent).toContain(
+            "The document changed. Select the passage again.",
+        );
+    });
+
     async function paper(text: string) {
         const body = createRef<HTMLDivElement>();
         await act(async () =>
@@ -269,6 +423,8 @@ describe("comments", () => {
             markdown: splitTitle({ title: "Launch plan", markdown: text }).body,
             label: "Launch plan",
             above: () => false,
+            choose: () => undefined,
+            whole: () => false,
             scroller: () => null,
             changed: () => undefined,
             openLink: () => undefined,
@@ -279,7 +435,13 @@ describe("comments", () => {
 
     // These show as Markdown, or as what they mean, while one types; the read page has other words for them.
     const other = ["images", "footnotes", "inline html", "front matter", "windows line ends"];
-    const alike = samples.filter(([name]) => !other.includes(name));
+    const alike = samples
+        .filter(([name]) => !other.includes(name))
+        .concat([
+            ["a line end before bold words", "One\\\n**two** three\n", null],
+            ["a line end inside bold words", "**One\\\ntwo** three\n", null],
+            ["a line end after a link", "[One](https://example.test)\\\n*two*\\\nthree\n", null],
+        ]);
     it.each(alike)("keep their words from the read page to the typed one: %s", async (_, text) => {
         const read = await paper(text);
         const { host, engine } = typed(text);
@@ -328,6 +490,28 @@ describe("the title", () => {
         await leave();
         await settle();
         expect(writes[1].body.sitting).toBe(writes[0].body.sitting);
+    });
+
+    it("of the reader stays where somebody else gave another one, until they choose", async () => {
+        await open({ shareId: null, docId: "plan" }, { docs_list_v1: true, docs_join_saves: true });
+        await type("The big day");
+        named = "Party plan";
+        markdown = markdown.replace("Launch plan", named);
+        version = 4;
+        await act(async () =>
+            internals(app).handleFrame({ kind: "docs", op: "changed", doc_id: "plan", version: 4 } as ServerFrame),
+        );
+        await settle();
+        await settle();
+        const box = document.querySelector<HTMLElement>(".mn_DocTitle + .mn_DocBoth")!;
+        expect(box.textContent).toBe("Priya changed the title tooParty planKeep mineUse Priya’s");
+        expect(field()?.value).toBe("The big day");
+        await leave();
+        await settle();
+        expect(named).toBe("Party plan");
+        await act(async () => button("Use Priya’s")!.click());
+        expect(field()?.value).toBe("Party plan");
+        expect(document.querySelector(".mn_DocBoth")).toBeNull();
     });
 
     it("of somebody else's stays, and older journals are sent no new fields", async () => {

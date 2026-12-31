@@ -22,6 +22,7 @@ import {
     type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import { copyText } from "../../clipboard";
 import { useFeedback } from "../../feedback";
@@ -337,7 +338,7 @@ export function ShareComments({
             });
         }
     }
-    function comment(range: Range, saved?: Promise<number | undefined>) {
+    function comment(range: Range, holds?: Passage["holds"]) {
         const anchor = body.current && anchorFor(body.current, range);
         if (!anchor) {
             setError("Select up to 500 characters to comment.");
@@ -346,13 +347,18 @@ export function ShareComments({
         setError(undefined);
         opener.current = count.current;
         const key = JSON.stringify([doc.version, anchor]);
-        const passage: Passage = { key, anchor, version: doc.version };
-        // The words may be newer than the last version: the comment goes to the one that has them.
-        passage.saved = saved?.then((version) => {
-            if (version && version > passage.version) passage.version = version;
-        });
+        const passage: Passage = { key, anchor, version: doc.version, holds };
         drafts.reselect(passage);
         select(passage);
+    }
+    /** The version that has a comment's words. They may have been typed just now, or be gone again. */
+    async function versionOf({ anchor, version, holds }: Passage) {
+        if (!holds) return version;
+        const range = body.current && anchorRanges(body.current)(anchor);
+        if (!range) throw new JournalApiError("The words have changed", 409, "stale_version");
+        const saved = await holds(range);
+        if (saved === undefined) throw new JournalApiError("The words are not saved", 0, "unsaved");
+        return Math.max(saved, doc.version);
     }
     // The same name in the bar over chosen words, on a comment and in the field under the page.
     const known = agent?.name ?? ask?.agent;
@@ -419,13 +425,15 @@ export function ShareComments({
                         if (send?.retry) return void drafts.send(active, other);
                         const body = { share_id: shareId, text, mutation_key: crypto.randomUUID() };
                         const endpoint = thread ? base + "/comments" : base;
+                        // Sent again, it is the same request.
+                        let version: number | undefined;
                         void drafts.send(active, other, async (signal) => {
-                            await draft?.saved;
+                            if (draft) version ??= await versionOf(draft);
                             return api<{ thread_id: string }>(endpoint, {
                                 method: "POST",
                                 body: {
                                     ...body,
-                                    ...(draft && { anchor: draft.anchor, base_version: draft.version }),
+                                    ...(draft && { anchor: draft.anchor, base_version: version }),
                                 },
                                 signal,
                             });

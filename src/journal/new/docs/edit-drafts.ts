@@ -8,6 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
+import type { Sent } from "./editor/sitting";
+import type { Asked } from "./editor/versions";
 import { receivedPath, shareApi } from "./share-api";
 import { recordShareEnd, shareRevision, watchSharing } from "./share-view";
 
@@ -23,6 +25,10 @@ export interface EditDraft {
     /** The title typed with it, and the one it had. */
     title?: string;
     fromTitle?: string;
+    /** What nobody chose between yet, with the other version. */
+    asked?: Asked;
+    /** A save nobody answered: the server may have it. */
+    sent?: Sent;
     at: number;
 }
 
@@ -138,7 +144,8 @@ export function openEditDraft(
     });
 }
 
-function store(account: Session, entries: Drafts) {
+/** Whether the device took them. */
+function store(account: Session, entries: Drafts): boolean {
     try {
         if (Object.keys(entries).length)
             localStorage.setItem(
@@ -151,8 +158,10 @@ function store(account: Session, entries: Drafts) {
                 }),
             );
         else localStorage.removeItem(storageKey);
+        return true;
     } catch {
-        // The editor still keeps the text in memory.
+        // The editor still has the text in memory, and has to say that nothing else does.
+        return false;
     }
 }
 
@@ -164,7 +173,7 @@ function changeDrafts(
 ) {
     return transaction(async () => {
         const active = await activeDrafts();
-        if (client.getSnapshot().session !== account) return;
+        if (client.getSnapshot().session !== account) return true;
         const entries = drafts(account);
         const versions = entries[path] ?? {};
         change(versions);
@@ -173,10 +182,11 @@ function changeDrafts(
         }
         if (Object.keys(versions).length) entries[path] = versions;
         else delete entries[path];
-        store(account, entries);
+        return store(account, entries);
     });
 }
 
+/** Whether the device holds it now. */
 export function writeEditDraft(
     client: MatronJournalClient,
     account: Session,

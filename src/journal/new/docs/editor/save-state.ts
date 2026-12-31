@@ -10,10 +10,20 @@ import { useSyncExternalStore } from "react";
 /** What the header around an open page shows of it. Small, as every document screen loads it. */
 export interface PageState {
     /** `markdown`: the page holds something that can only be saved as Markdown, by hand. */
-    save?: "saving" | "saved" | "failed" | "markdown";
+    save?: "saving" | "saved" | "failed" | "markdown" | "asked";
     error?: string;
-    /** Saves what was typed, or tries again. Gives the version that has it all; nothing where that failed. */
+    /** This device has no room for the words, so that only the open page holds what is not saved. */
+    full?: boolean;
+    /** Saves what was typed, or tries again. The version that has it all, 0 if unknown; nothing where that failed. */
     flush?: () => Promise<number | undefined>;
+    /** Whether the page may close: its words are saved, or this device has them. */
+    leave?: () => Promise<boolean>;
+    /** The document is gone: nothing of it is worth keeping. */
+    forget?: () => void;
+    /** The whole text as it stands. */
+    text?: () => string;
+    /** The reader has copied it, and may leave. */
+    copied?: () => unknown;
 }
 const none: PageState = {};
 const pages = new Map<string, { state: PageState }>();
@@ -38,3 +48,12 @@ export function holdPage(path: string): (next?: PageState) => void {
 }
 export const usePage = (path: string): PageState =>
     useSyncExternalStore(subscribe, () => pages.get(path)?.state ?? none);
+
+/** Goes elsewhere, unless that would lose words of an open page. Then the page stays and says so. */
+export function leavePages(go: () => void): void {
+    const open = [...pages.values()].flatMap(({ state: { save, leave } }) =>
+        save && save !== "saved" && leave ? [leave] : [],
+    );
+    if (!open.length) return go();
+    void Promise.all(open.map((leave) => leave())).then((free) => free.every(Boolean) && go());
+}

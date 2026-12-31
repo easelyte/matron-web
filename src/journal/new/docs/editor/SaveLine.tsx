@@ -6,9 +6,18 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import type { ReactNode } from "react";
+import { copyText } from "../../../clipboard";
+import { useFeedback } from "../../../feedback";
 import { usePage } from "./save-state";
 
-const words = { saving: "Saving", saved: "Saved", failed: "Not saved", markdown: "Not saved" };
+const words = {
+    saving: "Saving",
+    saved: "Saved",
+    failed: "Not saved",
+    markdown: "Not saved",
+    // A line that two people changed waits for the reader's choice; the rest is saved.
+    asked: "Not all saved",
+};
 
 /** On an owner's version button, which opens the older versions whatever it says. */
 export function SaveWords({ path, children }: { path: string; children: ReactNode }) {
@@ -31,12 +40,44 @@ export function SaveLine({ path, children }: { path: string; children: ReactNode
     );
 }
 
-/** Why the page's words can't be saved as they are. Without a connection the save line says enough. */
+/**
+ * Why the page's words can't be saved as they are. Without a connection the save line says enough, unless this
+ * device can't keep them either.
+ */
 export function SaveError({ path }: { path: string }) {
-    const { error } = usePage(path);
-    return error ? (
-        <p className="mn_DocSaveError" role="alert">
-            {error}
-        </p>
-    ) : null;
+    const { error, full, save, text, copied, flush } = usePage(path);
+    const feedback = useFeedback();
+    const only = full && !!save && save !== "saving" && save !== "saved";
+    if (!error && !only) return null;
+    return (
+        <div className="mn_DocSaveError" role="alert">
+            <div>
+                {error && <p>{error}</p>}
+                {only && (
+                    <p>
+                        Your words aren’t saved, and this device’s storage is full. Keep this page open, or copy them.
+                    </p>
+                )}
+            </div>
+            {error && save === "failed" && (
+                <button type="button" className="mn_DocsAction" onClick={() => void flush?.()}>
+                    Retry
+                </button>
+            )}
+            {only && (
+                <button
+                    type="button"
+                    className="mn_DocsAction"
+                    onClick={() =>
+                        void copyText(text?.() ?? "").then((copyOk) => {
+                            if (copyOk) copied?.();
+                            feedback?.({ copyOk });
+                        })
+                    }
+                >
+                    Copy
+                </button>
+            )}
+        </div>
+    );
 }

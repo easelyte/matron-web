@@ -13,7 +13,8 @@ import { open, save } from "../new/docs/editor/bridge";
 import { merge } from "../new/docs/editor/merge";
 import { schema } from "../new/docs/editor/schema";
 import { adopt, places } from "../new/docs/editor/sync";
-import { offersFor, withTheirs } from "../new/docs/editor/offers";
+import { offersFor } from "../new/docs/editor/offers";
+import { withTheirs } from "../new/docs/editor/versions";
 import { samples } from "./doc-editor-samples";
 
 const parse = (text: string) => markdownParser.parse(text);
@@ -182,7 +183,7 @@ describe("two people's changes", () => {
     it("keeps mine on the same line and says what theirs was", () => {
         const { text, clashes } = merge(plan, swap("at 8.", "at 9."), swap("at 8.", "at 10."));
         expect(text).toBe(swap("at 8.", "at 9."));
-        expect(clashes).toEqual([
+        expect(clashes).toMatchObject([
             { at: plan.split("\n").indexOf("Doors open at 8."), size: 1, theirs: ["Doors open at 10."] },
         ]);
     });
@@ -191,6 +192,18 @@ describe("two people's changes", () => {
         const both = merge("One.\n", "One.\n\nMine.\n", "One.\n\nTheirs.\n");
         expect(both).toEqual({ text: "One.\n\nMine.\n\nTheirs.\n", clashes: [] });
         expect(merge("- a\n", "- a\n- mine\n", "- a\n- theirs\n").text).toBe("- a\n- mine\n- theirs\n");
+    });
+
+    it("puts no empty line between neighbouring lines, in code or in a paragraph", () => {
+        const code = "```\none\ntwo\nthree\n```\n";
+        const both = merge(code, code.replace("one", "one, mine"), code.replace("two", "two, theirs"));
+        expect(both).toEqual({ text: "```\none, mine\ntwo, theirs\nthree\n```\n", clashes: [] });
+        const words = "One line,\nthe next line,\nand the last.\n";
+        expect(merge(words, words.replace("One", "My"), words.replace("the next", "their")).text).toBe(
+            "My line,\ntheir line,\nand the last.\n",
+        );
+        const lines = merge(code, code.replace("two\n", "two\nmine\n"), code.replace("two\n", "two\ntheirs\n"));
+        expect(lines.text).toBe("```\none\ntwo\nmine\ntheirs\nthree\n```\n");
     });
 
     it("says so when one took out what the other changed", () => {
@@ -250,10 +263,10 @@ describe("a newer version in an open page", () => {
         const state = typeAfter("Send the invitations", " by post")(stateOf(source.doc));
         const theirs = swap("Send the invitations", "Send the invitations on Friday");
         const out = newer(state, source, plan, theirs);
-        const [offer] = offersFor(out.state.doc, out.next, out.clashes, "Priya");
+        const [offer] = offersFor(out.state.doc, out.next, out.clashes);
         expect(out.state.doc.textBetween(offer.from, offer.to)).toBe("Send the invitations by post");
-        const now = read(save(out.next, out.state.doc, parse).markdown);
-        expect(withTheirs(out.state.doc, now, offer)).toBe(theirs);
+        const mine = { markdown: save(out.next, out.state.doc, parse).markdown };
+        expect(withTheirs(mine, { lines: out.clashes }, offer.id).doc.markdown).toBe(theirs);
     });
 
     // Every pair of small changes a few lines apart: nothing is lost and the page says what the text says.

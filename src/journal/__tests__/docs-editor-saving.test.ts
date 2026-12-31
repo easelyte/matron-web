@@ -9,6 +9,7 @@ import { JournalApiError } from "../api";
 import type { EditDraft } from "../new/docs/edit-drafts";
 import type { PageState } from "../new/docs/editor/save-state";
 import type { Titled } from "../new/docs/title";
+import { nothing, type Asked } from "../new/docs/editor/versions";
 import { LONGEST_MS, REST_MS, Sitting, type Head, type SittingOptions } from "../new/docs/editor/sitting";
 
 const plan = "# Launch plan\n\nDoors open at 8.\n\nPriya looks after the photo wall.\n";
@@ -20,13 +21,14 @@ function setup(options: Partial<SittingOptions> = {}, head: Head = { base: 3, ma
         text: head.markdown,
         title: head.title,
         exact: true,
-        clashes: 0,
+        asked: nothing,
         saved: () => ({ markdown: page.text, title: page.title, exact: page.exact }),
-        take: jest.fn((doc: Titled, clashes: unknown[]) => {
+        take: jest.fn((doc: Titled, asked: Asked) => {
             page.text = doc.markdown;
             page.title = doc.title;
-            page.clashes += clashes.length;
+            page.asked = asked;
         }),
+        ask: (asked: Asked) => void (page.asked = asked),
         quiet: (run: () => void) => run(),
     };
     const server = { ...head };
@@ -163,7 +165,7 @@ it("takes in a newer version without touching what is being typed", async () => 
     sitting.head({ ...server });
     await flushed();
     expect(page.text).toBe(plan.replace("at 8", "at 8:30").replace("photo wall", "photo wall and the music"));
-    expect(page.clashes).toBe(0);
+    expect(page.asked).toEqual({ lines: [] });
     await sitting.flush();
     expect(put.mock.calls[0][0]).toMatchObject({ base: 4, markdown: page.text });
 });
@@ -174,12 +176,8 @@ it("keeps the typed line and offers the other one where both changed it", async 
     sitting.head({ base: 4, markdown: plan.replace("at 8", "at 9") });
     await flushed();
     expect(page.text).toContain("at 8:30");
-    expect(page.clashes).toBe(1);
-    expect(page.take.mock.calls[0]).toEqual([
-        { markdown: page.text },
-        [expect.objectContaining({ theirs: ["Doors open at 9."] })],
-        "Priya",
-    ]);
+    expect(page.asked.lines).toHaveLength(1);
+    expect(page.asked.lines).toMatchObject([{ theirs: ["Doors open at 9."], who: "Priya" }]);
 });
 
 it("reads, merges and saves again when somebody saved first", async () => {
@@ -252,16 +250,24 @@ describe("the title", () => {
         type("Cake", "Cake and tea");
         sitting.head({ base: 4, title: "Costs", markdown: "# Costs\n\nCake\n" });
         await flushed();
-        expect([page.title, page.text, page.clashes]).toEqual(["Costs", "# Costs\n\nCake and tea\n", 0]);
+        expect([page.title, page.text, page.asked.lines.length]).toEqual(["Costs", "# Costs\n\nCake and tea\n", 0]);
     });
 
-    it("stays as typed where somebody else gave the document another one", async () => {
+    it("stays as typed where somebody else gave the document another one, and is saved once chosen", async () => {
         const one = setup({}, budget);
         name(one, "Party");
         Object.assign(one.server, { base: 4, title: "Costs", markdown: "# Costs\n\nCake and tea\n" });
         one.sitting.head({ ...one.server });
         await flushed();
-        expect([one.page.title, one.page.text, one.page.clashes]).toEqual(["Party", "# Party\n\nCake and tea\n", 0]);
+        expect([one.page.title, one.page.text, one.page.asked.lines.length]).toEqual([
+            "Party",
+            "# Party\n\nCake and tea\n",
+            0,
+        ]);
+        expect(one.page.asked.title).toEqual({ theirs: "Costs", who: "Priya" });
+        await one.sitting.flush();
+        expect(one.server).toMatchObject({ title: "Costs", markdown: "# Costs\n\nCake and tea\n" });
+        one.sitting.choose("title", false);
         await one.sitting.flush();
         expect(one.server).toMatchObject({ title: "Party", markdown: "# Party\n\nCake and tea\n" });
     });
@@ -325,8 +331,9 @@ it("keeps the words on the device when the page closes without a connection, and
     const draft = first.device.draft!;
     const again = setup({}, { base: 5, markdown: plan.replace("photo wall", "cake") });
     again.sitting.resume(draft);
-    expect(again.page.text).toBe(plan.replace("at 8", "at 8:30").replace("photo wall", "cake"));
+    expect(again.page.text).toContain("at 8:30");
     await jest.advanceTimersByTimeAsync(1500);
+    expect(again.page.text).toBe(plan.replace("at 8", "at 8:30").replace("photo wall", "cake"));
     expect(again.server.markdown).toBe(again.page.text);
 });
 

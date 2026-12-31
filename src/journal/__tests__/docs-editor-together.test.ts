@@ -1,0 +1,438 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/** An open page, a server and a device: what happens when two change one document, or something fails on the way. */
+
+import { JournalApi, JournalApiError } from "../api";
+import type { MatronJournalClient } from "../client";
+import { hasEditDraft } from "../new/docs/edit-drafts";
+import { openPage, type Live } from "../new/docs/editor/live";
+import type { Head } from "../new/docs/editor/sitting";
+
+const path = "/docs/plan";
+const account = { serverUrl: "https://example.test", token: "fixture", deviceId: 1, userId: 2, username: "sam" };
+const client = {
+    getSnapshot: () => ({ session: account, docsEditEnabled: true }),
+    subscribe: () => () => {},
+    addLiveListener: () => () => {},
+} as unknown as MatronJournalClient;
+
+type Put = { base_version: number; markdown: string; title?: string; mutation_key: string };
+let server: { version: number; markdown: string; title?: string };
+let done: Map<string, number>;
+let puts: Put[];
+let fail: ((kind: "before" | "after", body: Put) => Error | undefined) | undefined;
+let author: () => Promise<string>;
+let pages: Live[] = [];
+
+async function answer(url: string, options?: { method?: string; body?: unknown }): Promise<unknown> {
+    await Promise.resolve();
+    return { status: 200, body: new TextEncoder().encode(JSON.stringify(await reply(url, options))) };
+}
+async function reply(url: string, options: { method?: string; body?: unknown } = {}): Promise<unknown> {
+    if (url.startsWith(`${path}/versions/`)) return { by_name: await author() };
+    if (options.method !== "PUT") return { ...server };
+    const body = options.body as Put;
+    puts.push(body);
+    const before = fail?.("before", body);
+    if (before) throw before;
+    const known = done.get(body.mutation_key);
+    if (known === undefined) {
+        if (body.base_version !== server.version) throw new JournalApiError("", 409, "stale_version");
+        server = { version: server.version + 1, markdown: body.markdown, title: body.title ?? server.title };
+        done.set(body.mutation_key, server.version);
+    }
+    const after = fail?.("after", body);
+    if (after) throw after;
+    return { doc: { version: known ?? server.version } };
+}
+
+const wait = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
+async function screen(named = false) {
+    const host = document.body.appendChild(document.createElement("div"));
+    const shown: { title?: string; asked?: { theirs: string } } = { title: server.title };
+    const live = openPage(host, {
+        client,
+        account,
+        path,
+        head: { base: server.version, markdown: server.markdown, title: server.title },
+        label: "Plan",
+        named,
+        joins: () => true,
+        above: () => false,
+        scroller: () => null,
+        renamed: (title) => (shown.title = title),
+        titles: (asked: typeof shown.asked) => (shown.asked = asked),
+        changed: () => {},
+        openLink: () => {},
+        copied: () => {},
+        saved: () => {},
+        refused: () => {},
+    } as Parameters<typeof openPage>[1]);
+    pages.push(live);
+    await wait();
+    const dom = live.engine.dom;
+    return {
+        live,
+        shown,
+        head: () => live.head({ base: server.version, markdown: server.markdown, title: server.title } as Head),
+        text: () => live.markdown(),
+        /** Types over words, as a keyboard does: the page finds them changed. */
+        async type(from: string, to: string) {
+            const walk = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+            for (let node = walk.nextNode(); node; node = walk.nextNode())
+                if (node.nodeValue!.includes(from) && !node.parentElement!.closest(".mn_DocBoth")) {
+                    node.nodeValue = node.nodeValue!.replace(from, to);
+                    return wait();
+                }
+            throw Error(`No “${from}” in ${dom.innerHTML}`);
+        },
+        offers: () => [...dom.querySelectorAll(".mn_DocBoth p")].map((box) => box.textContent),
+        async choose(label: string) {
+            const button = [...dom.querySelectorAll<HTMLElement>(".mn_DocBoth button")].find(
+                (one) => one.textContent === label,
+            );
+            if (!button) throw Error(`No “${label}”`);
+            button.click();
+            await wait();
+        },
+        async close() {
+            const closed = live.close();
+            await wait(100);
+            host.remove();
+            return closed;
+        },
+    };
+}
+const theirs = (markdown: string, title = server.title) => (server = { version: server.version + 1, markdown, title });
+
+beforeEach(() => {
+    jest.useFakeTimers();
+    server = { version: 1, markdown: "One.\n\nTwo.\n\nThree.\n" };
+    [done, puts, fail] = [new Map(), [], undefined];
+    author = async () => "Priya";
+    jest.spyOn(JournalApi.prototype, "request").mockImplementation(answer as never);
+});
+afterEach(async () => {
+    await Promise.all(pages.map((page) => page.close()).concat(wait(100) as never));
+    pages = [];
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    localStorage.clear();
+    document.body.replaceChildren();
+});
+
+describe("a line two people changed", () => {
+    const [mine, other] = ["One.\n\nTwo, mine.\n\nThree.\n", "One.\n\nTwo, theirs.\n\nThree.\n"];
+    async function clash() {
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        theirs(other);
+        page.head();
+        await wait();
+        return page;
+    }
+
+    it("is not saved over the other one's while nobody chose, and everything else is", async () => {
+        const page = await clash();
+        expect(page.text()).toBe(mine);
+        expect(page.offers()).toEqual(["Priya changed this line tooTwo, theirs."]);
+        await wait(60_000);
+        expect(server.markdown).toBe(other);
+        await page.type("Three.", "Three and four.");
+        await page.type("Two, mine.", "Two, still mine.");
+        await wait(60_000);
+        expect(server.markdown).toBe(other.replace("Three.", "Three and four."));
+        expect(page.text()).toBe("One.\n\nTwo, still mine.\n\nThree and four.\n");
+        expect(page.offers()).toHaveLength(1);
+    });
+
+    it("waits with both versions when the page closes before the server says there is a newer one", async () => {
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        await page.type("Three.", "Three and four.");
+        theirs(other);
+        expect(await page.close()).toBeTruthy();
+        expect(server.markdown).toBe(other.replace("Three.", "Three and four."));
+        const again = await screen();
+        expect(again.text()).toBe("One.\n\nTwo, mine.\n\nThree and four.\n");
+        expect(again.offers()).toEqual([expect.stringContaining("Two, theirs.")]);
+        await again.close();
+        expect(server.markdown).toBe(other.replace("Three.", "Three and four."));
+        const third = await screen();
+        expect(third.offers()).toEqual([expect.stringContaining("Two, theirs.")]);
+        await third.choose("Keep mine");
+        await wait(5_000);
+        expect(server.markdown).toBe("One.\n\nTwo, mine.\n\nThree and four.\n");
+        expect(third.offers()).toEqual([]);
+        await third.close();
+        expect(hasEditDraft(account, path)).toBe(false);
+    });
+
+    it("offers what the other one writes there next", async () => {
+        const page = await clash();
+        theirs("Zero.\n\nOne.\n\nTwo, theirs again.\n\nThree.\n");
+        page.head();
+        await wait();
+        expect(page.text()).toBe("Zero.\n\nOne.\n\nTwo, mine.\n\nThree.\n");
+        expect(page.offers()).toEqual(["Priya changed this line tooTwo, theirs again."]);
+        await page.choose("Use Priya’s");
+        await wait(60_000);
+        expect(page.text()).toBe(server.markdown);
+        expect(server.markdown).toBe("Zero.\n\nOne.\n\nTwo, theirs again.\n\nThree.\n");
+        expect(page.offers()).toEqual([]);
+        expect(hasEditDraft(account, path)).toBe(false);
+    });
+
+    it("saves a paragraph added right after it", async () => {
+        server = { version: 1, markdown: "One.\n\nTwo.\n" };
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        theirs("One.\n\nTwo, theirs.\n");
+        page.head();
+        await wait();
+        page.live.engine.dom.focus();
+        const last = page.live.engine.dom.querySelectorAll("p")[1];
+        document.getSelection()!.collapse(last.firstChild, last.textContent!.length);
+        document.dispatchEvent(new Event("selectionchange"));
+        last.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        const fresh = page.live.engine.dom.querySelectorAll(":scope > p")[2];
+        fresh.replaceChildren("A new end.");
+        await wait(60_000);
+        expect(page.text()).toBe("One.\n\nTwo, mine.\n\nA new end.\n");
+        expect(server.markdown).toBe("One.\n\nTwo, theirs.\n\nA new end.\n");
+        await page.choose("Use Priya’s");
+        expect(page.text()).toBe("One.\n\nTwo, theirs.\n\nA new end.\n");
+    });
+
+    it.each([
+        ["a paragraph of several lines", "Keep this\nold line\nand this\n", "old line", "my line", "their line"],
+        ["a code block", "```txt\nkeep\nold\nkeep too\n```\n", "old", "mine", "theirs"],
+        ["a list", "- keep\n- old\n- keep too\n", "old", "mine", "theirs"],
+    ])("is the only one the other version replaces, in %s", async (_, markdown, old, own, next) => {
+        server = { version: 1, markdown };
+        const page = await screen();
+        await page.type(old, own);
+        theirs(markdown.replace(old, next));
+        page.head();
+        await wait();
+        expect(page.text()).toBe(markdown.replace(old, own));
+        await page.choose("Use Priya’s");
+        expect(page.text()).toBe(markdown.replace(old, next));
+        await wait(60_000);
+        expect(server.markdown).toBe(markdown.replace(old, next));
+    });
+
+    it("stays on the newest version while the other one's name is looked up", async () => {
+        let found = (_: string) => {};
+        author = () => new Promise((resolve) => (found = resolve));
+        const page = await clash();
+        theirs(other.replace("Three.", "Three, revised."));
+        page.head();
+        await wait();
+        found("Priya");
+        await wait();
+        expect(page.text()).toBe(mine.replace("Three.", "Three, revised."));
+        expect(page.offers()).toEqual(["Priya changed this line tooTwo, theirs."]);
+        await wait(60_000);
+        expect(server.markdown).toBe(other.replace("Three.", "Three, revised."));
+    });
+});
+
+describe("a title two people changed", () => {
+    beforeEach(() => (server = { version: 1, title: "Plan", markdown: "Body.\n" }));
+
+    it("asks, as a line does, and keeps the other one's until then", async () => {
+        const page = await screen(true);
+        page.live.title("My plan");
+        theirs(server.markdown, "Their plan");
+        page.head();
+        await wait(60_000);
+        expect(server.title).toBe("Their plan");
+        expect(page.shown.asked).toMatchObject({ theirs: "Their plan", who: "Priya" });
+        await page.type("Body.", "Body and soul.");
+        await page.close();
+        expect(server).toMatchObject({ title: "Their plan", markdown: "Body and soul.\n" });
+        const again = await screen(true);
+        expect(again.shown).toMatchObject({ title: "My plan", asked: { theirs: "Their plan" } });
+        again.live.choose("title", false);
+        await wait(5_000);
+        expect(server.title).toBe("My plan");
+        expect(again.shown.asked).toBeUndefined();
+    });
+
+    it("takes the other one when asked", async () => {
+        const page = await screen(true);
+        page.live.title("My plan");
+        theirs(server.markdown, "Their plan");
+        page.head();
+        await wait();
+        page.live.choose("title", true);
+        await wait(60_000);
+        expect(page.shown).toMatchObject({ title: "Their plan", asked: undefined });
+        expect(server.title).toBe("Their plan");
+    });
+
+    it("is not lost to an older one that waited on this device", async () => {
+        fail = () => new TypeError("offline");
+        const first = await screen(true);
+        first.live.title("Old draft");
+        await first.close();
+        fail = undefined;
+        const host = document.body.appendChild(document.createElement("div"));
+        host.remove();
+        const opening = screen(true);
+        pages.at(-1)!.title("Typed now");
+        const page = await opening;
+        await wait();
+        const both = [page.shown.title, page.shown.asked?.theirs];
+        expect(both.sort()).toEqual(["Old draft", "Typed now"]);
+    });
+});
+
+describe("a save that fails", () => {
+    it("whose answer is lost does not save the words twice", async () => {
+        server.markdown = "First.\n";
+        const page = await screen();
+        fail = (kind) => (kind === "after" ? new TypeError("lost") : undefined);
+        await page.type("First.", "First. One");
+        await wait(2_000);
+        expect(server.markdown).toBe("First. One\n");
+        fail = undefined;
+        await page.type("First. One", "First. One two");
+        await wait(60_000);
+        expect(server.markdown).toBe("First. One two\n");
+        expect(page.offers()).toEqual([]);
+        expect(puts[1]).toEqual(puts[0]);
+    });
+
+    it("whose answer is lost is settled after the page was opened again", async () => {
+        const page = await screen();
+        fail = (kind) => (kind === "after" ? new TypeError("lost") : new TypeError("offline"));
+        const send = fail;
+        let first = true;
+        fail = (kind, body) => {
+            if (kind === "before" && first) return void (first = false);
+            return send(kind, body);
+        };
+        await page.type("Two.", "Two and more.");
+        await wait(2_000);
+        await page.type("Two and more.", "Two and more words.");
+        await page.close();
+        expect(server.markdown).toContain("Two and more.\n");
+        theirs(server.markdown.replace("Three.", "Three, theirs."));
+        fail = undefined;
+        const again = await screen();
+        await wait(60_000);
+        expect(again.offers()).toEqual([]);
+        expect(server.markdown).toBe("One.\n\nTwo and more words.\n\nThree, theirs.\n");
+        expect(again.text()).toBe(server.markdown);
+    });
+
+    it("again and again because of newer versions stops, until the reader asks", async () => {
+        fail = () => new JournalApiError("", 409, "stale_version");
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        await wait(120_000);
+        expect(puts).toHaveLength(5);
+        await page.type("Two, mine.", "Two, all mine.");
+        await wait(120_000);
+        expect(puts).toHaveLength(5);
+        expect(hasEditDraft(account, path)).toBe(true);
+        fail = undefined;
+        await page.live.flush();
+        expect(server.markdown).toContain("Two, all mine.");
+    });
+
+    it("says so when the device can't hold the words either, and gives them out", async () => {
+        fail = () => new TypeError("offline");
+        jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("storage is full", "QuotaExceededError");
+        });
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        await wait(1_000);
+        expect(await page.live.leave()).toBe(false);
+        expect(await page.close()).toBe("lost");
+        fail = undefined;
+    });
+
+    it("keeps the page open while a choice is open and the device can't hold both versions", async () => {
+        jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("", "QuotaExceededError");
+        });
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        theirs("One.\n\nTwo, theirs.\n\nThree.\n");
+        await wait(5_000);
+        expect(page.offers()).toHaveLength(1);
+        expect(await page.live.leave()).toBe(false);
+        await page.choose("Keep mine");
+        expect(await page.live.leave()).toBe(true);
+        expect(server.markdown).toBe("One.\n\nTwo, mine.\n\nThree.\n");
+        expect(await page.close()).toBe("saved");
+    });
+
+    it("lets the page close where the device does hold them", async () => {
+        fail = () => new TypeError("offline");
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        expect(await page.live.leave()).toBe(true);
+        expect(await page.close()).toBe("kept");
+        fail = undefined;
+    });
+});
+
+it("saves a letter still being composed when the page closes", async () => {
+    server.markdown = "Start\n";
+    const page = await screen();
+    const { dom } = page.live.engine;
+    dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    dom.querySelector("p")!.firstChild!.nodeValue = "Start文";
+    await page.close();
+    expect(server.markdown).toBe("Start文\n");
+});
+
+it("says a save is done only once it holds the words of that moment", async () => {
+    let answered = () => {};
+    const page = await screen();
+    jest.spyOn(JournalApi.prototype, "request").mockImplementationOnce((async (url: string, options: object) => {
+        await new Promise<void>((resolve) => (answered = resolve));
+        return answer(url, options);
+    }) as never);
+    await page.type("Two.", "Two, first.");
+    const first = page.live.flush();
+    await wait();
+    await page.type("Two, first.", "Two, second.");
+    const second = page.live.flush();
+    answered();
+    expect(await first).toBe(2);
+    expect(await second).toBe(3);
+    expect(server.markdown).toContain("Two, second.");
+});
+
+it("leaves the line ends of a Windows file as they are", async () => {
+    const file = "First\r\n\r\nSecond\r\n\r\n```text\r\nleave me\r\n```\r\n";
+    server.markdown = file;
+    const page = await screen();
+    await page.type("First", "My first");
+    theirs(file.replace("Second", "Their second"));
+    page.head();
+    await wait(60_000);
+    expect(server.markdown).toBe(file.replace("First", "My first").replace("Second", "Their second"));
+});
+
+it("takes a new image description before the caption beside it changes", async () => {
+    server.markdown = "Caption ![old](https://example.test/a.png)\n";
+    const page = await screen();
+    theirs("Caption ![new](https://example.test/a.png)\n");
+    page.head();
+    await wait();
+    await page.type("Caption", "New caption");
+    await wait(60_000);
+    expect(server.markdown).toBe("New caption ![new](https://example.test/a.png)\n");
+});

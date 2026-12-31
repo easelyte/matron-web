@@ -108,7 +108,7 @@ const checks = [
         ["opening-day", "Opening day", "another device of the same person"],
         ["launch-plan", "Launch plan", "the other person"],
     ].map(([id, name, who]) => ({
-        name: `both change one line, nothing stays on one screen: ${who}`,
+        name: `both change one line, and the reader chooses: ${who}`,
         screen: "docs",
         async run(page) {
             await fromList(page, name);
@@ -122,6 +122,11 @@ const checks = [
             await page.keyboard.type(" at last");
             await expect(page.locator(PAGE)).toContainText(`${line} on time and dry at last`);
             await expect(page.locator(".mn_DocBoth")).toContainText("whatever the weather");
+            // Until then the other one's stays, whatever else is typed.
+            await page.waitForTimeout(4_000);
+            expect((await kept(page)).at(-1)).toContain(theirs);
+            await button(page, "Keep mine").click();
+            await expect(page.locator(".mn_DocBoth")).toHaveCount(0);
             await expect
                 .poll(async () => (await kept(page)).at(-1), { timeout: 20_000 })
                 .toContain(`${line} on time and dry at last`);

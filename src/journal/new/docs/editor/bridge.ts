@@ -51,17 +51,20 @@ export interface Opened {
      * block never finds another block's source. */
     table: Map<number, Src>;
     next: number;
+    /** The text is all of the document. Under a title taken off it, a `---` is a divider, not front matter. */
+    whole: boolean;
 }
 
 const BLANK = /^[\s>]*$/;
 const lines = (text: string) => text.split(/\r\n|\r|\n/);
 
-export function open(text: string, schema: Schema, parse: Parse, first = 0): Opened {
+export function open(text: string, schema: Schema, parse: Parse, first = 0, whole = true): Opened {
     const table = new Map<number, Src>();
     let next = first;
     const n = schema.nodes;
     const m = schema.marks;
-    const front = /^---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?=\r?\n|$)/.exec(text)?.[0].length ?? 0;
+    const matter = /^---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?=\r?\n|$)/;
+    const front = (whole && matter.exec(text)?.[0].length) || 0;
     const tree = parse(front ? text.slice(0, front).replace(/[^\r\n]/g, " ") + text.slice(front) : text) as Ast;
     const at = (x: Ast) => [x.position!.start.offset!, x.position!.end.offset!] as [number, number];
 
@@ -290,7 +293,7 @@ export function open(text: string, schema: Schema, parse: Parse, first = 0): Ope
         table.set(next++, { node: kids[0], from: 0, to: front, a: 0, b: front, prefix: "", parent: null, index: 0 });
     }
     for (const x of tree.children ?? []) kids.push(add(x, null, kids.length, ""));
-    return { doc: n.doc.create(null, kids.length ? kids : n.paragraph.create()), text, table, next };
+    return { doc: n.doc.create(null, kids.length ? kids : n.paragraph.create()), text, table, next, whole };
 }
 
 const SPECIAL = /[\\`*_[\]<>~|&]/g;
@@ -751,7 +754,7 @@ export function meaning(node: Node): string {
                   ? type === "heading"
                       ? " "
                       : "\n"
-                  : `\u0001${k.type.name} ${k.attrs.src ?? k.attrs.raw.trim()}\u0001`;
+                  : `\u0001${k.type.name} ${k.attrs.src === undefined ? k.attrs.raw.trim() : [k.attrs.src, k.attrs.alt, k.attrs.title].map((x) => x ?? "").join(" ")}\u0001`;
             for (const bit of shown.split(/(\s)/)) {
                 const last = parts.at(-1);
                 // White space carries no emphasis, and only one space shows.
@@ -817,7 +820,7 @@ export function save(opened: Opened, doc: Node, parse: Parse): Saved {
     for (let round = 1; round <= 12; round++) {
         const markdown = write(opened, doc, eol, strict);
         best ||= markdown;
-        const got = says(open(markdown, doc.type.schema, parse).doc);
+        const got = says(open(markdown, doc.type.schema, parse, 0, opened.whole).doc);
         const bad = want.findIndex(([w], i) => w !== got[i]?.[0]);
         if (bad < 0 && want.length === got.length) return { markdown, exact: true, rounds: round };
         const at = bad < 0 ? want.length - 1 : bad;

@@ -11,13 +11,14 @@ import type { Session } from "../../../types";
 import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "../edit-drafts";
 import type { DocVersion } from "../source";
 import { cleanTitle, joinTitle, splitTitle } from "../title";
+import type { Asked } from "./versions";
 import { shareApi } from "../share-api";
 import { watchSharing } from "../share-view";
 import { createEngine, type Engine, type EngineOptions } from "./engine";
 import { holdPage } from "./save-state";
 import { Sitting, type Head } from "./sitting";
 
-export interface LiveOptions extends Omit<EngineOptions, "markdown"> {
+export interface LiveOptions extends Omit<EngineOptions, "markdown" | "choose" | "whole"> {
     client: MatronJournalClient;
     account: Session;
     /** The document's address on the server. */
@@ -27,6 +28,8 @@ export interface LiveOptions extends Omit<EngineOptions, "markdown"> {
     named: boolean;
     /** It has another title now, from elsewhere. */
     renamed(title: string): void;
+    /** Somebody else gave it another title than the reader did; nothing once they chose. */
+    titles(asked: Asked["title"]): void;
     /** Set for somebody else's document. */
     share?: string;
     owner?: string;
@@ -43,17 +46,31 @@ export interface Live {
     head(next: Head): void;
     /** The whole text as it stands. */
     markdown(): string;
+    /** The same with the title, for the reader to take elsewhere. */
+    words(): string;
     /** What the reader typed as the title. */
     title(text: string): void;
     left(): void;
     back(): void;
-    /** The version that holds every word typed so far; nothing where they could not be saved. */
+    /** The reader chose between their own version and the other one, of a line or of the title. */
+    choose(id: number | "title", theirs: boolean): void;
+    /** The version that holds every word typed so far, 0 if unknown; nothing where they could not be saved. */
     flush(): Promise<number | undefined>;
-    /** Ends the sitting. False if words could not be saved; they wait on this device. */
-    close(): Promise<boolean>;
+    /** The version that holds these very words, now and not only by the time it is saved. */
+    holds(range: Range): Promise<number | undefined>;
+    /** Whether the page may close: its words are saved, or this device has them. */
+    leave(): Promise<boolean>;
+    /** Ends the sitting, and says where the words are. */
+    close(): Promise<Closed>;
     /** Ends it for the Markdown window, which takes over whatever could not be saved. */
     hand(): Promise<void>;
 }
+
+/**
+ * `kept`: on this device, not saved. `asked`: saved but for what the reader has to choose, which this device keeps.
+ * `copied`: only where the reader took them. `lost`: neither the server nor this device took them.
+ */
+export type Closed = "saved" | "kept" | "asked" | "copied" | "lost";
 
 /** An open document: the page one types in, its saves, and the copy of unsaved words on this device. */
 export function openPage(host: HTMLElement, options: LiveOptions): Live {
@@ -63,9 +80,31 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
     let revision: number | undefined;
     let place: Awaited<ReturnType<typeof openEditDraft>> | undefined;
     let kept: EditDraft | undefined;
-    let ended: Promise<boolean> | undefined;
+    let ended: Promise<Closed> | undefined;
     const show = holdPage(path);
-    const write = () => (place ? writeEditDraft(client, account, path, place.id, kept) : Promise.resolve());
+    /** This device has no room for the words. */
+    let full = false;
+    /** The reader has these words outside the app. */
+    let copied: string | undefined;
+    const write = async () => {
+        if (!place) return;
+        const value = kept;
+        const held = await writeEditDraft(client, account, path, place.id, value).catch(() => false);
+        // A newer one is on its way.
+        if (value !== kept) return;
+        const was = full;
+        full = !!value && !held;
+        if (was === full) return;
+        show({ full });
+        // Then only the server can have them, and it should at once.
+        if (full && !ended) void sitting.flush();
+    };
+    const markdown = () => joinTitle(line, engine.saved().markdown, title);
+    const words = () => (line || !options.named || !title ? markdown() : `${title}\n\n${markdown()}`);
+    const unload = (event: BeforeUnloadEvent) => {
+        if (full && !sitting.done() && copied !== words()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", unload);
 
     // Saves of one stay in the page count as one version: the server knows them by this.
     const stay = crypto.randomUUID();
@@ -86,20 +125,28 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             // A box ticked without the caret in the page.
             if (!engine.focused()) sitting.left();
         },
+        choose: (id, theirs) => sitting.choose(id, theirs),
+        whole: () => !line,
     });
     const sitting = new Sitting({
         head: options.head,
         page: {
             quiet: engine.quiet,
+            catchUp: engine.catchUp,
             saved() {
                 const { markdown, exact } = engine.saved();
                 return { markdown: joinTitle(line, markdown, title), title, exact };
             },
-            take(doc, clashes, who) {
+            take(doc, asked, chosen) {
                 if (doc.title !== undefined && doc.title !== title) options.renamed(doc.title);
                 title = doc.title;
                 ({ line, body } = splitTitle(doc));
-                engine.take(body, clashes, who);
+                engine.take(body, asked.lines, chosen);
+                options.titles(asked.title);
+            },
+            ask(asked) {
+                engine.ask(asked.lines);
+                options.titles(asked.title);
             },
         },
         owner,
@@ -156,8 +203,28 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         kept = undefined;
         sitting.stop();
     };
-    const flush = async () => ((await sitting.flush()) ? version : undefined);
-    show({ flush });
+    const flush = async () => ((await sitting.flush()) ? (version ?? 0) : undefined);
+    const leave = async () => {
+        engine.catchUp();
+        if (sitting.done()) return true;
+        await opening.catch(() => undefined);
+        sitting.keep();
+        await write();
+        if (!full || copied === words()) return true;
+        await flush();
+        // A line that waits for a choice is nowhere else either.
+        return sitting.done();
+    };
+    show({
+        flush,
+        leave,
+        forget() {
+            lost();
+            void write();
+        },
+        text: words,
+        copied: () => (copied = words()),
+    });
     watchEditDrafts(client);
     if (editShareEnded(account, share)) lost();
     const stopWatching = watchSharing(
@@ -176,18 +243,23 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         // A draft that is not free belongs to a page in another window.
         const left = next.id === next.source ? next.draft : undefined;
         if (!left) return write();
-        if (!ended) return sitting.resume(left);
-        // Closed at once: nothing typed here may replace what waits there.
+        if (!ended && sitting.resume(left)) return;
+        // Closed at once, or typed in before this could be settled: that may not replace what waits there.
         if (kept) place = { ...next, id: crypto.randomUUID() };
+        return write();
     });
 
     const release = async () => {
         await opening.catch(() => undefined);
-        await write().catch(() => undefined);
+        await write();
         place?.release();
+        window.removeEventListener("beforeunload", unload);
     };
     const close = (after?: () => void) =>
         (ended ??= (async () => {
+            // The last letters may still be on their way from the keyboard.
+            engine.catchUp();
+            const mine = words() === copied;
             const last = sitting.close();
             stopWatching();
             engine.destroy();
@@ -195,7 +267,9 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             after?.();
             await release();
             show();
-            return done || !kept;
+            if (done || !kept) return "saved";
+            if (full) return mine ? "copied" : "lost";
+            return !sitting.open() || !sitting.saved() ? "kept" : "asked";
         })());
     return {
         engine,
@@ -203,7 +277,8 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             if (typeof next.base === "number") version = Math.max(version ?? 0, next.base);
             engine.quiet(() => sitting.head(next));
         },
-        markdown: () => joinTitle(line, engine.saved().markdown, title),
+        markdown,
+        words,
         title(text) {
             const next = cleanTitle(text);
             if (next === title) return;
@@ -212,13 +287,23 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         },
         left: sitting.left,
         back: sitting.back,
+        choose: sitting.choose,
         flush,
+        async holds(range) {
+            // A line that waits for a choice is not in any version.
+            if (engine.disputed(range)) return;
+            const next = await flush();
+            return engine.disputed(range) ? undefined : next;
+        },
+        leave,
         close: () => close(),
         async hand() {
             // Without its starting text it is a draft of the Markdown window.
             await close(() => {
                 if (!kept) return;
-                const { from: _, fromTitle, ...draft } = kept;
+                const { from: _, fromTitle, sent: __, asked, ...draft } = kept;
+                // As if from an older text: the window then shows both before it saves anything.
+                if (asked) draft.base = typeof draft.base === "number" ? 0 : "";
                 kept = { ...draft, title: draft.title === fromTitle ? undefined : draft.title };
             });
         },

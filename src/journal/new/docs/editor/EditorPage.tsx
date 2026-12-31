@@ -33,9 +33,12 @@ import { DocumentPaper } from "../version-body";
 import { BLOCKS, BlockMenu, Control, LinkField, STYLES } from "./controls";
 import type { Box, Place } from "./engine";
 import { AskIcon, BoldIcon, BulletsIcon, ChecksIcon, ItalicIcon, PlusIcon, StyleIcon, UndoIcon } from "./icons";
-import type { Live } from "./live";
+import type { Closed, Live } from "./live";
+import { rescue } from "./Rescue";
 import { SaveLine } from "./SaveLine";
 import type { Head } from "./sitting";
+import type { Asked } from "./versions";
+import { otherVersion } from "./who";
 import "./editor.pcss";
 
 /** How the reader may change the page. Without it they read, comment and ask. */
@@ -123,8 +126,8 @@ export default function EditorPage({
     /** The reader just made this document: it opens with the caret in its title. */
     started?: boolean;
     agent: string;
-    /** `saved` gives the version that holds the words, once it is there. */
-    onComment?: (range: Range, saved?: Promise<number | undefined>) => void;
+    /** `holds` saves the words where they are typed in, and gives the version that has them. */
+    onComment?: (range: Range, holds?: Live["holds"]) => void;
     askable?: () => boolean;
     onAsk?: (text: string, section: string) => void;
     /** Whether the page's own title is on the screen. */
@@ -146,6 +149,8 @@ export default function EditorPage({
     const [handed, setHanded] = useState<string>();
     const [title, setTitle] = useState(version.title);
     const [titling, setTitling] = useState(false);
+    /** Somebody else gave it another title meanwhile. */
+    const [otherTitle, setOtherTitle] = useState<Asked["title"]>();
     const titleField = useRef<HTMLTextAreaElement>(null);
     const named = !!edit?.named;
     const wasTyping = useRef(false);
@@ -188,12 +193,20 @@ export default function EditorPage({
         if (!linking.current) setPlace(next);
         if (next.slash === undefined) setNoSlash(false);
     });
-    const unsaved = useEffectEvent(() =>
-        feedback?.({
-            message: `“${version.title}” isn’t saved. Your words wait on this device; open it again to save them.`,
-            failed: true,
-        }),
-    );
+    const closed = useEffectEvent((how: Closed, text: string) => {
+        const name = `“${title.trim() || version.title}”`;
+        if (how === "lost") return rescue(title.trim() || version.title, text, (copyOk) => feedback?.({ copyOk }));
+        if (how === "kept")
+            feedback?.({
+                message: `${name} isn’t saved. Your words wait on this device; open it again to save them.`,
+                failed: true,
+            });
+        if (how === "asked")
+            feedback?.({
+                message: `${name} was changed by someone else too. Both versions wait on this device; open it again to choose.`,
+                failed: true,
+            });
+    });
     const start = useEffectEvent((node: HTMLElement) => {
         const { client, account, path, received, head } = edit!;
         return code!.openPage(node, {
@@ -208,6 +221,7 @@ export default function EditorPage({
             label: version.title,
             named: !!edit!.named,
             renamed: setTitle,
+            titles: setOtherTitle,
             above() {
                 const field = titleField.current;
                 field?.focus();
@@ -243,7 +257,10 @@ export default function EditorPage({
             setPlace(undefined);
             setMenu(undefined);
             setLink(undefined);
-            void page.close().then((done) => done || unsaved());
+            setOtherTitle(undefined);
+            page.engine.catchUp();
+            const text = page.words();
+            void page.close().then((how) => closed(how, text));
         };
     }, [typable, path]);
     const base = edit?.head.base;
@@ -328,7 +345,7 @@ export default function EditorPage({
     };
     const comment = () => {
         const range = passageIn(body.current)?.range;
-        if (range) onComment?.(range, live.current?.flush());
+        if (range) onComment?.(range, live.current && (async (range) => live.current?.holds(range)));
     };
     const ask = () => {
         const passage = passageIn(body.current);
@@ -424,6 +441,7 @@ export default function EditorPage({
         const edge = "var(--matron-space-7)";
         return menu === "add" ? { right: edge, top } : { left: edge, top };
     };
+    const retitled = otherVersion("title", otherTitle?.who);
     const shown = !!link || (phone && typable ? !!place : words && (typable || !!commentTool || !!askTool));
     useLayoutEffect(() => {
         body.current?.toggleAttribute("data-typing", typable && (shown || titling));
@@ -510,6 +528,27 @@ export default function EditorPage({
                         <h1 className="mn_DocTitle" data-unquoted="">
                             {version.title}
                         </h1>
+                    )}
+                    {otherTitle && (
+                        <div className="mn_DocBoth" data-unquoted="" role="group" aria-label={retitled.says}>
+                            <p>
+                                <span>{retitled.says}</span>
+                                {otherTitle.theirs}
+                            </p>
+                            <div>
+                                {[false, true].map((theirs) => (
+                                    <button
+                                        key={String(theirs)}
+                                        type="button"
+                                        className="mn_DocTool"
+                                        data-text=""
+                                        onClick={() => live.current?.choose("title", theirs)}
+                                    >
+                                        {theirs ? retitled.use : "Keep mine"}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                     )}
                     <div ref={host} />
                 </div>

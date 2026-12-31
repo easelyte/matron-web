@@ -22,6 +22,7 @@ export function OpenDocument({
     beside,
     typing,
     close,
+    onDeleted,
 }: {
     client: MatronJournalClient;
     account: Session;
@@ -35,6 +36,8 @@ export function OpenDocument({
     beside: boolean;
     typing: boolean;
     close: () => void;
+    /** A document of the reader's own is gone. */
+    onDeleted: () => void;
 }): React.ReactElement {
     const chat = chatId ? commentChats(state, true).find(({ id }) => id === chatId) : undefined;
     return (
@@ -47,6 +50,7 @@ export function OpenDocument({
             place={beside ? "beside" : undefined}
             typing={typing}
             close={close}
+            onDeleted={doc.shared ? undefined : onDeleted}
             // Going to a chat leaves the page by itself, so Back comes back to the document.
             onChat={() => undefined}
         />

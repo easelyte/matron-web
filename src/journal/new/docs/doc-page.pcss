@@ -129,12 +129,29 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_DocSaveError {
-    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-6);
     padding: var(--matron-space-4) var(--matron-space-7);
     border-block-start: var(--matron-border-hair) solid var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_DocSaveError > div {
+    flex: 1;
+}
+
+/* Its word ends where the header's row ends. */
+[data-look="new"] .mn_DocSaveError > .mn_DocsAction {
+    height: var(--mn-doc-control);
+    min-height: var(--mn-doc-control);
+    padding-inline-end: 0;
+}
+
+[data-look="new"] .mn_DocSaveError p {
+    margin: 0;
 }
 
 /* ---------- The header row around it ---------- */
@@ -216,6 +233,21 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mn_DocBar,
     [data-look="new"].mn_DocBlocks {
         --mn-doc-control: var(--matron-height-glass);
+    }
+
+    /* One row, whoever wrote last: their name gives way before the page's actions do. */
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_bar {
+        column-gap: var(--matron-space-1);
+    }
+
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_bar:not(:has(> .mn_DocBar)) > :first-child {
+        display: block;
+        flex: 1 1 var(--matron-width-rail-tile);
+        min-width: 0;
+        overflow: hidden;
+        text-align: start;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     [data-look="new"] .mn_DocPage {
