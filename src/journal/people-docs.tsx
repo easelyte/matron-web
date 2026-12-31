@@ -39,6 +39,8 @@ export interface PeopleDoc {
     docId?: string;
     state: string;
     lastBy?: string;
+    /** Whoever it is shared with can comment on it, not change it. */
+    commentOnly?: boolean;
     /** Absent when the document can't be read. */
     summary?: Pick<DocSummary, "id" | "title" | "version" | "updated_at">;
 }
@@ -72,6 +74,7 @@ function read(body: unknown): Map<string, PeopleDoc> {
                         docId: row.yours === true && typeof row.doc_id === "string" ? row.doc_id : undefined,
                         state: String(row.state),
                         lastBy: typeof row.last_by === "string" ? row.last_by : undefined,
+                        commentOnly: row.state === "open" && row.role === "comment",
                         ...(readable && {
                             summary: { id, title: oneLine(title) || "Document", version, updated_at: at as number },
                         }),
@@ -276,6 +279,7 @@ export function PeopleDocCard({
             card
             doc={ready ? doc.summary : { title: "Document", version: 0, updated_at: 0 }}
             agent={ready ? lastBy(doc, words.agent, words.peer) : undefined}
+            more={ready && doc.commentOnly ? `${doc.docId ? words.peer : "You"}\u00a0can\u00a0comment` : undefined}
             note={
                 ready
                     ? undefined

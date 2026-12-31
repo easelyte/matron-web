@@ -65,6 +65,9 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
     const session: PeopleChatSession = { convo_id: WORK, state: "ready", kind: priya ? "codex" : "claude" };
     chat.agents[0] = { ...chat.agents[0], name: priya ? "Codex" : "Claude", session };
     state.features = { ...state.features, people_chat_session: 1 };
+    // The agent can't be reached from the chat, and the document can only be commented on.
+    const away = scene === "away";
+    if (away) session.state = "unavailable";
     state.docsShareEnabled = true;
     state.docsEditEnabled = true;
 
@@ -107,7 +110,7 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
         ...(priya ? {} : { doc_id: "doc_plan" }),
         yours: !priya,
         state: "open",
-        role: "edit",
+        role: away ? "comment" : "edit",
         title: "Launch plan",
         version: 3,
         updated_at: at(16),
@@ -115,12 +118,12 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
     };
     const documents: object[] = [];
 
-    if (scene === "doc") {
+    if (scene === "doc" || away) {
         documents.push(plan);
         const words = "Here's the plan. Change anything you like.";
         if (priya) {
             say(2, "person:Sam", "Write a launch plan for us", folded);
-            say(4, "person:Sam", words, { ...theirs, to: "peer", docs: [{ id: "cd_plan" }] });
+            say(4, "person:Sam", words, { ...theirs, to: "own", docs: [{ id: "cd_plan" }] });
             say(11, "user:Priya", "add our prices to it", { to: "own" });
             say(12, "agent:chat", "Your prices are in, under Packages.", mine);
             say(16, "journal", "Sam changed a document.", doc(3, "peer_agent"));
@@ -131,7 +134,12 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
             say(4, "agent:chat", words, { ...mine, docs: [{ id: "cd_plan" }] });
             say(12, "journal", "Priya changed a document.", doc(2, "peer_agent"));
             say(15, "user:Sam", "make the intro shorter", { to: "own" });
-            say(16, "agent:chat", "Done, it's two lines now.", mine);
+            if (away)
+                say(15, "journal", "Claude couldn't answer. It may be offline.", {
+                    ask_seq: seq,
+                    notice: "chat.timeout",
+                });
+            else say(16, "agent:chat", "Done, it's two lines now.", mine);
         }
     }
 
@@ -141,7 +149,7 @@ export function peopleSessionFixture(client: MatronJournalClient, state: ClientS
         const more = "Looks good! Can your agent add photos and send it again?";
         if (priya) {
             say(2, "person:Sam", "Make a PDF of prices.xlsx", folded);
-            say(4, "person:Sam", answer, { ...theirs, to: "peer", files: [{ id: "cf_1", ...list }] });
+            say(4, "person:Sam", answer, { ...theirs, to: "own", files: [{ id: "cf_1", ...list }] });
             say(8, "user:Priya", more, { to: "peer" });
         } else {
             say(2, "user:Sam", "Make a PDF of prices.xlsx", { to: "own" });

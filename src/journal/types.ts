@@ -250,7 +250,7 @@ export interface PeopleChatLink {
 
 export interface PeopleChatSession {
     convo_id: string | null;
-    state: "ready" | "starting" | "box_off";
+    state: "ready" | "starting" | "box_off" | "unavailable";
     kind: string;
 }
 

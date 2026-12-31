@@ -101,8 +101,12 @@ export function useOwnSession(
     state: ClientState,
     chat: PeopleChat,
 ): OwnSession | undefined {
-    const on = hasOwnSession(state, chat);
-    const hidden = on ? client.peopleSessions() : [];
+    const known = state.features?.people_chat_session ? client.peopleSessions() : [];
+    // An ended chat names no session any more, and still shows what its session did.
+    const on =
+        hasOwnSession(state, chat) ||
+        (chat.state === "ended" && known.some((row) => row.people_chat_session === chat.id));
+    const hidden = on ? known : [];
     // The rows are read anew with every frame: what is drawn from them changes when they do.
     const print = hidden.map((row) => `${row.id} ${row.last_seq} ${row.session_state}`).join();
     // A chat gets a new session when the last one's computer went away; the work of both stays.

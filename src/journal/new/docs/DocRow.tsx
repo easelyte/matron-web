@@ -17,11 +17,14 @@ export function DocRow({
     onOpen,
     agent,
     note,
+    more,
 }: {
     doc: Pick<DocSummary, "title" | "version" | "updated_at">;
     agent?: string;
     /** Why there is no version to show. */
     note?: string;
+    /** Said after the version, who changed it and when. */
+    more?: string;
     menu?: boolean;
     card?: boolean;
     onOpen?: (trigger: HTMLButtonElement) => void;
@@ -41,7 +44,8 @@ export function DocRow({
             <span className="mn_DocRow_text">
                 <strong>{doc.title}</strong>
                 <small>
-                    {note ?? `v${doc.version}\u00a0· ${agent ?? "Agent"}\u00a0· ${formatClockTime(doc.updated_at)}`}
+                    {note ??
+                        `v${doc.version}\u00a0· ${agent ?? "Agent"}\u00a0· ${formatClockTime(doc.updated_at)}${more ? `\u00a0· ${more}` : ""}`}
                 </small>
             </span>
             {onOpen && <ChevronRightIcon aria-hidden />}

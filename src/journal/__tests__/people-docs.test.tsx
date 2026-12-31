@@ -186,6 +186,23 @@ test.each([
     if (tag === "DIV") expect(view.header()).toBeNull();
 });
 
+test("a document that can only be commented on says who can", async () => {
+    const view = await open([plan], [{ ...mine, role: "comment" }]);
+    expect(said(view.card())).toBe("Launch planv3 · Claude · 2:16 PM · Priya can comment");
+    view.answer([{ ...mine, doc_id: undefined, yours: false, role: "comment", last_by: "peer" }]);
+    await view.frame({ kind: "docs" });
+    await view.settle(400);
+    expect(said(view.card())).toBe("Launch planv3 · Priya · 2:16 PM · You can comment");
+});
+
+test("a full list of 100 documents is listed whole", async () => {
+    const many = Array.from({ length: 100 }, (_, index) => ({ ...mine, id: `cd_${index + 1}`, title: `Doc ${index}` }));
+    const view = await open([plan], many);
+    await view.click(view.header()!);
+    expect(view.header()?.textContent).toBe("100");
+    expect(document.querySelectorAll('[role="menu"] [role="menuitem"]')).toHaveLength(100);
+});
+
 test("a new version changes the card where it is, and the list is read once for many frames", async () => {
     const view = await open([plan, event(3, "user:Sam", "thanks", { to: "own" })], [mine]);
     const place = view.card();
@@ -398,4 +415,17 @@ test.each([
 test("no + where the reader has no session, or the chat is not open", async () => {
     await open([plan], [mine], { features: {} });
     expect(document.querySelector(".mj_ComposerAttach")).toBeNull();
+});
+
+test("what the other person's agent posts in the chat is not marked as for the reader, what it says to them is", async () => {
+    const theirs = { via: "agent", agent: { ref: "r:pa_peer" } };
+    const posted = event(1, "person:Priya", "Here's the plan.", { ...theirs, to: "own", docs: [{ id: "cd_1" }] });
+    const asked = event(2, "person:Priya", "Which date?", { ...theirs, to: "peer" });
+    // As the journal says it of a document that can only be commented on.
+    const view = await open([posted, asked], [{ ...mine, doc_id: undefined, yours: false, role: "comment" }]);
+    const row = (seq: number) => view.node.querySelector(`[data-event-id="${seq}"]`)!.textContent;
+    expect(row(1)).toContain("Here's the plan.");
+    expect(row(1)).not.toContain("For you");
+    expect(row(2)).toContain("For you");
+    expect(view.node.querySelector("button.mn_DocCard")).not.toBeNull();
 });

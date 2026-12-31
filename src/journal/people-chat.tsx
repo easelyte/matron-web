@@ -716,6 +716,8 @@ export function PeopleScreen({
             setConfirm(undefined);
         }
     };
+    const unreachable =
+        hasSession && current.agents.some((agent) => agent.mine && agent.session?.state === "unavailable");
     const stillUndelivered =
         response?.action === "retry" &&
         retry &&
@@ -739,7 +741,9 @@ export function PeopleScreen({
                     ? `${deliveryPrefix}${peer.name}'s Matron can't take people chats yet.`
                     : retry
                       ? `${deliveryPrefix}Some messages haven’t reached ${peer.name} yet.`
-                      : undefined;
+                      : unreachable
+                        ? `${capitalised(ownAgentName(current))} can't be reached from this chat right now.`
+                        : undefined;
     const cooldown =
         failure?.cooldown || (ended && state.events.some((event) => noticeKind(event) === "chat.cooldown"));
     const disabledReason = off

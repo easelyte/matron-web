@@ -295,6 +295,33 @@ test("without the switch, or before the agent is set up, the chat stays as it wa
     expect(none.rows()).toHaveLength(1);
 });
 
+test("an agent that can't be reached from the chat is said to be, and a message then has its line", async () => {
+    const [mine, peer] = chat.agents;
+    const away = { agents: [{ ...mine, session: { ...mine.session!, state: "unavailable" as const } }, peer] };
+    const words = "Claude can't be reached from this chat right now.";
+    const ask = event(1, "user:Sam", "anyone there?", { to: "own" });
+    const line = event(2, "journal", "Claude couldn't answer. It may be offline.", { notice: "chat.timeout" });
+    const view = await open([ask, line], {}, {}, away);
+    expect(view.node.querySelector('.mj_PeopleBanner [role="status"]')?.textContent).toBe(words);
+    expect(view.timeline()).toContain("Claude couldn't answer. It may be offline.");
+    expect(view.timeline()).not.toContain("is starting");
+    await view.patch({ conversations: [row] });
+    expect(view.node.textContent).not.toContain(words);
+});
+
+test("while the agent answers as it did before sessions the screens are the older ones, an ended chat keeps its session's work", async () => {
+    const [{ session: _, ...mine }, peer] = chat.agents;
+    const older = { agents: [{ ...mine, agent_convo_id: "old" }, peer] };
+    const ask = event(1, "user:Sam", "Do it", { to: "own" });
+    const step = event(2, "agent:x", "", { command: "ls", exit_code: 0, output: "" }, "tool_output", "work");
+    const view = await open([ask], { events: [step] }, {}, older);
+    expect(view.node.querySelector(".mj_ComposerAttach, .mn_StepsCard")).toBeNull();
+    expect(view.node.querySelector(".mj_PeoplePanel")?.textContent).toContain("It can't see your other chats");
+    await view.patch({ conversations: [{ ...row, people_chat: { ...chat, ...older, state: "ended" } }] });
+    await view.settle();
+    expect(view.node.querySelector(".mn_StepsCard")).not.toBeNull();
+});
+
 test("a session and its helpers are in no list, and a link to one opens its chat", async () => {
     const all = [row, sessionRow(), { ...base, id: "work:sub:1", parent_convo_id: "work" }, { ...base, id: "other" }];
     const request = { result: all } as never;
