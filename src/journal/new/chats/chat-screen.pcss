@@ -870,6 +870,12 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio) !important;
 }
 
+/* The box beside the model gives way first in a narrow lane. */
+[data-look="new"] .mn_SenderName_box {
+    flex-shrink: 1000;
+    color: inherit;
+}
+
 [data-look="new"] .mn_SenderInitial {
     display: grid;
     width: var(--matron-size-avatar-small);
@@ -1447,8 +1453,7 @@ Please see LICENSE files in the repository root for full details.
     border-inline-start: 0;
 }
 
-[data-look="new"] .mj_SenderName_room .mj_SenderName_displayName,
-[data-look="new"] .mj_SenderName_theirs .mj_SenderName_displayName {
+[data-look="new"] .mj_SenderName_room .mj_SenderName_displayName {
     color: var(--matron-text-secondary);
     font-weight: var(--matron-weight-medium);
 }
@@ -1457,10 +1462,6 @@ Please see LICENSE files in the repository root for full details.
     border-color: var(--matron-line-default);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_line {
-    padding-left: 0;
 }
 
 /* ---------- Phone ---------- */

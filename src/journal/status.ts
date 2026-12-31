@@ -303,14 +303,17 @@ function mergeOptions(
     current: SessionStatusOption[] | undefined,
 ): SessionStatusOption[] | undefined {
     if (!Array.isArray(update)) return current;
-    const parsed = update.filter(
-        (option): option is SessionStatusOption => typeof option?.value === "string" && option.value.trim() !== "",
+    // An entry whose label is not text keeps its value, which the lists show instead.
+    const parsed = update.flatMap((option: SessionStatusOption | null) =>
+        typeof option?.value === "string" && option.value.trim()
+            ? [typeof option.label === "string" ? option : { value: option.value }]
+            : [],
     );
     return update.length === 0 || parsed.length > 0 ? parsed : current;
 }
 
 export function mergeSessionStatus(current: SessionStatus | undefined, update: SessionStatus): SessionStatus {
-    const model = update.model ?? current?.model;
+    const model = typeof update.model === "string" ? update.model : current?.model;
     return {
         model,
         extras: mergeExtras(current, update),
@@ -332,8 +335,8 @@ export function sessionEffortLabel(
 ): string | undefined {
     const effort = status?.effort?.trim();
     if (!effort) return undefined;
-    const bridgeLabel = status?.effort_levels?.find((option) => option.value === effort)?.label;
-    if (typeof bridgeLabel === "string" && bridgeLabel.trim()) return bridgeLabel.trim();
+    const bridgeLabel = status?.effort_levels?.find((option) => option.value === effort)?.label?.trim();
+    if (bridgeLabel) return bridgeLabel;
     return EFFORT_CHOICES.find((option) => option.value === effort)?.label ?? effort[0].toUpperCase() + effort.slice(1);
 }
 
