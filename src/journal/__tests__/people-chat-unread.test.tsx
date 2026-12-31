@@ -125,20 +125,11 @@ describe("the number from the journal", () => {
         expect(client.getSnapshot().peopleChatUnread).toBe(1);
     });
 
-    it("is nothing without the feature, whatever else arrives", async () => {
+    it("is gone after a welcome from a journal that sends none", async () => {
         const client = signedInClient();
         await inner(client).handleReady(hello(2));
-        await inner(client).handleReady(hello(5, false));
-        expect(client.getSnapshot().peopleChatUnread).toBe(0);
-        await inner(client).handleFrame(frame(4));
-        expect(client.getSnapshot().peopleChatUnread).toBe(0);
-    });
-
-    it("ignores a count that is not a whole number of chats", async () => {
-        const client = signedInClient();
-        await inner(client).handleReady(hello(2));
-        for (const count of [-1, 1.5, "3", undefined]) await inner(client).handleFrame(frame(count));
-        expect(client.getSnapshot().peopleChatUnread).toBe(2);
+        await inner(client).handleReady(hello(undefined, false));
+        expect(client.getSnapshot().peopleChatUnread).toBeUndefined();
     });
 
     it("decodes the frame as a known kind", () => {

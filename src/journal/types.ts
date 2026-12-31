@@ -546,7 +546,7 @@ export interface JournalControlFrame {
     /** hello_ok: archive changes since the hello's `archive_since`; absent on an older journal. */
     archive?: unknown;
     /** hello_ok with `people_chat_unread_v1`: how many people chats have something new. */
-    people_chat_unread?: unknown;
+    people_chat_unread?: number;
     /** hello_ok: marked-unread changes since the hello's `unread_marks_since`; absent on an older
      *  journal. */
     unread_marks?: unknown;

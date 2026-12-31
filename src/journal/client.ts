@@ -479,10 +479,6 @@ const FLAGS = {
 type FlagKey = keyof typeof FLAGS;
 const FLAG_ENTRIES = Object.entries(FLAGS) as [FlagKey, (typeof FLAGS)[FlagKey]][];
 // The journal-synced sets (src/journal/server-archive.ts) and the state they cache.
-/** A count of chats off the wire, or nothing. */
-const chatCount = (value: unknown): number | undefined =>
-    Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
-
 const SYNCED = { archive: "archivedIds", unread_marks: "unreadOverrideIds" } as const;
 const SYNCED_NAMES = Object.keys(SYNCED) as SyncedSetName[];
 
@@ -3420,21 +3416,6 @@ export class MatronJournalClient {
                   }
                 : {}),
         };
-    }
-
-    public async attachFiles(files: File[]): Promise<void> {
-        const gen = this.sessionGen;
-        const convoId = this.state.selectedConversationId;
-        if (!convoId) return;
-
-        for (const file of files) {
-            if (this.sessionGen !== gen) break;
-            try {
-                await this.sendAttachment(file, convoId);
-            } catch {
-                // Continue so one failed attachment does not block the rest of the batch.
-            }
-        }
     }
 
     /**
@@ -8652,9 +8633,10 @@ export class MatronJournalClient {
         const peopleChatEnabled = flags.people_chat === 1;
         const features: Partial<ClientState> = {
             features: hello?.features,
-            ...(hello && { peopleChatEnabled, peopleChatTo: flags.people_chat_to === 1 }),
             ...(hello && {
-                peopleChatUnread: flags.people_chat_unread_v1 === true ? (chatCount(hello.people_chat_unread) ?? 0) : 0,
+                peopleChatEnabled,
+                peopleChatTo: flags.people_chat_to === 1,
+                peopleChatUnread: hello.people_chat_unread,
             }),
             docsEnabled: flags.docs === true,
             projectShareEnabled: flags.project_share_v1 === true,
@@ -8822,9 +8804,7 @@ export class MatronJournalClient {
             return;
         }
         if (frame.kind === "people_chat_unread") {
-            const count = chatCount(frame.count);
-            if (this.state.features?.people_chat_unread_v1 && count !== undefined)
-                this.patch({ peopleChatUnread: count });
+            this.patch({ peopleChatUnread: frame.count });
             return;
         }
         if (frame.kind === "box_avatar") {
