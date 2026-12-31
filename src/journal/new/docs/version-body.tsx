@@ -141,7 +141,7 @@ export default function VersionBody({
 }
 
 const EditorPage = deferred<ComponentProps<typeof import("./editor/EditorPage").default>>(
-    () => import(/* webpackChunkName: "docs-page" */ "./editor/EditorPage").then((ui) => ui.default),
+    () => import(/* webpackChunkName: "docs-editor-page" */ "./editor/EditorPage").then((ui) => ui.default),
     ({ version, edit, onTrackerLink }) => (
         <DocumentPaper version={version} unnamed={edit?.named} onTrackerLink={onTrackerLink} />
     ),

@@ -222,7 +222,7 @@ export default (_environment, arguments_) => {
                     docsShareCommon: {
                         name: "docs-share",
                         chunks: "async",
-                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|(?:docs-(?:panel|share)|doc-page)\.pcss)$/,
+                        test: /[\/]src[\/]journal[\/]new[\/]docs[\/](?:(?:SharedDocument|version-body)\.tsx|title\.ts|(?:docs-(?:panel|share)|doc-page)\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 25,

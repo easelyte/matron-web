@@ -91,9 +91,9 @@ function bundleSizes() {
     // it, and an upgrade that grows either file shows up by itself.
     const isPdfWorker = (f) => /^pdf\.worker\b.*\.mjs$/.test(f);
     const isPdfViewer = (f) => /^pdf-viewer\.[0-9a-f]+\.js$/.test(f);
-    // The document editor loads when a document opens for typing: its page and controls ("docs-page"),
+    // The document editor loads when a document opens for typing: its page and controls ("docs-editor-page"),
     // then ProseMirror and the Markdown bridge ("docs-editor"). A budget of its own holds both.
-    const isDocEditor = (f) => /^docs-(?:page|editor)\.[0-9a-f]+\.(?:js|css)$/.test(f);
+    const isDocEditor = (f) => /^docs-editor(?:-page)?\.[0-9a-f]+\.(?:js|css)$/.test(f);
     const files = assetFiles.filter((f) => !isPdfWorker(f) && !isPdfViewer(f) && !isDocEditor(f));
     const pdfWorkerFiles = assetFiles.filter(isPdfWorker);
     const pdfViewerFiles = assetFiles.filter(isPdfViewer);
