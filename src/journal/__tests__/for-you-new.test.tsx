@@ -850,5 +850,5 @@ it("shows a waiting project offer whole, with only Decline, once sharing project
     const labels = [...container.querySelectorAll(".mn_FyRow button")].map((button) => button.textContent);
     expect(labels).toContain("Decline");
     expect(labels).not.toContain("Accept");
-    expect(container.textContent).toContain("Sharing whole projects is off");
+    expect(container.textContent).toContain("Sharing projects is off");
 });

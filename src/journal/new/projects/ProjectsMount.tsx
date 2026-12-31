@@ -392,8 +392,8 @@ class ProjectsCache {
             ...(this.sharedGrants ?? []).map((grant) => grant.level),
         ]);
         if (!levels.size) return;
-        if (levels.size > 1) this.showShared({ tab: "all", person: EVERYONE });
-        else this.showShared({ tab: levels.has("contribute") ? "editor" : "viewer", person: null });
+        const one = levels.size > 1 ? undefined : levels.has("contribute") ? "editor" : "viewer";
+        this.showShared(one ? { tab: one, person: null } : { tab: "all", person: EVERYONE });
     }
 
     openShared = (open: SharedOpen | null, returnTo?: string): void => {

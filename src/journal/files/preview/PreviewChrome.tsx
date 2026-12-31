@@ -11,11 +11,9 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { createContext, useContext } from "react";
 
-import { DownloadIcon } from "../../icons";
-import type { FileMeta, FilesApiLike } from "../filesApi";
+import type { FileMeta } from "../filesApi";
 import { humanizeMtime, humanizeSize } from "../format";
 import type { AsyncResource } from "./useAsyncResource";
-import { useDownload } from "./useDownload";
 
 export function PreviewStatus({
     variant,
@@ -75,8 +73,8 @@ export function metaLine(meta: FileMeta): string {
 }
 
 // Error state for media renderers (image/pdf/media): the uniform message + Retry. The download
-// fallback (a 413 too-large media 413s inline → download still works) is the single DownloadControl
-// FilePreview renders above every renderer, so it is not repeated here.
+// fallback (a 413 too-large media 413s inline → download still works) is the single Download button
+// in the preview header above every renderer, so it is not repeated here.
 interface MediaErrorProps {
     error: React.ReactNode;
     onRetry: () => void;
@@ -95,34 +93,5 @@ export function MediaError({ error, onRetry }: MediaErrorProps): React.ReactElem
                 Retry
             </button>
         </div>
-    );
-}
-
-// Download button + visible error (F5). Encapsulates useDownload so every renderer gets identical
-// download behaviour and error surfacing.
-export function DownloadControl({
-    api,
-    path,
-    filename,
-    label = "Download",
-}: {
-    api: FilesApiLike | undefined;
-    path: string;
-    filename: string;
-    label?: string;
-}): React.ReactElement {
-    const { download, busy, error } = useDownload(api, path, filename);
-    return (
-        <>
-            <button className="mj_FilesDownload" type="button" onClick={download} disabled={busy || !api}>
-                <DownloadIcon />
-                <span>{busy ? "Downloading…" : label}</span>
-            </button>
-            {error ? (
-                <p className="mj_FilesDownload_error" role="alert">
-                    {error}
-                </p>
-            ) : null}
-        </>
     );
 }

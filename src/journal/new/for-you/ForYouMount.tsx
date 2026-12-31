@@ -238,7 +238,7 @@ export function ForYouMount({
                         projectShare: true,
                     };
                     if (!state.projectShareEnabled) {
-                        mapped.latestMessage = "Sharing whole projects is off. You can only decline.";
+                        mapped.latestMessage = "Sharing projects is off. You can only decline.";
                         mapped.consentAnswers = mapped.consentAnswers?.filter((label) => !isAffirmativeAnswer(label));
                     }
                 }

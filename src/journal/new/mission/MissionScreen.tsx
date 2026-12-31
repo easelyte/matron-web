@@ -39,6 +39,7 @@ import type { FilingShare, Mission, ProjectRecipient } from "../../types";
 import type {
     MissionConversation,
     MissionDetail,
+    MissionItemRef,
     Milestone,
     Project,
     TrackerItem,
@@ -364,8 +365,9 @@ function Board({
 }): React.ReactElement {
     const columns = useMemo(() => boardColumns(detail.items), [detail.items]);
     // On a shared mission, what waits on its owner stands where the reader's own "Needs you" would.
-    const owner = columns.withAgent.find((item) => item.waiting_for)?.waiting_for;
+    const theirs = columns.withAgent.filter((item) => item.waiting_for);
     const withAgent = columns.withAgent.filter((item) => !item.waiting_for);
+    const mini = (item: MissionItemRef) => <MiniRow key={item.id} item={item} onOpen={onOpenItem} />;
     const column = (title: string, rows: React.ReactNode, empty: boolean, extra?: React.ReactNode) => (
         <Card title={title} className="mn_BoardColumn">
             {empty ? <p className="mn_Empty">Empty</p> : rows}
@@ -375,26 +377,16 @@ function Board({
 
     return (
         <div className="mn_Board">
-            {owner
-                ? column(
-                      `Waiting for ${owner}`,
-                      columns.withAgent
-                          .filter((item) => item.waiting_for)
-                          .map((item) => <MiniRow key={item.id} item={item} onOpen={onOpenItem} />),
-                      false,
-                  )
-                : column(
-                      "Needs you",
-                      columns.needsYou.map((item) => (
+            {column(
+                theirs[0] ? `Waiting for ${theirs[0].waiting_for}` : "Needs you",
+                theirs[0]
+                    ? theirs.map(mini)
+                    : columns.needsYou.map((item) => (
                           <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
                       )),
-                      columns.needsYou.length === 0,
-                  )}
-            {column(
-                "With the agent",
-                withAgent.map((item) => <MiniRow key={item.id} item={item} onOpen={onOpenItem} />),
-                withAgent.length === 0,
+                !theirs[0] && columns.needsYou.length === 0,
             )}
+            {column("With the agent", withAgent.map(mini), withAgent.length === 0)}
             {showDone
                 ? column(
                       "Done",

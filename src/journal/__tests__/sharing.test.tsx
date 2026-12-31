@@ -215,7 +215,7 @@ it("offers only Decline on a waiting project offer once sharing projects is off"
     );
     expect(button("Accept")).toBeUndefined();
     expect(button("Decline")).toBeTruthy();
-    expect(container.textContent).toContain("Sharing whole projects is off");
+    expect(container.textContent).toContain("Sharing projects is off");
 });
 
 it("offers to open an accepted project from its card", async () => {

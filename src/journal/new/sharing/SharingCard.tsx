@@ -218,7 +218,7 @@ export function NewSharingCard({ client, event, card, readOnly }: Props & { card
                         ))}
                     </dl>
                 )}
-                {offerOff && open && !readOnly && <p>Sharing whole projects is off, so this can’t be accepted now.</p>}
+                {offerOff && open && !readOnly && <p>Sharing projects is off. You can only decline.</p>}
                 {handover && (
                     <HandoverSection
                         card={card}

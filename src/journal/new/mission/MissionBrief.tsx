@@ -114,29 +114,23 @@ function DoneRowView({
     const mine = milestone.kind === "user_input";
     const body = withoutPrUrls(snippetText(milestone.body));
     const title = milestone.title || `#${milestone.num}`;
-    const words = (
-        <>
-            <span className="mn_DoneRow_title">{title}</span>
-            {body ? <span className="mn_DoneRow_sub">{body}</span> : null}
-        </>
-    );
+    const Line = (onJump ? "button" : "div") as "button";
     return (
         <li className="mn_DoneRow" data-kind={mine ? "input" : "milestone"}>
             <span className="mn_DoneRow_when">{when}</span>
             <span className="mn_DoneRow_node" aria-hidden="true" />
             <span className="mn_DoneRow_main">
-                {onJump ? (
-                    <button
-                        type="button"
-                        className="mn_DoneRow_open"
-                        aria-label={`${title}${mine ? ", your input" : ""}, open its chat`}
-                        onClick={() => onJump(milestone)}
-                    >
-                        {words}
-                    </button>
-                ) : (
-                    <div className="mn_DoneRow_open">{words}</div>
-                )}
+                <Line
+                    {...(onJump && {
+                        type: "button",
+                        "aria-label": `${title}${mine ? ", your input" : ""}, open its chat`,
+                        onClick: () => onJump(milestone),
+                    })}
+                    className="mn_DoneRow_open"
+                >
+                    <span className="mn_DoneRow_title">{title}</span>
+                    {body ? <span className="mn_DoneRow_sub">{body}</span> : null}
+                </Line>
                 <PrLines prs={row.prs} />
             </span>
         </li>
