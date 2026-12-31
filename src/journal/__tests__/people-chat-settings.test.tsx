@@ -170,6 +170,14 @@ describe("Settings → People chats", () => {
         expect(checked()).toBe("careful");
     });
 
+    it("says what an approved request of the other person can reach, and nothing more", async () => {
+        await openPage();
+        await act(async () => adjust().click());
+        expect(select("theirs").closest(".mj_SettingsSheet_row")!.textContent).toContain(
+            "Reads this chat's folder and changes documents you share here. Only that.",
+        );
+    });
+
     it("saves one row and reads Custom", async () => {
         await openPage();
         await act(async () => adjust().click());

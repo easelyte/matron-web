@@ -73,7 +73,11 @@ const ROWS: ReadonlyArray<{
         key: "theirs",
         label: "When they ask your agent",
         choices: [
-            { value: "files", label: "Files only", help: "Documents and files, after your Yes." },
+            {
+                value: "files",
+                label: "Files only",
+                help: "Reads this chat's folder and changes documents you share here. Only that.",
+            },
             { value: "never", label: "Never", help: "Your agent does nothing for them." },
         ],
     },
