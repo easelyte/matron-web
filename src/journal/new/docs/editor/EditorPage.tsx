@@ -27,7 +27,7 @@ import { parseMatronHref } from "../../../markdown";
 import type { Session, TrackerLinkHandler } from "../../../types";
 import { ChatBubbleIcon } from "../../shell/rail-icons";
 import { passageIn } from "../Ask";
-import { dropEditDrafts } from "../edit-drafts";
+import { dropEditDrafts, unsentDrafts, unsentWords } from "../edit-drafts";
 import type { DocVersion } from "../source";
 import { UNTITLED } from "../title";
 import { DocumentPaper } from "../version-body";
@@ -200,10 +200,14 @@ export default function EditorPage({
         const name = `“${title.trim() || version.title}”`;
         const copied = (copyOk: boolean) => feedback?.({ copyOk });
         if (how === "lost") return rescue(`${name} isn’t saved, and this device’s storage is full.`, text, copied);
-        if (how === "gone" && !edit.unsent?.())
-            return rescue(`${name} was deleted, and your last words in it weren’t saved.`, text, copied, () => {
-                void dropEditDrafts(edit.client, edit.account, edit.path);
+        if (how === "gone" && !edit.unsent?.()) {
+            // All that this device has of it, as nothing opens it again.
+            const left = unsentDrafts(edit.account, edit.path);
+            const why = `${name} was deleted, and your last words in it weren’t saved.`;
+            return rescue(why, unsentWords(left) || text, copied, () => {
+                void dropEditDrafts(edit.client, edit.account, edit.path, left);
             });
+        }
         if (how === "kept")
             feedback?.({
                 message: `${name} isn’t saved. Your words wait on this device; open it again to save them.`,

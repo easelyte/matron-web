@@ -92,7 +92,7 @@ export default function DocsPanel({
     const [Reader, setReader] = useState<ReaderBody | null>();
     const open = selected !== undefined;
     const [download, setDownload] = useState<{ summary: DocSummary; save: () => void }>();
-    const deletion = useDeletion(selected, (doc) => source.remove(doc), docs.confirmDelete);
+    const deletion = useDeletion(selected, (doc) => source.remove(doc), docs.account, docs.confirmDelete);
     const [attempt, retry] = useState(0);
     const page = usePage(docPath(selected?.id ?? ""));
     /** A download waits for the version that has the words just typed. */

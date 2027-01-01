@@ -551,6 +551,71 @@ describe("Delete", () => {
         expect(deletions()).toMatchObject([{ path: "/docs/new", body: { base_version: 2 } }]);
     });
 
+    describe("with words of an earlier page on this device", () => {
+        const store = "matron.doc-edits";
+        let free: () => void;
+        beforeEach(() => {
+            const { serverUrl: server, userId: user, deviceId: device } = client.getSnapshot().session!;
+            const left = {
+                at: 1,
+                base: 1,
+                from: "# Budget",
+                fromTitle: "Budget",
+                title: "My budget",
+                markdown: "# My budget\n\nNotes.\n",
+            };
+            localStorage.setItem(store, JSON.stringify({ server, user, device, drafts: { "/docs/budget": { left } } }));
+            const wait = new Promise<void>((done) => (free = done));
+            Object.defineProperty(navigator, "locks", {
+                configurable: true,
+                value: {
+                    request: async (name: string, run: () => unknown) => {
+                        if (name === store) await wait;
+                        return run();
+                    },
+                    query: async () => ({ held: [] }),
+                },
+            });
+        });
+        afterEach(async () => {
+            await act(async () => free());
+            Reflect.deleteProperty(navigator, "locks");
+        });
+
+        it("waits for them before it asks", async () => {
+            fail.save = new TypeError("Failed to fetch");
+            await show();
+            await openRow("Budget");
+            await press("Delete document");
+            expect(sheet()).toBeUndefined();
+            await act(async () => free());
+            await pause();
+            expect(sheet()).toBe(
+                "Not all savedYour last words in “My budget” aren’t saved yet.CancelDelete anywayRetry",
+            );
+            expect(deletions()).toEqual([]);
+            expect(localStorage.getItem(store)).toContain("Notes.");
+        });
+
+        it("says that they aren't saved where no page is open to save them", async () => {
+            await show({ ...all, docs_edit_v1: false });
+            await openRow("Budget");
+            await press("Delete document");
+            expect(sheet()).toBe("Not all savedYour last words in “Budget” aren’t saved yet.CancelDelete anywayRetry");
+        });
+
+        it("says that they aren't saved where the device never answers", async () => {
+            await show();
+            await openRow("Budget");
+            jest.useFakeTimers();
+            await press("Delete document");
+            await act(async () => jest.advanceTimersByTimeAsync(3_000));
+            jest.useRealTimers();
+            expect(sheet()).toBe("Not all savedYour last words in “Budget” aren’t saved yet.CancelDelete anywayRetry");
+            expect(localStorage.getItem(store)).toContain("Notes.");
+        });
+    });
+
     it("says first when there is a choice to make", async () => {
         await show();
         await openRow("Budget");
@@ -594,6 +659,13 @@ describe("Delete", () => {
         expect(sheet()).toBeUndefined();
         await press("Copy");
         expect(copy.mock.lastCall![0]).toContain("Budget for June");
+        // Another window's words reach the device after these were shown.
+        const all = JSON.parse(localStorage.getItem("matron.doc-edits")!);
+        all.drafts["/docs/budget"].other = { at: 9, base: 1, from: "", markdown: "Of another window" };
+        localStorage.setItem("matron.doc-edits", JSON.stringify(all));
+        await press("Discard");
+        await press("Copy");
+        expect(copy.mock.lastCall![0]).toBe("Of another window");
         await press("Discard");
         expect(paper()).toBe("This document is no longer available.");
         expect(localStorage.length).toBe(0);

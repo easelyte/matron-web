@@ -12,7 +12,14 @@ import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
 import { PillButton, Sheet } from "../primitives/primitives";
 import { editFailure, editNotAllowed } from "./edit-failure";
-import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "./edit-drafts";
+import {
+    asMarkdown,
+    editShareEnded,
+    openEditDraft,
+    watchEditDrafts,
+    writeEditDraft,
+    type EditDraft,
+} from "./edit-drafts";
 import { docPath, type ShareApi } from "./share-api";
 import { useShareView, watchSharing } from "./share-view";
 import type { DocVersion } from "./source";
@@ -119,8 +126,9 @@ export function DocumentEditor({
             if (closed) return next.release();
             release = next.release;
             setOpened(next);
-            setDraft(next.draft);
-            setRestored(next.draft);
+            const draft = next.draft && asMarkdown(next.draft);
+            setDraft(draft);
+            setRestored(draft);
         });
         const revoked = () => {
             writing.current?.abort();

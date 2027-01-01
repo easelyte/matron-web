@@ -209,12 +209,14 @@ export class Sitting {
 
     /** Takes up words an earlier page could not save. False where they have to wait for the next time. */
     public async resume(draft: Omit<EditDraft, "at">): Promise<boolean> {
-        if (this.stopped) return false;
+        if (this.stopped || this.closing) return false;
         const { from, base, sent, asked = nothing } = draft;
         // A page from before titles could be typed left none.
         const kept = { markdown: draft.markdown, title: draft.title ?? this.text.title };
         if (from === undefined || (!sent && same(kept, this.text) && !isOpen(asked))) {
-            this.options.draft();
+            // There is nothing in it. What was typed here meanwhile stays.
+            if (this.dirty) this.keep();
+            else this.options.draft();
             return true;
         }
         const head = { ...this.text, base: this.base, version: this.newest };
@@ -225,15 +227,16 @@ export class Sitting {
         if (typed && sent) {
             // First the answer to the old save: nothing new can be made of its words before that.
             const answer = await this.ask(sent);
-            if (!answer) return false;
+            if (!answer || this.stopped || this.closing) return false;
             if (answer.stale) return this.resume({ ...draft, sent: undefined });
             const { lines, title } = sent;
             const { version } = answer;
             const past = { base: version && typeof base === "number" ? version : "", version, by: "You" };
             const landed = { ...draft, base: past.base, from: sent.markdown, fromTitle: title, sent: undefined };
-            if ((version ?? 0) <= (head.version ?? 0)) return this.resume({ ...landed, asked: { ...asked, lines } });
+            // What was typed may have been saved meanwhile.
+            if ((version ?? 0) <= (this.newest ?? 0)) return this.resume({ ...landed, asked: { ...asked, lines } });
             // It only came to the server now, so it is newer than what the reader typed in.
-            if (this.stopped || this.running || isOpen(asked)) return false;
+            if (this.running || isOpen(asked)) return false;
             this.take({ markdown: sent.markdown, title, ...past });
             if (this.base !== past.base) return false;
             this.unread = !past.base;

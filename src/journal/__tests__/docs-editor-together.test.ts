@@ -9,7 +9,8 @@ Please see LICENSE files in the repository root for full details.
 
 import { JournalApi, JournalApiError } from "../api";
 import type { LiveListener, MatronJournalClient } from "../client";
-import { hasEditDraft, unsentWords } from "../new/docs/edit-drafts";
+import { hasEditDraft, unsentDrafts, unsentWords } from "../new/docs/edit-drafts";
+import { pageAt } from "../new/docs/editor/save-state";
 import { openPage, type Live } from "../new/docs/editor/live";
 import { Sitting, type Head } from "../new/docs/editor/sitting";
 import type { Asked } from "../new/docs/editor/versions";
@@ -18,9 +19,14 @@ import type { Titled } from "../new/docs/title";
 const path = "/docs/plan";
 const listeners = new Set<LiveListener>();
 const account = { serverUrl: "https://example.test", token: "fixture", deviceId: 1, userId: 2, username: "sam" };
+let editing = true;
+const watching = new Set<() => void>();
 const client = {
-    getSnapshot: () => ({ session: account, docsEditEnabled: true }),
-    subscribe: () => () => {},
+    getSnapshot: () => ({ session: account, docsEditEnabled: editing }),
+    subscribe: (listener: () => void) => {
+        watching.add(listener);
+        return () => watching.delete(listener);
+    },
     addLiveListener: (listener: LiveListener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -607,7 +613,7 @@ describe("a save that fails", () => {
             }
             jest.mocked(JournalApi.prototype.request).mockRejectedValue(new JournalApiError("", 404, "not_found"));
             expect(await page.close()).toBe("gone");
-            expect(unsentWords(account, path)).toContain("Two, mine.");
+            expect(unsentWords(unsentDrafts(account, path))).toContain("Two, mine.");
             jest.mocked(JournalApi.prototype.request).mockImplementation(answer as never);
             localStorage.clear();
         }
@@ -629,6 +635,228 @@ describe("a save that fails", () => {
         await page.type("Two.", "Two, mine.");
         expect(await page.live.leave()).toBe(true);
         expect(await page.close()).toBe("kept");
+        fail = undefined;
+    });
+});
+
+describe("a draft of an earlier page", () => {
+    const store = "matron.doc-edits";
+    type Stored = Record<string, Record<string, unknown>>;
+    const stored = (): Stored => JSON.parse(localStorage.getItem(store) ?? "{}").drafts?.[path] ?? {};
+    const put = (drafts: Stored) =>
+        localStorage.setItem(
+            store,
+            JSON.stringify({
+                server: account.serverUrl,
+                user: account.userId,
+                device: account.deviceId,
+                drafts: { [path]: drafts },
+            }),
+        );
+    const text = (two: string, three = "Three.") => `One.\n\n${two}\n\n${three}\n`;
+    const waitingSave = (lines: object = { lines: [] }) => ({
+        left: {
+            at: 1,
+            base: 1,
+            from: text("Two."),
+            markdown: text("Two, sent and more."),
+            sent: { base: 1, mutation: "old-key", markdown: text("Two, sent."), ...lines },
+        },
+    });
+    /** Storage that answers only when told to. */
+    function slowly() {
+        let answer!: () => void;
+        const wait = new Promise<void>((done) => (answer = done));
+        Object.defineProperty(navigator, "locks", {
+            configurable: true,
+            value: {
+                request: async (name: string, run: () => unknown) => {
+                    if (name === store) await wait;
+                    return run();
+                },
+                query: async () => ({ held: [] }),
+            },
+        });
+        return answer;
+    }
+    afterEach(() => {
+        Reflect.deleteProperty(navigator, "locks");
+        editing = true;
+    });
+
+    it("in the format of the release before is taken up, and its save goes out once as it was", async () => {
+        put(waitingSave({ places: [] }));
+        // The server took it, and nobody heard.
+        await reply(path, {
+            method: "PUT",
+            body: { base_version: 1, mutation_key: "old-key", markdown: text("Two, sent.") },
+        });
+        puts = [];
+        fail = () => new TypeError("offline");
+        const page = await screen();
+        expect(page.text()).toBe(text("Two, sent and more."));
+        await page.type("Three.", "Three, too.");
+        await wait(5_000);
+        expect(new Set(puts.map(({ mutation_key }) => mutation_key))).toEqual(new Set(["old-key"]));
+        fail = undefined;
+        expect(await page.live.flush()).toBe(3);
+        expect(puts.at(-2)).toMatchObject({
+            base_version: 1,
+            mutation_key: "old-key",
+            markdown: text("Two, sent."),
+        });
+        expect(server).toMatchObject({ version: 3, markdown: text("Two, sent and more.", "Three, too.") });
+        expect(page.offers()).toEqual([]);
+        expect(await page.close()).toBe("saved");
+        expect(localStorage.getItem(store)).toBeNull();
+    });
+
+    it("in that format keeps a choice that is open, and its save", async () => {
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        theirs(text("Two, theirs."));
+        await wait(5_000);
+        fail = (kind) => (kind === "after" ? new TypeError("lost") : undefined);
+        await page.type("Three.", "Three, too.");
+        await wait(2_500);
+        fail = () => new TypeError("offline");
+        await page.close();
+        const drafts = stored();
+        const [draft] = Object.values(drafts) as { sent: { lines?: object[]; places?: object[] } }[];
+        draft.sent.places = draft.sent.lines!.map((line) => {
+            const { id, on, held } = line as Record<string, number>;
+            return { id, on, held };
+        });
+        delete draft.sent.lines;
+        expect(draft.sent.places).toHaveLength(1);
+        put(drafts);
+        fail = undefined;
+        const again = await screen();
+        await wait(60_000);
+        expect(server.markdown).toBe(text("Two, theirs.", "Three, too."));
+        expect(again.offers()).toHaveLength(1);
+        await again.choose("Keep mine");
+        await wait(5_000);
+        expect(server.markdown).toBe(text("Two, mine.", "Three, too."));
+        expect(await again.close()).toBe("saved");
+    });
+
+    /** The reader types a title before the draft is found, and its old save takes a while. */
+    async function typedFirst() {
+        put(waitingSave());
+        let answerPut!: (lost?: boolean) => void;
+        const asked = new Promise<boolean | undefined>((done) => (answerPut = done));
+        jest.mocked(JournalApi.prototype.request).mockImplementation((async (url: string, options: object) => {
+            const { body } = options as { body?: Put };
+            if (body?.mutation_key === "old-key" && (await asked)) throw new TypeError("offline");
+            return answer(url, options);
+        }) as never);
+        const free = slowly();
+        const page = await screen(true);
+        page.live.title("My title");
+        free();
+        await wait(1_000);
+        return { page, answerPut };
+    }
+
+    it("stays as it was while its save has no answer, next to what is typed meanwhile", async () => {
+        const before = waitingSave();
+        const { page, answerPut } = await typedFirst();
+        expect(stored().left).toMatchObject(before.left);
+        expect(Object.values(stored()).map(({ title }) => title)).toContain("My title");
+        // Another window takes neither of the two.
+        const other = await screen();
+        expect(other.text()).toBe(text("Two."));
+        await other.close();
+        answerPut(true);
+        await wait(60_000);
+        expect(stored().left).toMatchObject(before.left);
+        expect(server).toMatchObject({ title: "My title", markdown: text("Two.") });
+        await page.close();
+        expect(Object.keys(stored())).toEqual(["left"]);
+        jest.mocked(JournalApi.prototype.request).mockImplementation(answer as never);
+        const again = await screen(true);
+        await wait(60_000);
+        expect(server).toMatchObject({ title: "My title", markdown: text("Two, sent and more.") });
+        await again.close();
+        expect(localStorage.getItem(store)).toBeNull();
+    });
+
+    it("becomes one text with what is typed meanwhile, once its save is answered", async () => {
+        const { page, answerPut } = await typedFirst();
+        answerPut();
+        await wait(60_000);
+        expect(server).toMatchObject({ title: "My title", markdown: text("Two, sent and more.") });
+        expect(page.text()).toBe(text("Two, sent and more."));
+        expect(await page.close()).toBe("saved");
+        expect(localStorage.getItem(store)).toBeNull();
+    });
+
+    it("is still there after a page that closed before it was found", async () => {
+        put(waitingSave());
+        const before = localStorage.getItem(store);
+        const free = slowly();
+        const page = await screen();
+        const closed = page.live.close();
+        free();
+        await wait(100);
+        expect(await closed).toBe("saved");
+        expect(localStorage.getItem(store)).toBe(before);
+    });
+
+    it("that holds nothing new takes nothing with it that was typed here", async () => {
+        put({ left: { at: 1, base: 1, from: text("Two."), markdown: text("Two.") } });
+        fail = () => new TypeError("offline");
+        const free = slowly();
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        await wait(1_000);
+        free();
+        await wait();
+        expect(Object.values(stored())).toEqual([expect.objectContaining({ markdown: text("Two, mine.") })]);
+        await page.close();
+        fail = undefined;
+    });
+
+    it("stays on the device when the server turns editing off", async () => {
+        fail = () => new TypeError("offline");
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        editing = false;
+        watching.forEach((tell) => tell());
+        expect(await page.close()).toBe("kept");
+        expect(unsentWords(unsentDrafts(account, path))).toContain("Two, mine.");
+        fail = undefined;
+    });
+
+    it("that is not in the page counts as unsaved before the document is deleted", async () => {
+        const { page, answerPut } = await typedFirst();
+        const { settle, forget } = pageAt(path);
+        const first = settle!();
+        await wait(3_000);
+        expect(await first).toBeUndefined();
+        answerPut(true);
+        await wait();
+        expect(await settle!()).toBeUndefined();
+        // Told so, the reader deletes it all the same.
+        forget!();
+        await wait();
+        expect(localStorage.getItem(store)).toBeNull();
+        await page.close();
+    });
+
+    it("can't hold a page up on a device that never answers", async () => {
+        slowly();
+        fail = () => new TypeError("offline");
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        const leave = page.live.leave();
+        await wait(3_000);
+        expect(await leave).toBe(false);
+        expect(pageAt(path).full).toBe(true);
+        const closed = page.live.close();
+        await wait(3_000);
+        expect(await closed).toBe("lost");
         fail = undefined;
     });
 });

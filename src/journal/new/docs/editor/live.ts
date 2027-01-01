@@ -8,7 +8,15 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApiError } from "../../../api";
 import type { MatronJournalClient } from "../../../client";
 import type { Session } from "../../../types";
-import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "../edit-drafts";
+import {
+    asMarkdown,
+    editShareEnded,
+    openEditDraft,
+    unsentDrafts,
+    watchEditDrafts,
+    writeEditDraft,
+    type EditDraft,
+} from "../edit-drafts";
 import { docPath } from "../doc-request";
 import type { DocVersion } from "../source";
 import { cleanTitle, joinTitle, splitTitle, withTitle } from "../title";
@@ -76,13 +84,31 @@ export interface Live {
  */
 export type Closed = "saved" | "kept" | "asked" | "gone" | "copied" | "lost";
 
+/** So long this device may take to answer. Then it counts as one that keeps nothing. */
+const STORAGE_MS = 3_000;
+const answers = (work: Promise<unknown>) =>
+    new Promise<boolean>((done) => {
+        const late = setTimeout(() => done(false), STORAGE_MS);
+        void work.then(() => {
+            clearTimeout(late);
+            done(true);
+        });
+    });
+
 /** An open document: the page one types in, its saves, and the copy of unsaved words on this device. */
 export function openPage(host: HTMLElement, options: LiveOptions): Live {
     const { client, account, path, share, owner } = options;
     const api = shareApi(account);
     let version = typeof options.head.base === "number" ? options.head.base : undefined;
     let revision: number | undefined;
-    let place: Awaited<ReturnType<typeof openEditDraft>> | undefined;
+    let opened: Awaited<ReturnType<typeof openEditDraft>> | undefined;
+    /** The draft that has this page's words. */
+    let place: string | undefined;
+    /** Where they were until they became one text with an earlier page's. */
+    let beside: string | undefined;
+    /** An earlier page's draft that is not in this page, or not yet. Nothing may replace it. */
+    let waiting: string | undefined;
+    let forgotten = false;
     let kept: EditDraft | undefined;
     let ended: Promise<Closed> | undefined;
     const show = holdPage(path);
@@ -93,7 +119,9 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
     const write = async () => {
         if (!place) return;
         const value = kept;
-        const held = await writeEditDraft(client, account, path, place.id, value).catch(() => false);
+        const instead = beside;
+        const held = await writeEditDraft(client, account, path, place, value, instead).catch(() => false);
+        if (held && beside === instead) beside = undefined;
         // A newer one is on its way.
         if (value !== kept) return;
         const was = full;
@@ -213,13 +241,16 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         kept = undefined;
         sitting.stop();
     };
+    /** The reader wants it gone, with the words they were told are not saved. */
+    const drop = () => {
+        if (waiting) void writeEditDraft(client, account, path, waiting).catch(() => undefined);
+    };
     const flush = async () => ((await sitting.flush()) ? (version ?? 0) : undefined);
     const leave = async () => {
         engine.catchUp();
         if (sitting.done()) return true;
-        await opening.catch(() => undefined);
         sitting.keep();
-        await write();
+        if (!(await answers(ready.then(write)))) show({ full: (full = true) });
         if (!full || copied === words()) return true;
         await flush();
         // A line that waits for a choice is nowhere else either.
@@ -229,14 +260,19 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         flush,
         leave,
         forget() {
+            forgotten = true;
             lost();
             void write();
+            drop();
         },
         text: words,
         copied: (text) => (copied = text),
         async settle() {
+            if (!(await answers(opening))) return;
             const next = await flush();
-            return sitting.done() ? next : undefined;
+            // Another page's words would go with the document, too.
+            const others = unsentDrafts(account, path).filter(({ id }) => id !== place && id !== beside);
+            return sitting.done() && !others.length ? next : undefined;
         },
         name: () => title,
     });
@@ -248,7 +284,11 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         (frame) => {
             if (share && frame?.op === "ended" && frame.share_id === share) lost();
         },
-        lost,
+        // Nothing can be saved here any more, but the words are still the reader's.
+        () => {
+            sitting.keep();
+            sitting.stop();
+        },
         (frame) => {
             if (!share && frame.kind === "docs" && frame.op === "changed" && docPath(frame.doc_id) === path)
                 gone ||= frame.deleted === true;
@@ -257,21 +297,41 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         undefined,
         (state) => state.docsEditEnabled === true,
     );
-    const opening = openEditDraft(client, account, path, undefined, true).then(async (next) => {
-        place = next;
-        // A draft that is not free belongs to a page in another window.
-        const left = next.id === next.source ? next.draft : undefined;
-        if (!left) return write();
-        if (!ended && (await sitting.resume(left))) return;
-        // Closed at once, or typed in before this could be settled: that may not replace what waits there.
-        if (kept) place = { ...next, id: crypto.randomUUID() };
-        return write();
-    });
+    /** This device has answered, and words typed here have a place on it. */
+    let answered = () => {};
+    const ready = new Promise<void>((done) => (answered = done));
+    const opening = openEditDraft(client, account, path, undefined, true)
+        .then(async (next) => {
+            opened = next;
+            // A draft that is not free belongs to a page in another window.
+            const left = next.id === next.source ? next.draft : undefined;
+            if (!left) {
+                place = next.id;
+                return write();
+            }
+            waiting = next.id;
+            // What was typed before this was found has a place of its own until the two are one text.
+            if (kept || !sitting.saved()) {
+                place = await next.another();
+                void write();
+            }
+            const taken = !ended && sitting.resume(left);
+            answered();
+            if (!(await taken)) return forgotten ? drop() : undefined;
+            sitting.keep();
+            [beside, place, waiting] = [place, next.id, undefined];
+            return write();
+        })
+        .catch(() => {
+            // The device then says itself that it takes nothing.
+            place ??= crypto.randomUUID();
+            return write();
+        })
+        .finally(() => answered());
 
     const release = async () => {
-        await opening.catch(() => undefined);
-        await write();
-        place?.release();
+        const held = await answers(opening.then(write).finally(() => opened?.release()));
+        if (!held) full = !!kept;
         window.removeEventListener("beforeunload", unload);
     };
     const close = (after?: () => void) =>
@@ -327,13 +387,9 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         leave,
         close: () => close(),
         async hand() {
-            // Without its starting text it is a draft of the Markdown window.
             await close(() => {
-                if (!kept) return;
-                const { from: _, fromTitle, sent: __, asked, ...draft } = kept;
-                // As if from an older text: the window then shows both before it saves anything.
-                if (asked) draft.base = typeof draft.base === "number" ? 0 : "";
-                kept = { ...draft, title: draft.title === fromTitle ? undefined : draft.title };
+                // Without its starting text it is a draft of the Markdown window.
+                kept &&= asMarkdown(kept);
             });
         },
     };
