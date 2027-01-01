@@ -117,6 +117,7 @@ async function readHeader(page) {
         return {
             width: Math.round(header.getBoundingClientRect().width),
             hidden: [...new Set(hidden)].sort(),
+            fitted: header.matches("[data-fitted]") === !!header.querySelector("[data-header-item]"),
             labels: buttons.map((b) => b.getAttribute("aria-label")),
             usage: [...header.querySelectorAll(".mj_UsageLabel")].filter(shown).map((el) => el.textContent.trim()),
             overlap: Math.max(title.right, meta.right) - Math.min(...first),
@@ -143,6 +144,7 @@ function invariants(name, state, coordinator) {
         [],
     );
     check(name + " title clear of the actions", state.overlap <= 0.5, true);
+    check(name + " data-fitted says whether the row holds fit items", state.fitted, true);
     if (state.menu) {
         check(
             name + " Quiet and Everything available exactly when the toggle folds",

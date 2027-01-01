@@ -29,6 +29,11 @@ async function checkCount(trigger) {
     const icon = await trigger.locator("svg").boundingBox();
     const count = await trigger.locator(".mn_DocsCount").boundingBox();
     assert.ok(icon.x + icon.width <= count.x, "the count clears the document icon");
+    const fitted = await trigger.evaluate((el) => {
+        const header = el.closest(".mj_ChatHeader");
+        return header.matches("[data-fitted]") === !!header.querySelector("[data-header-item]");
+    });
+    assert.ok(fitted, "data-fitted says whether the header holds fit items");
     await expect(trigger.locator(".mn_DocsCount")).toBeInViewport({ ratio: 1 });
     await expect(trigger.locator("svg")).toBeInViewport({ ratio: 1 });
 }
@@ -350,6 +355,29 @@ try {
         ]);
         await expect(page.locator(".mn_DocsHeader, .mn_DocCard")).toHaveCount(0);
     });
+
+    // Docs is the one fit item in a regular chat's phone header, and it folds into the menu at 350px.
+    // So the header is marked above that width only, and never in a chat without documents.
+    for (const [docs, widths] of [
+        [true, { 351: true, 350: false }],
+        [false, { 390: false, 351: false, 350: false }],
+    ])
+        for (const [width, fitted] of Object.entries(widths))
+            await fixture(Number(width), docs, async (page) => {
+                const header = page.locator(".mj_ChatHeader");
+                await expect(header.locator("[data-header-item]")).toHaveCount(fitted ? 1 : 0);
+                await expect(page.locator(".mj_ChatHeader[data-fitted]")).toHaveCount(fitted ? 1 : 0);
+                if (!docs) return;
+                // The same open page, resized across the fold and back.
+                for (const [next, marked] of [
+                    [fitted ? 350 : 351, !fitted],
+                    [Number(width), fitted],
+                ]) {
+                    await page.setViewportSize({ width: next, height: 844 });
+                    await expect(header.locator("[data-header-item]")).toHaveCount(marked ? 1 : 0);
+                    await expect(page.locator(".mj_ChatHeader[data-fitted]")).toHaveCount(marked ? 1 : 0);
+                }
+            });
 
     console.log("Docs reader placement, lazy chunk, header and overflow, phone switch, and MediaBrowser rows passed.");
 } finally {
