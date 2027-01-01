@@ -13,6 +13,24 @@ import { agentName, peerOf } from "./people-chat-model";
 import { Portrait } from "./people-portrait";
 import type { JournalEvent, PeopleChat, Session } from "./types";
 
+/** What the reader's own agent may do in this chat, in one or two sentences: the options in force,
+ *  else the level. Only what is known to allow more reads as more: anything else is Strict. A journal
+ *  that sends neither had no levels, and the agent did anything. */
+function ownWork({ limits, level }: PeopleChat, name: string): string {
+    const open = level === undefined || level === "open";
+    const own = limits !== undefined ? limits?.own : open ? "anything" : level === "careful" ? "asks" : "files";
+    const posts = limits !== undefined ? limits?.posts : open || level === "careful" ? "itself" : "ok";
+    const approve = posts === "itself" ? "" : " You approve every post.";
+    const can =
+        own === "anything"
+            ? "can work as in your other chats"
+            : own === "asks"
+              ? "asks you before a command, the web, a file outside this chat's folder or passing work on"
+              : undefined;
+    if (!can) return `${name} reads this chat's files and works on its documents, nothing else.${approve}`;
+    return `${name} ${can}.${approve || " If it uses your mail, memories or other chats, you see the answer first."}`;
+}
+
 export function PeopleChatPanel({
     chat,
     agents,
@@ -76,7 +94,7 @@ export function PeopleChatPanel({
                                     {addressed
                                         ? agent.mine
                                             ? hasSession
-                                                ? `Gets what you write unless you tap ${peer}. ${name} can work as in your other chats. If it uses your mail, memories or other chats, you see the answer first. ${peer} can read everything it posts.`
+                                                ? `Gets what you write unless you tap ${peer}. ${ownWork(chat, name)} ${peer} can read everything it posts.`
                                                 : `Gets what you write unless you tap ${peer}. It can only post here or send you a card. It can't see your other chats, files or memories. ${peer} can read everything it posts.`
                                             : hasSession
                                               ? `${peer}'s agent does things for you only when ${peer} says yes.`

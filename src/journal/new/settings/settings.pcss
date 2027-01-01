@@ -557,8 +557,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* The native radios and checkboxes in the accent, without the browser's margin, so they end on
-   the same edge as the switches and buttons. */
+   the same edge as the switches and buttons. A long help line beside one doesn't squeeze it. */
 [data-look="new"] .mn_Settings input:is([type="radio"], [type="checkbox"]) {
+    flex: none;
     margin: 0;
     accent-color: var(--matron-accent-fill);
 }

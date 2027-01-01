@@ -256,6 +256,10 @@ export interface PeopleChat {
     /** How much the reader's own agent may do here. At "strict" it takes no messages of the other person. Absent from
      *  older journals. */
     level?: string;
+    /** The three options in force in this chat, when the journal sends them. */
+    limits?: PeopleChatMix;
+    /** `limits` is Strict only because the reader's computer is to be updated. */
+    limits_need_update?: boolean;
     updated_at: number;
 }
 
@@ -540,6 +544,7 @@ export interface JournalControlFrame {
         people_chat?: number;
         people_chat_to?: number;
         people_chat_session?: number;
+        people_chat_settings?: number;
         people_chat_unread_v1?: boolean;
     };
     kind: "control";
@@ -1287,6 +1292,28 @@ export interface UserSettings {
     auto_approve_coordinator_spawns?: boolean;
     /** Media blob id, null for the default picture, absent on older journals. */
     coordinator_avatar?: string | null;
+    /** The settings as the journal last sent them, for the People chats page to read its part. */
+    people_chats?: PeopleChatView;
+}
+
+/** The People chats part of /settings; a journal without those options sends none of it. */
+export interface PeopleChatView {
+    /** How much the person's agent may do in people chats. */
+    people_chat?: PeopleChatMix | null;
+    /** The names of the contacts the setting covers. Every other chat is strict. */
+    people_chat_with?: string[];
+    /** What was chosen waits for an update of the reader's computer; absent once nothing does. */
+    people_chat_needs_update?: boolean;
+}
+
+/** The three safety options, saved and read together. */
+export interface PeopleChatMix {
+    /** What the reader's agent may do when the reader asks it. */
+    own: "anything" | "asks" | "files";
+    /** What it may do when the other person asks. */
+    theirs: "files" | "never";
+    /** Whether it posts to the chat by itself or after the reader's OK. */
+    posts: "itself" | "ok";
 }
 
 /**

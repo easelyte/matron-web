@@ -42,6 +42,7 @@ import { UsersSettings } from "./AccountEmail";
 import { DevicesSettings } from "./DevicesSettings";
 import { PasskeySettings } from "./PasskeySettings";
 import { PeopleSettings } from "./PeopleSettings";
+import { PeopleChatSafety } from "./new/settings/PeopleChatSafety";
 import { SettingsSelect } from "./SettingsSelect";
 import { SecuritySettings } from "./TwoFactor";
 import {
@@ -1311,6 +1312,11 @@ export function SettingsSheet({
     fullscreen?: boolean;
 }): React.ReactElement {
     const preference = useSyncExternalStore(subscribe, getSnapshot);
+    // The page is there only when the journal has the options and has said what they are.
+    const peopleChats = useSyncExternalStore(client.subscribe, () => {
+        const { features, userSettings } = client.getSnapshot();
+        return !!features?.people_chat_settings && userSettings?.people_chats?.people_chat !== undefined;
+    });
     const shellLook = useLook("shell");
     const settingsLook = useLook("settings");
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -1420,7 +1426,7 @@ export function SettingsSheet({
 
     const developerGroup = (suffix = ""): React.ReactElement => <DisplayModeGroup client={client} suffix={suffix} />;
 
-    const groups: Record<Exclude<SettingsGroupKey, "integrations">, React.ReactNode> = {
+    const groups: Record<Exclude<SettingsGroupKey, "integrations" | "peopleChats">, React.ReactNode> = {
         // The new look follows the design: email, password and two-factor lead Account, then who
         // and where this is; Security keeps nothing a browser can set (app lock is the apps' own).
         account: fresh ? (
@@ -1634,6 +1640,7 @@ export function SettingsSheet({
     const layoutGroups = {
         ...groups,
         integrations: integrationsEnabled ? <IntegrationsPage client={client} /> : undefined,
+        peopleChats: peopleChats ? <PeopleChatSafety client={client} /> : undefined,
     };
 
     if (fullscreen)

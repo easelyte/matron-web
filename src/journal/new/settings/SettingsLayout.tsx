@@ -36,7 +36,14 @@ import { useWindowAtMost, SHELL_PHONE_MAX } from "../shell/shell-layout";
 import { DetailBack } from "../shell/BackHistory";
 import { ShellHistoryArrows } from "../shell/HistoryArrows";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
-import { FIRST_GROUP, INTEGRATIONS_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
+import {
+    FIRST_GROUP,
+    INTEGRATIONS_GROUP,
+    matchGroups,
+    PEOPLE_CHATS_GROUP,
+    SETTINGS_GROUPS,
+    type SettingsGroupKey,
+} from "./groups";
 import "../legacy-palette.pcss";
 import "./settings.pcss";
 
@@ -61,7 +68,10 @@ export function SettingsLayout({
     onListPageChange,
     fullscreen = false,
 }: {
-    groups: Record<Exclude<SettingsGroupKey, "integrations">, React.ReactNode> & { integrations?: React.ReactNode };
+    groups: Record<Exclude<SettingsGroupKey, "integrations" | "peopleChats">, React.ReactNode> & {
+        integrations?: React.ReactNode;
+        peopleChats?: React.ReactNode;
+    };
     initialGroup?: SettingsGroupKey;
     phoneDeveloper?: React.ReactNode;
     onClose: () => void;
@@ -85,11 +95,15 @@ export function SettingsLayout({
     const inline = fullscreen && phone && !opened && !searching;
     useEffect(() => onListPageChange?.(!opened && !searching), [opened, searching, onListPageChange]);
     const integrations = !phone && Boolean(groups.integrations);
-    const available = integrations
-        ? SETTINGS_GROUPS.flatMap((group) => (group.key === "coordinator" ? [group, INTEGRATIONS_GROUP] : [group]))
-        : SETTINGS_GROUPS;
+    const peopleChats = Boolean(groups.peopleChats);
+    const available = SETTINGS_GROUPS.flatMap((group) => {
+        if (integrations && group.key === "coordinator") return [group, INTEGRATIONS_GROUP];
+        if (peopleChats && group.key === "people") return [group, PEOPLE_CHATS_GROUP];
+        return [group];
+    });
     const matches = matchGroups(deferredQuery, available);
-    const active = selected === "integrations" && !integrations ? FIRST_GROUP : selected;
+    const gone = (selected === "integrations" && !integrations) || (selected === "peopleChats" && !peopleChats);
+    const active = gone ? FIRST_GROUP : selected;
     const current = searching
         ? matches.length === 1
             ? matches[0]
@@ -267,7 +281,9 @@ export function SettingsLayout({
                     </div>
                     {inline && <div className="mn_SetInlineAccount">{groups.account}</div>}
                     {renderNavList(
-                        inline ? ["devices", "people", "boxes", "coordinator", "notifications", "users"] : undefined,
+                        inline
+                            ? ["devices", "people", "peopleChats", "boxes", "coordinator", "notifications", "users"]
+                            : undefined,
                         true,
                     )}
                     {inline && (

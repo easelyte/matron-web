@@ -59,6 +59,9 @@ export function usedWords(used: unknown): string | undefined {
     return words.length ? `Used: ${[...new Set(words)].join(", ")}` : undefined;
 }
 
+/** What is said of a post that is here again because a document of it changed. */
+export const DOC_CHANGED = "The document changed. Look at it again.";
+
 /** An answer of the reader's own agent that only they see, until they show it. */
 export function OwnAnswer({
     event,
@@ -70,6 +73,8 @@ export function OwnAnswer({
     shown,
     show,
     say,
+    again,
+    replaced,
 }: {
     event: JournalEvent;
     name: string;
@@ -78,9 +83,13 @@ export function OwnAnswer({
     used?: string;
     children?: React.ReactNode;
     shown: boolean;
-    /** Sends it on to the other person. Absent when it can't be. */
-    show?: () => Promise<unknown>;
+    /** Sends it on to the other person. Absent when it can't be. `focus`: the button had it. */
+    show?: (focus: boolean) => Promise<unknown>;
     say: (error: unknown) => string;
+    /** It is here once more, with the document as it is now. */
+    again?: boolean;
+    /** A newer one has taken its place: it has no button. */
+    replaced?: boolean;
 }): React.ReactElement {
     const [busy, error, tap] = useTap(say);
     const [sent, setSent] = useState(false);
@@ -102,22 +111,28 @@ export function OwnAnswer({
                     {shown || sent ? (
                         <small role="status">Shown to {peer}</small>
                     ) : (
-                        show && (
-                            <PillButton
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() =>
-                                    tap(async () => {
-                                        await show();
-                                        setSent(true);
-                                    })
-                                }
-                            >
-                                Show {peer}
-                            </PillButton>
+                        show &&
+                        !replaced && (
+                            <>
+                                {again && <small role="status">{DOC_CHANGED}</small>}
+                                <PillButton
+                                    variant="outline"
+                                    className="mj_PeopleShow"
+                                    disabled={busy}
+                                    onClick={({ currentTarget }) => {
+                                        const focus = currentTarget === document.activeElement;
+                                        tap(async () => {
+                                            await show(focus);
+                                            setSent(true);
+                                        });
+                                    }}
+                                >
+                                    Show {peer}
+                                </PillButton>
+                            </>
                         )
                     )}
-                    {error && <small role="alert">{error}</small>}
+                    {error && !replaced && <small role="alert">{error}</small>}
                 </div>
             }
         >
