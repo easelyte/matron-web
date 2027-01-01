@@ -22,6 +22,9 @@ export interface OwnDocument {
     share?: { recipient_label: string; role?: ShareRole } | null;
     /** It has been sent to Google Docs; the copy there outlives it. */
     google?: boolean;
+    /** Who can still open that copy. */
+    google_people?: string[];
+    comments?: number;
     version?: number;
     /** The mission it belongs to, and the project; null for none. */
     mission?: { num: number; title: string } | null;
@@ -38,8 +41,8 @@ export interface DocsRow {
     changed: string;
     /** "From Priya" or "Shared with Priya"; none for a document only the reader has. */
     share?: string;
-    /** Its mission's name, or its project's when it has no mission. */
-    partOf?: string;
+    /** Its mission; without one its project, or else its chat. */
+    partOf?: { kind: keyof DocOrigin; name: string };
     /** What the search looks in: the title, the mission's name and the project's. */
     find: string;
     tab: Exclude<DocsTab, "all"> | null;
@@ -81,6 +84,18 @@ function originOf(doc: OwnDocument, places: Places): DocOrigin {
         ...(mission && { mission: { name: mission.title, open: () => places.mission(mission.num) } }),
         ...(project && { project: { name: project.title, open: () => places.project(project.num) } }),
     };
+}
+
+function nearest(from: DocOrigin): DocsRow["partOf"] {
+    const kind = (["mission", "project", "chat"] as const).find((kind) => from[kind]);
+    return kind && { kind, name: from[kind]!.name };
+}
+
+/** A document that can still be brought back. */
+export interface DeletedDocument {
+    doc_id: string;
+    title: string;
+    deleted_at: number;
 }
 
 export type DocsSort = "name" | "changed" | "chat" | "mission" | "project" | "who";
@@ -142,7 +157,7 @@ export function docsRows(
             updatedAt: doc.updated_at,
             changed: changed(doc.by_name, doc.updated_at, now),
             share: doc.share ? `Shared with ${doc.share.recipient_label}` : undefined,
-            partOf: doc.mission?.title || doc.project?.title || from.chat?.name,
+            partOf: nearest(from),
             find: findable(doc.title, doc.mission?.title, doc.project?.title, from.chat?.name),
             from,
             who: doc.share ? `With ${doc.share.recipient_label}` : undefined,

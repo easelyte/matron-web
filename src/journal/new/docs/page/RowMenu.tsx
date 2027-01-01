@@ -7,11 +7,11 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useRef } from "react";
 
-import { ConversationsIcon, ProjectsIcon, TrashIcon } from "../../../icons";
+import { TrashIcon } from "../../../icons";
 import { createLongPressController } from "../../../longPress";
-import { TrackerGlyph } from "../../../tracker/glyphs";
 import { type MenuItem, PopoverMenu } from "../../primitives/primitives";
 import type { DocsRow } from "./model";
+import { PlaceIcon } from "./PlaceIcon";
 
 export interface OpenMenu {
     row: DocsRow;
@@ -70,9 +70,9 @@ export function RowMenu({
 }: OpenMenu & { onDelete?: (row: DocsRow) => void; close: () => void }): React.ReactElement {
     const { chat, mission, project } = row.from;
     const items: MenuItem[] = [];
-    if (chat) items.push({ label: "Open chat", icon: <ConversationsIcon />, onSelect: chat.open });
-    if (mission) items.push({ label: "Open mission", icon: <TrackerGlyph mission="open" />, onSelect: mission.open });
-    if (project) items.push({ label: "Open project", icon: <ProjectsIcon />, onSelect: project.open });
+    if (chat) items.push({ label: "Open chat", icon: <PlaceIcon kind="chat" />, onSelect: chat.open });
+    if (mission) items.push({ label: "Open mission", icon: <PlaceIcon kind="mission" />, onSelect: mission.open });
+    if (project) items.push({ label: "Open project", icon: <PlaceIcon kind="project" />, onSelect: project.open });
     if (onDelete)
         items.push({
             label: "Delete…",

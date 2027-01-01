@@ -24,7 +24,7 @@ export function useDeletion<T extends Deletable>(
     /** Asks at once. */
     asked = false,
     /** What the question says goes with it, and what stays. */
-    { sharedWith, google }: { sharedWith?: string; google?: boolean } = {},
+    { sharedWith, google, comments }: { sharedWith?: string; google?: boolean; comments?: number } = {},
 ): {
     /** The reader is being asked, or it is on its way. */
     open: boolean;
@@ -160,7 +160,8 @@ export function useDeletion<T extends Deletable>(
                             ? `${sharedWith} can’t open “${title}” any more.`
                             : `“${title}” goes to Recently deleted.`}
                     {!warned && google && " The Google copy stays in your Google Drive."}
-                    {!warned && " You can get it back for 30 days."}
+                    {!warned && " You can restore the document for 30 days."}
+                    {!warned && !!comments && " Comments don’t come back."}
                     {!warned && anyway && " Your last words in it aren’t saved."}
                 </p>
                 {state === "failed" && <p role="alert">Couldn’t delete this document.</p>}

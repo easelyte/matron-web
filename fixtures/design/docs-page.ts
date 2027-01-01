@@ -85,6 +85,7 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             convo_id: "chat-launch",
             share: { recipient_label: "Sam", role: "edit" },
             google: true,
+            comments: 1,
         },
         {
             doc_id: "menu-wording",
@@ -104,6 +105,8 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             project: launch,
             convo_id: "chat-guests",
             share: { recipient_label: "Priya", role: "comment" },
+            google: true,
+            google_people: ["Priya"],
         },
         {
             doc_id: "supplier-list",
@@ -132,6 +135,11 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             convo_id: "chat-rota",
             share: { recipient_label: "Maya", role: "edit" },
         },
+    ];
+    const bin = [
+        { doc_id: "old-menu", title: "Spring menu", deleted_at: now - 2 * DAY },
+        { doc_id: "playlist", title: "Songs for the evening", deleted_at: now - 6 * DAY },
+        { doc_id: "paint", title: "Paint colours", deleted_at: now - 19 * DAY },
     ];
     const received = (
         share_id: string,
@@ -260,6 +268,10 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             return json({ doc: { id: "new", title: "Untitled", version: 1 } }, 201);
         }
         if (!first) return json({ docs: none ? [] : own, next_cursor: null });
+        if (first === "deleted") {
+            if (second) bin.splice(0, bin.length, ...bin.filter((doc) => doc.doc_id !== second));
+            return json({ docs: bin });
+        }
         if (first === "share-cards") {
             if (init?.method === "PATCH") {
                 seen = true;
@@ -308,7 +320,25 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
                     : null,
                 thread_share_id: doc.share ? `share-${doc.doc_id}` : null,
                 revision: doc.share ? 1 : null,
-                threads: [],
+                threads: doc.comments
+                    ? [
+                          {
+                              id: "thread-wall",
+                              state: "open",
+                              author: "recipient",
+                              anchor: { quote: "Hang the photo wall", occurrence: 1, occurrences: 1 },
+                              comments: [
+                                  {
+                                      id: "comment-wall",
+                                      author: "recipient",
+                                      mine: false,
+                                      text: "I can do this on Sunday.",
+                                      created_at: now - HOUR,
+                                  },
+                              ],
+                          },
+                      ]
+                    : [],
                 archives: [],
             });
         if (second === "versions" && third) return json({ ...version, by_name: doc.by_name, markdown, private: false });
@@ -321,7 +351,7 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
         docsEditEnabled: true,
         // The chat the reader's own documents came from; its agent is the one a document's page asks.
         conversations: Object.entries({
-            "chat-launch": "Opening day plans",
+            "chat-launch": "Opening plans",
             "chat-menu": "Words for the menu",
             "chat-guests": "Guest list",
             "chat-kitchen": "Kitchen orders",

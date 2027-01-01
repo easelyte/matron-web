@@ -17,7 +17,8 @@ import { leavePages } from "../editor/save-state";
 import { shareRevision } from "../share-view";
 import { useShareWrites } from "../share-write";
 import { DocsScreen } from "./DocsScreen";
-import { type DocsRow, docsRows, type OwnDocument } from "./model";
+import { DeletedDocs } from "./DeletedDocs";
+import { type DeletedDocument, type DocsRow, docsRows, type OwnDocument } from "./model";
 import { RowDeletion } from "./RowDeletion";
 import { OpenDocument } from "./OpenDocument";
 import { useOwnDocuments } from "./own-documents";
@@ -98,6 +99,18 @@ export default function DocsMount({
     const stale = list.state.stale || received.state.stale;
     const now = useMinuteClock();
     const [asked, ask] = useState<DocsRow>();
+    const [trash, setTrash] = useState(false);
+    const [deleted, setDeleted] = useState<DeletedDocument[]>([]);
+    const { api } = list;
+    useEffect(() => {
+        if (!api) return;
+        const request = new AbortController();
+        void api<{ docs: DeletedDocument[] }>("/docs/deleted", { signal: request.signal }).then(
+            ({ docs }) => setDeleted(docs),
+            () => undefined,
+        );
+        return () => request.abort();
+    }, [api, gone]);
     const rows = docsRows(own?.filter(({ doc_id }) => !gone.includes(doc_id)) ?? [], shares ?? [], now, {
         chatName: (id) => state.conversations.find((chat) => chat.id === id)?.title,
         chat: (id) => void client.selectConversation(id),
@@ -112,7 +125,29 @@ export default function DocsMount({
             <DocsScreen
                 now={now}
                 onDelete={ask}
-                deleted={gone.length + 1}
+                deleted={deleted.length}
+                onDeleted={() => leavePages(() => setTrash(true))}
+                trash={
+                    trash
+                        ? (stacked) => (
+                              <DeletedDocs
+                                  docs={deleted}
+                                  now={now}
+                                  stacked={stacked}
+                                  onRestore={({ doc_id }) => {
+                                      void list.api!(`/docs/deleted/${encodeURIComponent(doc_id)}/restore`, {
+                                          method: "POST",
+                                      }).then(() => {
+                                          setDeleted((docs) => docs.filter((doc) => doc.doc_id !== doc_id));
+                                          setGone((ids) => ids.filter((id) => id !== doc_id));
+                                          list.refresh();
+                                      });
+                                  }}
+                                  back={() => setTrash(false)}
+                              />
+                          )
+                        : undefined
+                }
                 rows={rows}
                 status={status}
                 notice={

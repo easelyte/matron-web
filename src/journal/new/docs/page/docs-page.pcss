@@ -150,9 +150,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- What the open document belongs to ---------- */
 
-/* One line, however long the names are, with the dots of a row's second line. Long names give way. */
+/* One line, however long the names are: all three give way evenly, a short one only when it has to. */
 [data-look="new"] .mn_DocOrigin {
     display: flex;
+    gap: var(--matron-space-5);
     min-width: 0;
     height: var(--matron-height-meta);
     color: var(--matron-text-secondary);
@@ -166,26 +167,50 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_DocShare_page .mn_DocOrigin_link.mn_DocsAction.mn_DocsAction {
-    display: block;
-    flex: 0 0 auto;
+    display: flex;
+    flex: 1 1 0;
+    align-items: flex-start;
+    gap: var(--matron-space-tight-inset);
+    min-width: 0;
+    max-width: max-content;
     height: var(--matron-height-meta);
     min-height: 0;
     padding: 0;
-    overflow: hidden;
     color: inherit;
     font-size: inherit;
     line-height: inherit;
+}
+
+[data-look="new"] .mn_DocOrigin_link > span {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-[data-look="new"].mn_DocShare_page .mn_DocOrigin_link.mn_DocsAction.mn_DocsAction[data-long] {
-    flex-shrink: 1;
-    min-width: var(--matron-space-section-inset);
+[data-look="new"] .mn_DocOrigin_link:hover > span {
+    text-decoration: underline;
 }
 
-[data-look="new"] .mn_DocOrigin_link:hover {
-    text-decoration: underline;
+/* As high as the words beside it, in their colour. */
+[data-look="new"] .mn_DocPlaceIcon.mn_DocPlaceIcon.mn_DocPlaceIcon {
+    flex: none;
+    width: var(--matron-size-glyph-compact);
+    height: var(--matron-size-glyph-compact);
+    color: inherit;
+}
+
+[data-look="new"] .mn_DocOrigin_link .mn_DocPlaceIcon {
+    margin-block-start: calc((var(--matron-height-meta) - var(--matron-size-glyph-compact)) / 2);
+}
+
+[data-look="new"] .mn_DocRow_line > .mn_DocPlaceIcon {
+    margin-inline-end: var(--matron-space-tight-inset);
+}
+
+[data-look="new"] .mn_Menu_icon > .mn_DocPlaceIcon.mn_DocPlaceIcon.mn_DocPlaceIcon {
+    width: 100%;
+    height: 100%;
 }
 
 /* The page's name has come up into the header: that and who has it are its two lines. */
@@ -247,8 +272,16 @@ Please see LICENSE files in the repository root for full details.
     padding-left: var(--matron-space-panel-inset);
 }
 
+[data-look="new"] .mn_DocsTable.mn_BxTable :is(th, td) {
+    vertical-align: baseline;
+}
+
+/* A document's name looks the same here as in the list. */
 [data-look="new"] .mn_DocsTable.mn_BxTable tbody th:is(*, :first-child) {
     color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--matron-weight-semibold);
+    line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_DocsTable :is([data-column="changed"], [data-column="project"], [data-column="who"]) {
@@ -304,4 +337,119 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatList_morePins.mn_DocsDeleted {
     margin-block: var(--matron-space-6);
+}
+
+/* ---------- Recently deleted ---------- */
+
+[data-look="new"] .mn_DocsTrash .mj_ConversationListHeader {
+    justify-content: flex-start;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_DocsTrash_back {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
+    margin: 0 0 0 calc(-1 * var(--matron-space-3));
+    padding: 0;
+    border: 0;
+    border-radius: var(--matron-radius-button);
+    background: none;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DocsTrash_back:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_DocsTrash_back svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_DocsTrash_note {
+    margin: 0;
+    padding: 0 var(--matron-space-panel-inset) var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_DocsTrash .mn_DocsTable tbody tr {
+    cursor: default;
+}
+
+[data-look="new"] .mn_DocsTrash .mn_DocsTable.mn_BxTable tbody td {
+    vertical-align: middle;
+}
+
+[data-look="new"] .mn_DocsTrash .mn_DocsTable.mn_BxTable :is(th, td):last-child {
+    padding-block: 0;
+    padding-right: var(--matron-space-panel-inset);
+    text-align: right;
+}
+
+[data-look="new"] .mn_DocsTrash .mn_DocsTable .mn_PillButton {
+    display: inline-flex;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-accent-fill);
+    background: var(--matron-surface-card);
+    color: var(--matron-accent-fill);
+    font-weight: var(--matron-weight-medium);
+}
+
+[data-look="new"] .mn_DocsTrash .mn_DocsTrash_row.mn_DocsTrash_row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding-inline-end: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_DocsTrash .mn_DocsTrash_row > .mn_ChatRow {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    cursor: default;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsTrash_back {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        margin: 0;
+        border-radius: 50%;
+        background: var(--matron-surface-card);
+        box-shadow: var(--matron-shadow-popover);
+    }
+
+    /* A page opened from the list: its title is the size other such pages have. */
+    [data-look="new"] .mn_DocsTrash .mj_ConversationListTitle {
+        font-size: var(--matron-type-row-title);
+        font-weight: var(--matron-weight-semibold);
+        letter-spacing: normal;
+    }
+
+    [data-look="new"] .mn_DocsTrash_note {
+        padding-inline: var(--matron-space-7);
+    }
+
+    [data-look="new"] .mn_DocsTrash_row > .mn_PillButton {
+        position: relative;
+        height: var(--matron-height-control);
+    }
+
+    [data-look="new"] .mn_DocsTrash_row > .mn_PillButton::after {
+        position: absolute;
+        inset: calc(-1 * var(--matron-space-3)) 0;
+        content: "";
+    }
+}
+
+/* The wrapper is no grid here, so the row has its own one column. */
+[data-look="new"] .mn_DocsTrash .mn_DocsTrash_row :is(.mn_ChatRow, .mn_ChatRow_text) {
+    grid-template-columns: minmax(0, 1fr);
 }

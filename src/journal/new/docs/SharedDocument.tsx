@@ -220,6 +220,7 @@ export default function SharedDocument({
         {
             sharedWith: value && "share" in value ? value.share?.recipient_label : undefined,
             google,
+            comments: value?.threads.length,
         },
     );
     const editPath = docId ? docPath(docId) : path;
