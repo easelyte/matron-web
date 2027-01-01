@@ -201,6 +201,39 @@ it("hands an edit it can't apply to the agent", async () => {
     expect(entry("9 March").textContent).toContain("Left out");
 });
 
+it("marks an edit that may hold suggested words, and offers no direct use of it", async () => {
+    await review({ suggested: true });
+    // Even one the journal wrongly called usable.
+    h.journal.state.points[0] = { ...h.journal.state.points[0], can_use: true, source_revision: "again" };
+    await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
+    await h.wait(20);
+    const edit = entry("9 March");
+    expect(edit.textContent).toContain("May include suggested text");
+    expect(edit.textContent).toContain("Ask the agent to work this in");
+    expect(edit.textContent).not.toContain("Use it");
+    expect(edit.textContent).toContain("Leave it");
+    expect(entry("Love this part!").textContent).not.toContain("May include suggested text");
+});
+
+it("shows a change it has no words for, with the way to the Google Doc", async () => {
+    await review({ suggested: true });
+    const other = entry("Something changed");
+    expect(other.textContent).toContain("Something changed that Matron can’t show. Open it in Google Docs.");
+    expect(other.querySelector("a")!.getAttribute("href")).toBe("https://docs.google.com/document/d/1Bloom");
+    expect(other.textContent).not.toContain("May include suggested text");
+    expect(other.textContent).not.toContain("Use it");
+    expect(other.textContent).not.toContain("Ask the agent");
+    expect(other.textContent).toContain("Leave it");
+});
+
+it("says plainly that suggestions are still open, if a use is refused for them", async () => {
+    await review();
+    h.before = (_, path) =>
+        path.endsWith("/use") ? { status: 409, body: { error: "suggestions_pending" } } : undefined;
+    await press(entry("9 March"), "Use it");
+    expect(h.dialog()).toContain("Someone’s suggestions are still open in Google. Accept or reject them there first.");
+});
+
 it("asks the agent with every open point, once", async () => {
     await review();
     await h.click("Ask agent to work these in");

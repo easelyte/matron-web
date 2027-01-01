@@ -93,6 +93,7 @@ export function PointCard({
                 ? "Answered"
                 : undefined);
     const typed = author === nameless;
+    const usable = point.can_use && !point.may_include_suggestions && refused !== "needs_agent";
     return (
         <article
             className="mn_DocShare_comment mn_Google_point"
@@ -124,6 +125,7 @@ export function PointCard({
                 </>
             )}
             {!change && point.hidden_removed && <small>Hidden characters were removed</small>}
+            {point.may_include_suggestions && <small>May include suggested text</small>}
             {done && (
                 <small className="mn_Google_inVersion">
                     {done.startsWith("In ") && <CheckIcon aria-hidden />} {done}
@@ -133,9 +135,9 @@ export function PointCard({
             {!fixed && outcome === undefined && open && change && (
                 <>
                     {lost && <small>{`No answer yet to “${choices[lost]}”.`}</small>}
-                    {!vague && (!point.can_use || refused === "needs_agent") && <small>{whyNot(point)}</small>}
+                    {!vague && !usable && <small>{whyNot(point)}</small>}
                     <div className="mn_DocShare_actions mn_Google_actions">
-                        {point.can_use && refused !== "needs_agent" && lost !== "leave" && (
+                        {usable && lost !== "leave" && (
                             <Answer disabled={busy} onClick={use}>
                                 {lost ? "Retry" : choices.use}
                             </Answer>

@@ -24,6 +24,7 @@ const modes: Record<string, Partial<GoogleSample> & { version: number }> = {
     "v-ahead": { version: 4, sent: 2 },
     "v-feedback": { version: 2, sent: 2, feedback: true },
     "v-both": { version: 4, sent: 2, feedback: true },
+    "v-suggested": { version: 4, sent: 2, feedback: true, suggested: true },
     "v-agreed": { version: 4, sent: 4, agreed: true },
     "v-sent": { version: 4, sent: 4 },
     draft: { version: 5, sent: 2, feedback: true, prepared: true },
