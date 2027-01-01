@@ -1,0 +1,90 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { useState } from "react";
+
+import { ChevronDownIcon, ChevronUpIcon } from "../../../icons";
+import "../../boxes/boxes.pcss";
+import { type DocsRow, type DocsSort, type Place, sortRows } from "./model";
+import type { useRowPress } from "./RowMenu";
+
+const COLUMNS: [DocsSort, string][] = [
+    ["name", "Name"],
+    ["changed", "Last change"],
+    ["chat", "Chat"],
+    ["mission", "Mission"],
+    ["project", "Project"],
+    ["who", "Shared"],
+];
+
+/** Every document with the whole page to itself. Looks as the Boxes table does. */
+export function DocsTable({
+    rows,
+    press,
+    onOpen,
+}: {
+    rows: readonly DocsRow[];
+    press: ReturnType<typeof useRowPress>;
+    onOpen: (row: DocsRow) => void;
+}): React.ReactElement {
+    const [{ by, down }, sort] = useState<{ by: DocsSort; down: boolean }>({ by: "changed", down: true });
+    const link = (place: Place | undefined): React.ReactNode =>
+        place && (
+            <button
+                type="button"
+                className="mn_DocsTable_link"
+                title={place.name}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    place.open();
+                }}
+            >
+                {place.name}
+            </button>
+        );
+    return (
+        <table className="mn_BxTable mn_DocsTable">
+            <thead>
+                <tr>
+                    {COLUMNS.map(([id, label]) => (
+                        <th
+                            key={id}
+                            scope="col"
+                            data-column={id}
+                            aria-sort={by === id ? (down ? "descending" : "ascending") : undefined}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => sort({ by: id, down: by === id ? !down : id === "changed" })}
+                            >
+                                {label}
+                                {by === id && (down ? <ChevronDownIcon aria-hidden /> : <ChevronUpIcon aria-hidden />)}
+                            </button>
+                        </th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                {sortRows(rows, by, down).map((row) => (
+                    <tr key={row.key} {...press(row)} onClick={() => onOpen(row)}>
+                        <th scope="row" data-column="name">
+                            {/* The row opens it too; this is the way there for the keyboard. */}
+                            <button type="button" className="mn_DocsTable_name" title={row.title}>
+                                {row.title}
+                            </button>
+                        </th>
+                        <td data-column="changed">{row.changed}</td>
+                        <td data-column="chat">{link(row.from.chat)}</td>
+                        <td data-column="mission">{link(row.from.mission)}</td>
+                        <td data-column="project">{link(row.from.project)}</td>
+                        <td data-column="who">{row.who}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
+}

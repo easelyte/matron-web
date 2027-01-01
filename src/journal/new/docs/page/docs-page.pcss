@@ -123,5 +123,185 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_DocPane .mn_DocShare_bar .mn_DocShare_from {
-    margin: 0 0 0 var(--matron-space-6);
+    margin: 0;
+}
+
+/* Two lines where the chat header beside Chats has its two. */
+[data-look="new"] .mn_DocShare_words {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_DocShare_words > :first-child {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-7);
+    min-width: 0;
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_words .mn_DocsAction.mn_DocsAction {
+    height: var(--matron-height-meta);
+    min-height: var(--matron-height-meta);
+}
+
+/* ---------- What the open document belongs to ---------- */
+
+/* One line, however long the names are, with the dots of a row's second line. Long names give way. */
+[data-look="new"] .mn_DocOrigin {
+    display: flex;
+    min-width: 0;
+    height: var(--matron-height-meta);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-height-meta);
+}
+
+[data-look="new"].mn_DocShare_page .mn_Sheet_header > div:has(> .mn_DocOrigin) {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"].mn_DocShare_page .mn_DocOrigin_link.mn_DocsAction.mn_DocsAction {
+    display: block;
+    flex: 0 0 auto;
+    height: var(--matron-height-meta);
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_DocShare_page .mn_DocOrigin_link.mn_DocsAction.mn_DocsAction[data-long] {
+    flex-shrink: 1;
+    min-width: var(--matron-space-section-inset);
+}
+
+[data-look="new"] .mn_DocOrigin_link:hover {
+    text-decoration: underline;
+}
+
+/* The page's name has come up into the header: that and who has it are its two lines. */
+[data-look="new"].mn_DocShare_page:not(.mn_DocShare_titleInPage) .mn_Sheet_header .mn_DocShare_from + .mn_DocOrigin {
+    display: none;
+}
+
+@media (max-width: 599px) {
+    /* Two lines to press, one above the other: each has the half of the header it stands in. */
+    [data-look="new"] .mn_DocShare_from:has(+ .mn_DocOrigin) .mn_DocShare_access::after {
+        inset-block: auto 0;
+        height: calc(var(--matron-height-meta) + var(--matron-space-7));
+        translate: none;
+    }
+
+    [data-look="new"].mn_DocShare_page .mn_DocOrigin_link.mn_DocsAction.mn_DocsAction {
+        position: relative;
+        z-index: 1;
+        height: calc(var(--matron-height-meta) + var(--matron-space-panel-gutter));
+        padding-block-end: var(--matron-space-panel-gutter);
+    }
+}
+
+/* ---------- Every document, with the page to itself ---------- */
+
+[data-look="new"].mn_DocsPage[data-table] {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+[data-look="new"].mn_DocsPage[data-table] > :is(.mn_ListSplitDivider, .mn_DocsDetail) {
+    display: none;
+}
+
+/* The field stays where and as wide as it is beside an open document. */
+[data-look="new"].mn_DocsPage[data-table] .mj_ConversationSearch {
+    box-sizing: border-box;
+    width: var(--mn-docs-list-width);
+}
+
+[data-look="new"].mn_DocsPage[data-table] .mj_ConversationList {
+    container: docs / inline-size;
+}
+
+[data-look="new"] .mn_DocsTable.mn_BxTable {
+    table-layout: fixed;
+}
+
+[data-look="new"] .mn_DocsTable.mn_BxTable :is(th, td):is(*, :first-child, :nth-child(2), :last-child) {
+    width: auto;
+    padding-block: var(--matron-space-5);
+    padding-right: var(--matron-space-section-inset);
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_DocsTable.mn_BxTable :is(th, td):first-child {
+    width: 26%;
+    padding-left: var(--matron-space-panel-inset);
+}
+
+[data-look="new"] .mn_DocsTable.mn_BxTable tbody th:is(*, :first-child) {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_DocsTable :is([data-column="changed"], [data-column="project"], [data-column="who"]) {
+    width: 13%;
+}
+
+[data-look="new"] .mn_DocsTable tbody tr {
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DocsTable tbody tr:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_DocsTable button {
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: start;
+    text-transform: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_DocsTable thead button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_DocsTable thead svg {
+    width: var(--matron-size-glyph-compact);
+    height: var(--matron-size-glyph-compact);
+}
+
+[data-look="new"] .mn_DocsTable_link:hover {
+    color: var(--matron-text-primary);
+    text-decoration: underline;
+}
+
+@container docs (max-width: 760px) {
+    [data-look="new"] .mn_DocsTable :is([data-column="chat"], [data-column="project"]) {
+        display: none;
+    }
+}
+
+[data-look="new"] .mn_ChatList_morePins.mn_DocsDeleted {
+    margin-block: var(--matron-space-6);
 }

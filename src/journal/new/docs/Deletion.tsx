@@ -23,6 +23,8 @@ export function useDeletion<T extends Deletable>(
     remove: (doc: T) => Promise<"stale" | void>,
     /** Asks at once. */
     asked = false,
+    /** What the question says goes with it, and what stays. */
+    { sharedWith, google }: { sharedWith?: string; google?: boolean } = {},
 ): {
     /** The reader is being asked, or it is on its way. */
     open: boolean;
@@ -143,11 +145,7 @@ export function useDeletion<T extends Deletable>(
                             </>
                         ) : (
                             <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void run()}>
-                                {state === "failed"
-                                    ? "Retry"
-                                    : state === "pending"
-                                      ? "Deleting…"
-                                      : "Delete permanently"}
+                                {state === "failed" ? "Retry" : state === "pending" ? "Deleting…" : "Delete"}
                             </PillButton>
                         )}
                     </>
@@ -158,7 +156,11 @@ export function useDeletion<T extends Deletable>(
                         ? `Your last words in “${title}” aren’t saved yet.`
                         : state === "open"
                           ? `You haven’t chosen between two versions in “${title}” yet.`
-                          : `Deleting “${title}” cannot be undone.`}
+                          : sharedWith
+                            ? `${sharedWith} can’t open “${title}” any more.`
+                            : `“${title}” goes to Recently deleted.`}
+                    {!warned && google && " The Google copy stays in your Google Drive."}
+                    {!warned && " You can get it back for 30 days."}
                     {!warned && anyway && " Your last words in it aren’t saved."}
                 </p>
                 {state === "failed" && <p role="alert">Couldn’t delete this document.</p>}

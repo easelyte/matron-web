@@ -73,6 +73,7 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
     const params = new URLSearchParams(location.search);
     const now = Date.now();
     const none = params.has("docs-empty");
+    const launch = { num: 2, title: "Café launch" };
     const own: OwnDocument[] = [
         {
             doc_id: "opening-day",
@@ -80,9 +81,10 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             updated_at: now - 40 * MINUTE,
             by_name: "Sam",
             mission: { num: 4, title: "Summer menu" },
-            project: { num: 2, title: "Launch" },
+            project: launch,
             convo_id: "chat-launch",
             share: { recipient_label: "Sam", role: "edit" },
+            google: true,
         },
         {
             doc_id: "menu-wording",
@@ -90,7 +92,8 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             updated_at: now - 2 * HOUR,
             by_name: "Claude",
             mission: { num: 4, title: "Summer menu" },
-            convo_id: "chat-launch",
+            project: launch,
+            convo_id: "chat-menu",
         },
         {
             doc_id: "invitations",
@@ -98,7 +101,8 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             updated_at: now - 3 * HOUR,
             by_name: "You",
             mission: { num: 5, title: "Opening day guest list, seating and name cards" },
-            convo_id: "chat-launch",
+            project: launch,
+            convo_id: "chat-guests",
             share: { recipient_label: "Priya", role: "comment" },
         },
         {
@@ -106,16 +110,27 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
             title: "Supplier list",
             updated_at: now - DAY,
             by_name: "Claude",
-            project: { num: 2, title: "Launch" },
-            convo_id: "chat-launch",
+            project: launch,
+            convo_id: "chat-kitchen",
         },
-        { doc_id: "budget", title: "Budget", updated_at: now - 3 * DAY, by_name: "You", convo_id: "chat-launch" },
+        { doc_id: "budget", title: "Budget", updated_at: now - 3 * DAY, by_name: "You", convo_id: "chat-kitchen" },
         {
             doc_id: "shopping-list",
             title: "Shopping list",
             updated_at: now - 5 * DAY,
             by_name: "Claude",
-            convo_id: "chat-launch",
+            mission: { num: 6, title: "Kitchen set-up" },
+            project: launch,
+            convo_id: "chat-kitchen",
+        },
+        {
+            doc_id: "staff-rota",
+            title: "Staff rota for the first four weeks, with holidays",
+            updated_at: now - 9 * DAY,
+            by_name: "Maya",
+            project: { num: 3, title: "Team" },
+            convo_id: "chat-rota",
+            share: { recipient_label: "Maya", role: "edit" },
         },
     ];
     const received = (
@@ -305,19 +320,23 @@ export function docsPageState(client: MatronJournalClient, account: Session, vie
         docsShareEnabled: params.get("docs-share") !== "off",
         docsEditEnabled: true,
         // The chat the reader's own documents came from; its agent is the one a document's page asks.
-        conversations: [
-            {
-                id: "chat-launch",
-                title: "Summer menu",
-                session_state: "waiting",
-                last_seq: 0,
-                unread_count: 0,
-                snippet: "",
-                created_at: now,
-                read_up_to_seq: 0,
-                agent_kind: "claude",
-            } satisfies Conversation,
-        ],
+        conversations: Object.entries({
+            "chat-launch": "Opening day plans",
+            "chat-menu": "Words for the menu",
+            "chat-guests": "Guest list",
+            "chat-kitchen": "Kitchen orders",
+            "chat-rota": "Who works when",
+        }).map(([id, title]): Conversation => ({
+            id,
+            title,
+            session_state: "waiting",
+            last_seq: 0,
+            unread_count: 0,
+            snippet: "",
+            created_at: now,
+            read_up_to_seq: 0,
+            agent_kind: "claude",
+        })),
         features: { docs_join_saves: true, ...(on && { docs_list_v1: true }) } as ClientState["features"],
         inboxItems: inbox(),
         trackerView: { open: true, view: view === "for-you" ? "inbox" : "docs" },

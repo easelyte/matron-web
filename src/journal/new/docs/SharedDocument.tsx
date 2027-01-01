@@ -5,7 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import {
+    useLayoutEffect,
+    useReducer,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ComponentProps,
+    type ReactNode,
+} from "react";
 import { YOUR_AGENT } from "../../agent-name";
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
@@ -52,7 +60,8 @@ export default function SharedDocument({
     ask,
     close: leave,
     onChat,
-    homeChat,
+    origin,
+    google,
     place,
     typing = false,
     onDeleted,
@@ -64,8 +73,10 @@ export default function SharedDocument({
     ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
-    /** Goes to the chat a document of the reader's own came from. */
-    homeChat?: () => void;
+    /** The line that says what the document belongs to. */
+    origin?: ReactNode;
+    /** It has a copy in Google Docs. */
+    google?: boolean;
     /** Drawn in the room it is given, beside a list, not over the whole screen. */
     place?: "beside";
     /** Opens with its text ready to be written: a document that was just started. */
@@ -205,6 +216,11 @@ export default function SharedDocument({
             }
             onDeleted?.();
         },
+        false,
+        {
+            sharedWith: value && "share" in value ? value.share?.recipient_label : undefined,
+            google,
+        },
     );
     const editPath = docId ? docPath(docId) : path;
     const { save, flush } = usePage(editPath);
@@ -282,13 +298,37 @@ export default function SharedDocument({
             Share
         </button>
     ) : undefined;
+    const version =
+        value &&
+        (editing && docId ? (
+            <OwnerVersion
+                key={docId}
+                client={client}
+                account={account}
+                id={docId}
+                summary={value}
+                changed={view.restart}
+            />
+        ) : (
+            <SaveLine path={path}>
+                {by && `${by} · `}
+                <time dateTime={new Date(value.updated_at).toISOString()}>{formatClockTime(value.updated_at)}</time>
+            </SaveLine>
+        ));
     return (
         <Frame
             className={"mn_DocShare_page" + (titleShown ? " mn_DocShare_titleInPage" : "")}
             title={title}
             onClose={close}
             back
-            subtitle={whose && <div className="mn_DocShare_from">{whose}</div>}
+            subtitle={
+                (whose || origin) && (
+                    <>
+                        {whose && <div className="mn_DocShare_from">{whose}</div>}
+                        {origin}
+                    </>
+                )
+            }
         >
             {view.state.ended || !(docId || sharing) ? (
                 <>
@@ -365,34 +405,18 @@ export default function SharedDocument({
                         onPaused={received ? view.pause : undefined}
                         header={
                             <>
-                                {editing && docId ? (
-                                    <OwnerVersion
-                                        key={docId}
-                                        client={client}
-                                        account={account}
-                                        id={docId}
-                                        summary={value}
-                                        changed={view.restart}
-                                    />
+                                {place ? (
+                                    <div className="mn_DocShare_words">
+                                        <div>
+                                            {version}
+                                            {whose && <div className="mn_DocShare_from">{whose}</div>}
+                                        </div>
+                                        {origin}
+                                    </div>
                                 ) : (
-                                    <SaveLine path={path}>
-                                        {by && `${by} · `}
-                                        <time dateTime={new Date(value.updated_at).toISOString()}>
-                                            {formatClockTime(value.updated_at)}
-                                        </time>
-                                    </SaveLine>
+                                    version
                                 )}
-                                {place && whose && <div className="mn_DocShare_from">{whose}</div>}
                                 {view.state.stale && <span role="status">Not up to date</span>}
-                                {homeChat && (
-                                    <button
-                                        type="button"
-                                        className="mn_DocsAction mn_DocShare_chat"
-                                        onClick={() => leavePages(homeChat)}
-                                    >
-                                        Open chat
-                                    </button>
-                                )}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"

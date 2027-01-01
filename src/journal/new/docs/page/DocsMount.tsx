@@ -17,7 +17,8 @@ import { leavePages } from "../editor/save-state";
 import { shareRevision } from "../share-view";
 import { useShareWrites } from "../share-write";
 import { DocsScreen } from "./DocsScreen";
-import { docsRows, type OwnDocument } from "./model";
+import { type DocsRow, docsRows, type OwnDocument } from "./model";
+import { RowDeletion } from "./RowDeletion";
 import { OpenDocument } from "./OpenDocument";
 import { useOwnDocuments } from "./own-documents";
 
@@ -95,54 +96,81 @@ export default function DocsMount({
             : { text: "Loading…" };
     const partial = failed || sharesFailed || list.state.value?.incomplete || received.incomplete;
     const stale = list.state.stale || received.state.stale;
-    const rows = docsRows(own?.filter(({ doc_id }) => !gone.includes(doc_id)) ?? [], shares ?? [], useMinuteClock());
+    const now = useMinuteClock();
+    const [asked, ask] = useState<DocsRow>();
+    const rows = docsRows(own?.filter(({ doc_id }) => !gone.includes(doc_id)) ?? [], shares ?? [], now, {
+        chatName: (id) => state.conversations.find((chat) => chat.id === id)?.title,
+        chat: (id) => void client.selectConversation(id),
+        mission: (num) => client.openTrackerMission(num),
+        project: (num) => client.openTrackerProject(num),
+    });
     const row = open && rows.find(({ doc }) => doc.id === open.id && doc.shared === open.shared);
     if (!listed) return null;
     const showList = (): void => client.openTrackerView({ view: "docs" });
     return (
-        <DocsScreen
-            rows={rows}
-            status={status}
-            notice={
-                creating.error
-                    ? creating.retry
-                        ? { text: "Couldn't create the document", retry: start }
-                        : { text: creating.error }
-                    : status || !(partial || stale)
-                      ? undefined
-                      : {
-                            text: partial ? partialShares : "Couldn't refresh documents, so they may be out of date.",
-                            retry,
-                        }
-            }
-            sharing={sharing}
-            selected={row?.key}
-            onOpen={({ doc }) => leavePages(() => client.openTrackerView({ view: "docs", doc }))}
-            onNew={state.docsEditEnabled && list.api ? () => leavePages(start) : undefined}
-            document={
-                open && account
-                    ? (stacked) => (
-                          <OpenDocument
-                              key={`${open.shared} ${open.id}`}
-                              client={client}
-                              account={account}
-                              state={state}
-                              doc={open}
-                              ownerName={row?.ownerName}
-                              chatId={row?.chatId}
-                              beside={!stacked}
-                              typing={typing === open.id}
-                              close={() => (closeTo ? closeTo(showList) : showList())}
-                              onDeleted={() => {
-                                  setGone((ids) => [...ids, open.id]);
-                                  if (closeTo) closeTo(showList);
-                                  else showList();
-                                  list.refresh();
-                              }}
-                          />
-                      )
-                    : undefined
-            }
-        />
+        <>
+            <DocsScreen
+                now={now}
+                onDelete={ask}
+                deleted={gone.length + 1}
+                rows={rows}
+                status={status}
+                notice={
+                    creating.error
+                        ? creating.retry
+                            ? { text: "Couldn't create the document", retry: start }
+                            : { text: creating.error }
+                        : status || !(partial || stale)
+                          ? undefined
+                          : {
+                                text: partial
+                                    ? partialShares
+                                    : "Couldn't refresh documents, so they may be out of date.",
+                                retry,
+                            }
+                }
+                sharing={sharing}
+                selected={row?.key}
+                onOpen={({ doc }) => leavePages(() => client.openTrackerView({ view: "docs", doc }))}
+                onNew={state.docsEditEnabled && list.api ? () => leavePages(start) : undefined}
+                document={
+                    open && account
+                        ? (stacked) => (
+                              <OpenDocument
+                                  key={`${open.shared} ${open.id}`}
+                                  client={client}
+                                  account={account}
+                                  state={state}
+                                  doc={open}
+                                  row={row}
+                                  beside={!stacked}
+                                  typing={typing === open.id}
+                                  close={() => (closeTo ? closeTo(showList) : showList())}
+                                  onDeleted={() => {
+                                      setGone((ids) => [...ids, open.id]);
+                                      if (closeTo) closeTo(showList);
+                                      else showList();
+                                      list.refresh();
+                                  }}
+                              />
+                          )
+                        : undefined
+                }
+            />
+            {asked?.own && (
+                <RowDeletion
+                    key={asked.key}
+                    doc={asked.own}
+                    close={() => ask(undefined)}
+                    remove={async ({ id, version }) => {
+                        await list.api!(`/docs/${encodeURIComponent(id)}`, {
+                            method: "DELETE",
+                            body: { base_version: version, mutation_key: crypto.randomUUID() },
+                        });
+                        setGone((ids) => [...ids, id]);
+                    }}
+                />
+            )}
+        </>
     );
 }
