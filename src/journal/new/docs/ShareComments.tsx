@@ -354,9 +354,9 @@ export function ShareComments({
     /** The version that has a comment's words. They may have been typed just now, or be gone again. */
     async function versionOf({ anchor, version, holds }: Passage) {
         if (!holds) return version;
-        const range = body.current && anchorRanges(body.current)(anchor);
-        if (!range) throw new JournalApiError("The words have changed", 409, "stale_version");
-        const saved = await holds(range);
+        // The save can bring in what others changed, so the words are looked for again after it.
+        const saved = await holds(() => (body.current ? anchorRanges(body.current)(anchor) : undefined));
+        if (saved === "gone") throw new JournalApiError("The words have changed", 409, "words_gone");
         if (saved === undefined) throw new JournalApiError("The words are not saved", 0, "unsaved");
         return Math.max(saved, doc.version);
     }

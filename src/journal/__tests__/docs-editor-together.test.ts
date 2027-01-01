@@ -9,9 +9,11 @@ Please see LICENSE files in the repository root for full details.
 
 import { JournalApi, JournalApiError } from "../api";
 import type { MatronJournalClient } from "../client";
-import { hasEditDraft } from "../new/docs/edit-drafts";
+import { hasEditDraft, unsentWords } from "../new/docs/edit-drafts";
 import { openPage, type Live } from "../new/docs/editor/live";
-import type { Head } from "../new/docs/editor/sitting";
+import { Sitting, type Head } from "../new/docs/editor/sitting";
+import type { Asked } from "../new/docs/editor/versions";
+import type { Titled } from "../new/docs/title";
 
 const path = "/docs/plan";
 const account = { serverUrl: "https://example.test", token: "fixture", deviceId: 1, userId: 2, username: "sam" };
@@ -243,6 +245,156 @@ describe("a line two people changed", () => {
     });
 });
 
+describe("what an open choice touches waits with it", () => {
+    /** A server and a page without a screen, so that one change can be any text. */
+    function sitting(base: string) {
+        let page: Titled = { markdown: base };
+        let there: Head = { base: 1, markdown: base };
+        let asked: Asked = { lines: [] };
+        const sitting = new Sitting({
+            head: there,
+            page: {
+                saved: () => ({ ...page, exact: true }),
+                take: (doc, next) => ([page, asked] = [doc, next]),
+                ask: (next) => (asked = next),
+                quiet: (run) => run(),
+            },
+            async put({ base, markdown, title }) {
+                if (base !== there.base) throw new JournalApiError("", 409, "stale_version");
+                there = { base: Number(base) + 1, markdown, title };
+                return Number(there.base);
+            },
+            read: async () => there,
+            who: async () => "Priya",
+            draft: () => undefined,
+            show: () => undefined,
+            saved: () => undefined,
+            refused: () => undefined,
+            joins: () => true,
+        });
+        return {
+            sitting,
+            type(markdown: string) {
+                page = { markdown };
+                sitting.typed();
+            },
+            theirs(markdown: string) {
+                there = { base: Number(there.base) + 1, markdown };
+                sitting.head(there);
+            },
+            async saved() {
+                await sitting.flush();
+                return there.markdown;
+            },
+            async choose(theirs: boolean) {
+                expect(asked.lines).toHaveLength(1);
+                sitting.choose(asked.lines[0].id, theirs);
+                await sitting.flush();
+                expect(there.markdown).toBe(page.markdown);
+                return page.markdown;
+            },
+        };
+    }
+    const [lines, other] = ["Top long\nOriginal\nBottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"];
+    const paragraphs = (text: string) => text.trim().replace(/\n/g, "\n\n") + "\n";
+
+    it.each([
+        ["joined with the line above", "Top long Mine\nBottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"],
+        ["joined with the line below", "Top long\nMine Bottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"],
+        ["joined with both", "Top long Mine Bottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"],
+        ["split", "Top long\nMi\nne\nBottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"],
+        ["deleted", "Top long\nBottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"],
+        ["deleted with the line above", "Bottom\nEnd\n", "Top long\nTheirs\nBottom\nEnd\n"],
+    ])("%s", async (_, mine, left) => {
+        for (const form of [(text: string) => text, paragraphs]) {
+            const one = sitting(form(lines));
+            one.type(form(lines.replace("Original", "Mine")));
+            one.theirs(form(other));
+            one.type(form(mine));
+            expect(await one.saved()).toBe(form(other));
+            // What is typed elsewhere is saved as before.
+            one.type(form(mine.replace("End", "The end")));
+            expect(await one.saved()).toBe(form(other.replace("End", "The end")));
+            expect(await one.choose(true)).toBe(form(left.replace("End", "The end")));
+
+            const two = sitting(form(lines));
+            two.type(form(lines.replace("Original", "Mine")));
+            two.theirs(form(other));
+            two.type(form(mine));
+            expect(await two.choose(false)).toBe(form(mine));
+        }
+    });
+
+    it("also where the reader had joined them before the other version came", async () => {
+        for (const form of [(text: string) => text, paragraphs])
+            for (const mine of [
+                "Top long Mine\nBottom\nEnd\n",
+                "Top long\nBottom\nEnd\n",
+                "Top long\nOri\nginal mine\nBottom\nEnd\n",
+            ]) {
+                const one = sitting(form(lines));
+                one.type(form(mine));
+                one.theirs(form(other));
+                expect(one.sitting.open()).toBe(true);
+                expect(await one.saved()).toBe(form(other));
+                expect(await one.choose(true)).toBe(form(other));
+            }
+    });
+
+    it("keeps an edit beside it, made before the lines were joined", async () => {
+        const one = sitting(lines);
+        one.type(lines.replace("Original", "Mine"));
+        one.theirs(other);
+        one.type("Top longer\nMine\nBottom\nEnd\n");
+        one.type("Top longer Mine\nBottom\nEnd\n");
+        expect(await one.saved()).toBe(other);
+        expect(await one.choose(true)).toBe("Top longer\nTheirs\nBottom\nEnd\n");
+    });
+
+    it("while a save is on its way, too", async () => {
+        const one = sitting(lines);
+        one.type(lines.replace("Original", "Mine"));
+        one.theirs(other);
+        one.type("Top longer\nMine\nBottom\nEnd\n");
+        const saving = one.sitting.flush();
+        one.type("Top longer Mine\nBottom\nEnd\n");
+        await saving;
+        expect(await one.saved()).toBe("Top longer\nTheirs\nBottom\nEnd\n");
+        expect(await one.choose(false)).toBe("Top longer Mine\nBottom\nEnd\n");
+    });
+
+    it("never lets a word of it out, whatever is typed", async () => {
+        let seed = 11;
+        const pick = (count: number) => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return Math.floor((seed / 2147483648) * count);
+        };
+        for (let run = 0; run < 300; run++) {
+            const form = run % 2 ? paragraphs : (text: string) => text;
+            const start = form("Alpha one\nBeta two\nGamma three\nDelta four\nEpsilon five\n");
+            const one = sitting(start);
+            let text = start.replace("Gamma three", "Gamma secret");
+            one.type(text);
+            one.theirs(start.replace("Gamma three", "Gamma public"));
+            for (let step = 0; step < 8; step++) {
+                // One change as the keyboard makes it: some of the text goes, or something comes.
+                const at = pick(text.length - 1);
+                const gone = pick(3) ? 0 : pick(9);
+                const typed = gone && pick(2) ? "" : ["x", " y", form("\n\n").trim() || "\n", "zz"][pick(4)];
+                text = text.slice(0, at) + typed + text.slice(at + gone);
+                one.type(text);
+                if (!pick(3)) {
+                    const saved = await one.saved();
+                    expect(saved).toContain("Gamma public");
+                    expect(saved).not.toMatch(/secr|ecre|cret/);
+                }
+            }
+            expect(one.sitting.open()).toBe(true);
+            await one.choose(!pick(2));
+        }
+    });
+});
+
 describe("a title two people changed", () => {
     beforeEach(() => (server = { version: 1, title: "Plan", markdown: "Body.\n" }));
 
@@ -289,8 +441,8 @@ describe("a title two people changed", () => {
         pages.at(-1)!.title("Typed now");
         const page = await opening;
         await wait();
-        const both = [page.shown.title, page.shown.asked?.theirs];
-        expect(both.sort()).toEqual(["Old draft", "Typed now"]);
+        const typed = page.live.words().split("\n")[0];
+        expect([typed, page.shown.asked?.theirs].sort()).toEqual(["Old draft", "Typed now"]);
     });
 });
 
@@ -331,6 +483,69 @@ describe("a save that fails", () => {
         expect(again.offers()).toEqual([]);
         expect(server.markdown).toBe("One.\n\nTwo and more words.\n\nThree, theirs.\n");
         expect(again.text()).toBe(server.markdown);
+    });
+
+    it("is not forgotten where the reader took the words back and closed", async () => {
+        let late: (() => Promise<unknown>) | undefined;
+        fail = (kind, body) => {
+            if (kind === "after") return;
+            late ??= () => reply(path, { method: "PUT", body });
+            return new TypeError("no answer");
+        };
+        const page = await screen();
+        await page.type("Two.", "Two, for now.");
+        await wait(2_500);
+        await page.type("Two, for now.", "Two.");
+        expect(await page.close()).toBe("kept");
+        // The server still has the old text, the same as the reader's.
+        const again = await screen();
+        await wait(1_000);
+        expect(hasEditDraft(account, path)).toBe(true);
+        fail = undefined;
+        await late!();
+        again.head();
+        await wait(60_000);
+        expect(again.text()).toBe("One.\n\nTwo.\n\nThree.\n");
+        expect(server.markdown).toBe("One.\n\nTwo.\n\nThree.\n");
+        expect(new Set(puts.map(({ mutation_key }) => mutation_key)).size).toBe(2);
+        await again.close();
+        expect(hasEditDraft(account, path)).toBe(false);
+    });
+
+    it("of somebody else's document brings no older version back to the page", async () => {
+        const text = (note: string) => `First\n\nOne\n\n${note} note\n`;
+        const opened = { base: "three", version: 3, markdown: text("First") };
+        let there: Head = { base: "four", version: 4, markdown: text("Latest") };
+        let page: Titled = opened;
+        const sitting = new Sitting({
+            head: opened,
+            page: {
+                saved: () => ({ ...page, exact: true }),
+                take: (next) => (page = next),
+                ask: () => undefined,
+                quiet: (run) => run(),
+            },
+            async put({ mutation, markdown }) {
+                if (mutation === "kept") return 2;
+                there = { base: "five", version: 5, markdown };
+                return 5;
+            },
+            read: async () => there,
+            who: async () => "",
+            draft: () => undefined,
+            show: () => undefined,
+            saved: () => undefined,
+            refused: () => undefined,
+            joins: () => true,
+        });
+        const sent = { base: "one", markdown: "First\n\nOne\n", mutation: "kept", lines: [] };
+        await sitting.resume({ base: "one", from: "First\n", markdown: "First\n\nOne two\n", sent });
+        await sitting.flush();
+        expect(there.markdown).toBe(text("Latest").replace("One", "One two"));
+        expect(page.markdown).toBe(there.markdown);
+        sitting.head(opened);
+        expect(page.markdown).toBe(there.markdown);
+        sitting.stop();
     });
 
     it("again and again because of newer versions stops, until the reader asks", async () => {
@@ -375,6 +590,23 @@ describe("a save that fails", () => {
         expect(await page.live.leave()).toBe(true);
         expect(server.markdown).toBe("One.\n\nTwo, mine.\n\nThree.\n");
         expect(await page.close()).toBe("saved");
+    });
+
+    it("because the document was deleted says so, and the words stay on the device", async () => {
+        for (const change of [true, false]) {
+            const page = await screen();
+            await page.type("Two.", "Two, mine.");
+            if (!change) {
+                theirs(server.markdown.replace("Two.", "Two, theirs."));
+                await wait(5_000);
+                expect(page.offers()).toHaveLength(1);
+            }
+            jest.mocked(JournalApi.prototype.request).mockRejectedValue(new JournalApiError("", 404, "not_found"));
+            expect(await page.close()).toBe("gone");
+            expect(unsentWords(account, path)).toContain("Two, mine.");
+            jest.mocked(JournalApi.prototype.request).mockImplementation(answer as never);
+            localStorage.clear();
+        }
     });
 
     it("lets the page close where the device does hold them", async () => {

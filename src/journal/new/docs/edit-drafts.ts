@@ -11,6 +11,7 @@ import type { Session } from "../../types";
 import type { Sent } from "./editor/sitting";
 import type { Asked } from "./editor/versions";
 import { receivedPath, shareApi } from "./share-api";
+import { withTitle } from "./title";
 import { recordShareEnd, shareRevision, watchSharing } from "./share-view";
 
 export interface EditDraft {
@@ -79,6 +80,12 @@ const sorted = (entries: Drafts[string] = {}, page?: boolean) =>
 /** With `page`, only text typed into the page (true) or only what was written as Markdown (false). */
 export const hasEditDraft = (account: Session, path: string, page?: boolean) =>
     sorted(drafts(account)[path], page).length > 0;
+
+/** All words typed into a document here that no server has, for a reader who can no longer open it. */
+export const unsentWords = (account: Session, path: string) =>
+    sorted(drafts(account)[path])
+        .map(([, draft]) => withTitle(draft))
+        .join("\n\n---\n\n");
 
 // Serialize changes to the shared storage record. An editor holds a second lock
 // for its draft, which the browser releases if the tab closes or reloads.
@@ -185,6 +192,11 @@ function changeDrafts(
         return store(account, entries);
     });
 }
+
+export const dropEditDrafts = (client: MatronJournalClient, account: Session, path: string) =>
+    changeDrafts(client, account, path, (versions) => {
+        for (const id of Object.keys(versions)) delete versions[id];
+    });
 
 /** Whether the device holds it now. */
 export function writeEditDraft(

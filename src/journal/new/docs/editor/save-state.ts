@@ -22,8 +22,12 @@ export interface PageState {
     forget?: () => void;
     /** The whole text as it stands. */
     text?: () => string;
-    /** The reader has copied it, and may leave. */
-    copied?: () => unknown;
+    /** The reader has just this in the clipboard. While it is all there is, they may leave. */
+    copied?: (text: string) => void;
+    /** Like `flush`, and nothing either while the reader has a choice to make. */
+    settle?: () => Promise<number | undefined>;
+    /** The title as it stands. */
+    name?: () => string | undefined;
 }
 const none: PageState = {};
 const pages = new Map<string, { state: PageState }>();
@@ -46,8 +50,10 @@ export function holdPage(path: string): (next?: PageState) => void {
         tell();
     };
 }
-export const usePage = (path: string): PageState =>
-    useSyncExternalStore(subscribe, () => pages.get(path)?.state ?? none);
+export const usePage = (path: string): PageState => useSyncExternalStore(subscribe, () => pageAt(path));
+
+/** The state of an open page at this moment. */
+export const pageAt = (path: string): PageState => pages.get(path)?.state ?? none;
 
 /** Goes elsewhere, unless that would lose words of an open page. Then the page stays and says so. */
 export function leavePages(go: () => void): void {

@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PillButton, Sheet } from "../primitives/primitives";
 import { docPath } from "./doc-request";
-import { usePage } from "./editor/save-state";
+import { pageAt, usePage } from "./editor/save-state";
 
 interface Deletable {
     id: string;
@@ -30,31 +30,46 @@ export function useDeletion<T extends Deletable>(
     sheet: ReactNode;
     notice: ReactNode;
 } {
-    const [state, setState] = useState<"confirm" | "pending" | "failed">();
+    /** `unsaved`, `open`: the last words, or a choice between two versions, would go with it unseen. */
+    const [state, setState] = useState<"unsaved" | "open" | "confirm" | "pending" | "failed">();
+    /** The reader wants it gone with words that are not saved. */
+    const [anyway, setAnyway] = useState(false);
     const [stale, setStale] = useState(false);
     const button = useRef<HTMLButtonElement>(null);
     const pending = useRef<T | undefined>(undefined);
-    const { save, flush, forget } = usePage(docPath(doc?.id ?? ""));
+    const path = docPath(doc?.id ?? "");
+    const { forget, name } = usePage(path);
     /** The version with the reader's last words, which has to be here before they are asked. */
     const [wanted, want] = useState<number>();
+    const [checking, setChecking] = useState(false);
     const { id, version } = doc ?? {};
     useLayoutEffect(() => {
         setStale(false);
         want(undefined);
+        setState(undefined);
     }, [id]);
     useLayoutEffect(() => {
         pending.current = undefined;
-        setState(asked ? "confirm" : undefined);
+        // Words that got saved after all are no reason to take the question away.
+        setState((now) => (now === "unsaved" || now === "open" ? now : asked ? "confirm" : undefined));
     }, [asked, id, version]);
     useEffect(() => {
         if (wanted === undefined || version === undefined || version < wanted) return;
         want(undefined);
+        setAnyway(false);
         setState("confirm");
     }, [wanted, version]);
-    const start = () => {
-        if (!save || save === "saved" || !flush) setState("confirm");
-        // Without a connection the deletion itself says so.
-        else void flush().then((version = 0) => want(version));
+    const start = async () => {
+        const { settle } = pageAt(path);
+        if (!settle) {
+            setAnyway(false);
+            return setState("confirm");
+        }
+        setChecking(true);
+        const saved = await settle();
+        setChecking(false);
+        if (saved !== undefined) return want(saved);
+        setState(pageAt(path).save === "asked" ? "open" : "unsaved");
     };
     const run = useEffectEvent(async () => {
         if (!doc) return;
@@ -73,8 +88,15 @@ export function useDeletion<T extends Deletable>(
             if (pending.current === doc) setState("failed");
         }
     });
-    const busy = state === "pending";
-    const cancel = () => setState(undefined);
+    const saving = checking || wanted !== undefined;
+    const busy = state === "pending" || checking;
+    const cancel = () => {
+        want(undefined);
+        setState(undefined);
+    };
+    // The reader's own title, which may be one of the words that are not saved.
+    const title = name?.() || doc?.title;
+    const warned = state === "unsaved" || state === "open";
     return {
         open: !!state,
         button: (
@@ -83,8 +105,8 @@ export function useDeletion<T extends Deletable>(
                 className="mn_DocsAction"
                 type="button"
                 aria-label="Delete document"
-                disabled={wanted !== undefined}
-                onClick={start}
+                disabled={saving}
+                onClick={() => void start()}
             >
                 Delete
             </button>
@@ -93,7 +115,7 @@ export function useDeletion<T extends Deletable>(
             <Sheet
                 confirmation
                 className="mn_DocsConfirm"
-                title="Delete document?"
+                title={warned ? "Not all saved" : "Delete document?"}
                 busy={busy}
                 onClose={cancel}
                 footer={
@@ -101,13 +123,44 @@ export function useDeletion<T extends Deletable>(
                         <PillButton variant="outline" disabled={busy} onClick={cancel}>
                             Cancel
                         </PillButton>
-                        <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void run()}>
-                            {state === "failed" ? "Retry" : busy ? "Deleting…" : "Delete permanently"}
-                        </PillButton>
+                        {warned ? (
+                            <>
+                                <PillButton
+                                    className="mn_PillButton_danger"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setAnyway(true);
+                                        setState("confirm");
+                                    }}
+                                >
+                                    Delete anyway
+                                </PillButton>
+                                {state === "unsaved" && (
+                                    <PillButton disabled={busy} onClick={() => void start()}>
+                                        Retry
+                                    </PillButton>
+                                )}
+                            </>
+                        ) : (
+                            <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void run()}>
+                                {state === "failed"
+                                    ? "Retry"
+                                    : state === "pending"
+                                      ? "Deleting…"
+                                      : "Delete permanently"}
+                            </PillButton>
+                        )}
                     </>
                 }
             >
-                <p className="mn_SheetText">Deleting “{doc.title}” cannot be undone.</p>
+                <p className="mn_SheetText">
+                    {state === "unsaved"
+                        ? `Your last words in “${title}” aren’t saved yet.`
+                        : state === "open"
+                          ? `You haven’t chosen between two versions in “${title}” yet.`
+                          : `Deleting “${title}” cannot be undone.`}
+                    {!warned && anyway && " Your last words in it aren’t saved."}
+                </p>
                 {state === "failed" && <p role="alert">Couldn’t delete this document.</p>}
             </Sheet>
         ),

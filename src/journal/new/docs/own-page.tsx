@@ -24,6 +24,7 @@ export function useOwnPage({
     id,
     title,
     updated,
+    unsent,
 }: {
     client: MatronJournalClient;
     /** Whether documents can be edited here. */
@@ -33,6 +34,8 @@ export function useOwnPage({
     id?: string;
     title: string;
     updated: () => void;
+    /** See `PageEdit`. */
+    unsent?: PageEdit["unsent"];
 }) {
     const [open, setOpen] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -61,6 +64,7 @@ export function useOwnPage({
               joins,
               named,
               paused: open,
+              unsent,
               markdown: () => setOpen(true),
               saved: changed,
               refused: changed,

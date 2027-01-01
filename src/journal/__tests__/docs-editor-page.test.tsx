@@ -271,6 +271,23 @@ describe("on a device without room", () => {
         expect(closed).toHaveBeenCalled();
     });
 
+    it("only the words that reached the clipboard count as copied", async () => {
+        let finish!: () => void;
+        copy.mockImplementationOnce(() => new Promise<undefined>((done) => (finish = () => done(undefined))));
+        await offline();
+        await act(async () => button("Copy")!.click());
+        await put("Warm ");
+        await act(async () => finish());
+        await act(async () => button("Back")!.click());
+        await settle();
+        expect(closed).not.toHaveBeenCalled();
+        await act(async () => button("Copy")!.click());
+        expect(copy.mock.lastCall![0]).toContain("Warm");
+        await act(async () => button("Back")!.click());
+        await settle();
+        expect(closed).toHaveBeenCalled();
+    });
+
     it("words of a page that closed all the same can still be copied", async () => {
         await offline();
         await act(async () => root.render(null));
@@ -290,6 +307,23 @@ describe("on a device without room", () => {
         expect(markdown).toContain("Summer: Doors");
         expect(full()).toBeUndefined();
     });
+});
+
+it("gives out the last words where the document was deleted before it closed", async () => {
+    const copy = jest.fn(async (_: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    await open({ shareId: null, docId: "plan" });
+    await put("Summer: ");
+    failure = new JournalApiError("", 404, "not_found");
+    await act(async () => root.render(null));
+    await settle();
+    const sheet = document.querySelector('[role="dialog"]')!;
+    expect(sheet.textContent).toContain("“Launch plan” was deleted, and your last words in it weren’t saved.");
+    await act(async () => button("Copy")!.click());
+    expect(copy.mock.lastCall![0]).toContain("Summer: Doors");
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(localStorage.getItem(store)).toBeNull();
 });
 
 it("drops the words when the owner stops sharing", async () => {
@@ -400,8 +434,34 @@ describe("comments", () => {
         await settle();
         expect(sent()).toEqual([]);
         expect(document.querySelector(".mn_DocShare_thread [role=alert]")?.textContent).toContain(
-            "The document changed. Select the passage again.",
+            "These words are no longer in the document, so the comment wasn’t sent. Select a passage again.",
         );
+    });
+
+    it("are not sent where the save itself took their words away, and keep their text", async () => {
+        const request = jest.mocked(JournalApi.prototype.request);
+        const original = request.getMockImplementation()!;
+        let finish: (() => void) | undefined;
+        request.mockImplementation(async (path, options) => {
+            if (options?.method === "PUT" && !finish) await new Promise<void>((done) => (finish = done));
+            return original(path, options);
+        });
+        await open();
+        await put("Summer: ");
+        await select("photo wall");
+        await write("Which one?");
+        markdown = markdown.replace("photo wall", "music");
+        version = 4;
+        await act(async () => finish!());
+        await settle();
+        expect(markdown).toBe(plan.replace("Doors", "Summer: Doors").replace("photo wall", "music"));
+        expect(sent()).not.toContain("threads");
+        const tray = document.querySelector(".mn_DocShare_thread")!;
+        expect(tray.querySelector("[role=alert]")?.textContent).toContain("no longer in the document");
+        expect(tray.querySelector("textarea")?.value).toBe("Which one?");
+        await select("music");
+        await act(async () => button("Comment")!.click());
+        expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')?.value).toBe("Which one?");
     });
 
     async function paper(text: string) {

@@ -27,6 +27,7 @@ import { parseMatronHref } from "../../../markdown";
 import type { Session, TrackerLinkHandler } from "../../../types";
 import { ChatBubbleIcon } from "../../shell/rail-icons";
 import { passageIn } from "../Ask";
+import { dropEditDrafts } from "../edit-drafts";
 import type { DocVersion } from "../source";
 import { UNTITLED } from "../title";
 import { DocumentPaper } from "../version-body";
@@ -56,6 +57,8 @@ export interface PageEdit {
     named: boolean;
     /** The Markdown window is open: it has the text now. */
     paused: boolean;
+    /** Whether the screen around the page is still there to give out what was not saved of a deleted document. */
+    unsent?(): boolean;
     markdown(): void;
     /** `revision` of what is shared, for somebody else's document. */
     saved(revision?: number): void;
@@ -193,9 +196,14 @@ export default function EditorPage({
         if (!linking.current) setPlace(next);
         if (next.slash === undefined) setNoSlash(false);
     });
-    const closed = useEffectEvent((how: Closed, text: string) => {
+    const closed = useEffectEvent((how: Closed, text: string, edit: PageEdit) => {
         const name = `“${title.trim() || version.title}”`;
-        if (how === "lost") return rescue(title.trim() || version.title, text, (copyOk) => feedback?.({ copyOk }));
+        const copied = (copyOk: boolean) => feedback?.({ copyOk });
+        if (how === "lost") return rescue(`${name} isn’t saved, and this device’s storage is full.`, text, copied);
+        if (how === "gone" && !edit.unsent?.())
+            return rescue(`${name} was deleted, and your last words in it weren’t saved.`, text, copied, () => {
+                void dropEditDrafts(edit.client, edit.account, edit.path);
+            });
         if (how === "kept")
             feedback?.({
                 message: `${name} isn’t saved. Your words wait on this device; open it again to save them.`,
@@ -241,6 +249,7 @@ export default function EditorPage({
             refused: () => edit?.refused(),
         });
     });
+    const pageEdit = useEffectEvent(() => edit!);
     const startTitle = useEffectEvent(() => {
         setTitle(edit!.head.title ?? version.title);
         if (started && !title.replace(UNTITLED, "")) titleField.current?.focus();
@@ -249,6 +258,7 @@ export default function EditorPage({
         const node = typable && path ? host.current : null;
         if (!node) return;
         const page = start(node);
+        const mine = pageEdit();
         live.current = page;
         startTitle();
         return () => {
@@ -260,7 +270,7 @@ export default function EditorPage({
             setOtherTitle(undefined);
             page.engine.catchUp();
             const text = page.words();
-            void page.close().then((how) => closed(how, text));
+            void page.close().then((how) => closed(how, text, mine));
         };
     }, [typable, path]);
     const base = edit?.head.base;
@@ -345,7 +355,7 @@ export default function EditorPage({
     };
     const comment = () => {
         const range = passageIn(body.current)?.range;
-        if (range) onComment?.(range, live.current && (async (range) => live.current?.holds(range)));
+        if (range) onComment?.(range, live.current && (async (find) => live.current?.holds(find)));
     };
     const ask = () => {
         const passage = passageIn(body.current);

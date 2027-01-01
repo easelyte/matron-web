@@ -10,7 +10,7 @@ import type { MatronJournalClient } from "../../../client";
 import type { Session } from "../../../types";
 import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "../edit-drafts";
 import type { DocVersion } from "../source";
-import { cleanTitle, joinTitle, splitTitle } from "../title";
+import { cleanTitle, joinTitle, splitTitle, withTitle } from "../title";
 import type { Asked } from "./versions";
 import { shareApi } from "../share-api";
 import { watchSharing } from "../share-view";
@@ -56,8 +56,11 @@ export interface Live {
     choose(id: number | "title", theirs: boolean): void;
     /** The version that holds every word typed so far, 0 if unknown; nothing where they could not be saved. */
     flush(): Promise<number | undefined>;
-    /** The version that holds these very words, now and not only by the time it is saved. */
-    holds(range: Range): Promise<number | undefined>;
+    /**
+     * The version that holds the words `find` finds in the page. `gone` where they are no longer there, before
+     * or after the save, which can bring in what others changed; nothing where they could not be saved.
+     */
+    holds(find: () => Range | undefined): Promise<number | "gone" | undefined>;
     /** Whether the page may close: its words are saved, or this device has them. */
     leave(): Promise<boolean>;
     /** Ends the sitting, and says where the words are. */
@@ -68,9 +71,9 @@ export interface Live {
 
 /**
  * `kept`: on this device, not saved. `asked`: saved but for what the reader has to choose, which this device keeps.
- * `copied`: only where the reader took them. `lost`: neither the server nor this device took them.
+ * `gone`: on this device, and the document was deleted. `copied`: only where the reader took them. `lost`: neither the server nor this device took them.
  */
-export type Closed = "saved" | "kept" | "asked" | "copied" | "lost";
+export type Closed = "saved" | "kept" | "asked" | "gone" | "copied" | "lost";
 
 /** An open document: the page one types in, its saves, and the copy of unsaved words on this device. */
 export function openPage(host: HTMLElement, options: LiveOptions): Live {
@@ -100,7 +103,13 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         if (full && !ended) void sitting.flush();
     };
     const markdown = () => joinTitle(line, engine.saved().markdown, title);
-    const words = () => (line || !options.named || !title ? markdown() : `${title}\n\n${markdown()}`);
+    const words = () => withTitle({ markdown: markdown(), title: options.named ? title : undefined });
+    /** Somebody deleted it meanwhile. */
+    let gone = false;
+    const noted = (failure: unknown): never => {
+        if (failure instanceof JournalApiError && failure.status === 404) gone = !share;
+        throw failure;
+    };
     const unload = (event: BeforeUnloadEvent) => {
         if (full && !sitting.done() && copied !== words()) event.preventDefault();
     };
@@ -164,7 +173,7 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
                         ...(sitting && { sitting }),
                     },
                     signal,
-                });
+                }).catch(noted);
             let answer;
             if (!joins()) answer = await send();
             else
@@ -179,7 +188,7 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             return answer.doc?.version ?? answer.version;
         },
         async read(signal) {
-            const value = await api<DocVersion>(path, { signal });
+            const value = await api<DocVersion>(path, { signal }).catch(noted);
             const head = options.received ? options.received(value) : { ...value, base: value.version };
             if (!head) throw new JournalApiError("The document can't be edited here", 403, "edit_not_allowed");
             return head;
@@ -223,7 +232,12 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             void write();
         },
         text: words,
-        copied: () => (copied = words()),
+        copied: (text) => (copied = text),
+        async settle() {
+            const next = await flush();
+            return sitting.done() ? next : undefined;
+        },
+        name: () => title,
     });
     watchEditDrafts(client);
     if (editShareEnded(account, share)) lost();
@@ -238,12 +252,12 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         undefined,
         (state) => state.docsEditEnabled === true,
     );
-    const opening = openEditDraft(client, account, path, undefined, true).then((next) => {
+    const opening = openEditDraft(client, account, path, undefined, true).then(async (next) => {
         place = next;
         // A draft that is not free belongs to a page in another window.
         const left = next.id === next.source ? next.draft : undefined;
         if (!left) return write();
-        if (!ended && sitting.resume(left)) return;
+        if (!ended && (await sitting.resume(left))) return;
         // Closed at once, or typed in before this could be settled: that may not replace what waits there.
         if (kept) place = { ...next, id: crypto.randomUUID() };
         return write();
@@ -269,6 +283,12 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             show();
             if (done || !kept) return "saved";
             if (full) return mine ? "copied" : "lost";
+            // With nothing left to send, nothing has told yet whether the document is still there.
+            if (sitting.saved() && !share)
+                await api(path)
+                    .catch(noted)
+                    .catch(() => undefined);
+            if (gone) return "gone";
             return !sitting.open() || !sitting.saved() ? "kept" : "asked";
         })());
     return {
@@ -289,11 +309,15 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         back: sitting.back,
         choose: sitting.choose,
         flush,
-        async holds(range) {
+        async holds(find) {
             // A line that waits for a choice is not in any version.
-            if (engine.disputed(range)) return;
-            const next = await flush();
-            return engine.disputed(range) ? undefined : next;
+            const state = () => {
+                const range = find();
+                return !range ? "gone" : engine.disputed(range) ? "open" : undefined;
+            };
+            const next = state() ? undefined : await flush();
+            const now = state();
+            return now === "gone" ? now : now ? undefined : next;
         },
         leave,
         close: () => close(),

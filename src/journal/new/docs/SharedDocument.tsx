@@ -5,11 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { YOUR_AGENT } from "../../agent-name";
 import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
+import { copyText } from "../../clipboard";
 import { formatClockTime } from "../../date-format";
+import { useFeedback } from "../../feedback";
 import type { Session } from "../../types";
 import { quoteExcerpt, WHOLE_MESSAGE_CHARS } from "../../quote-lists";
 import { Sheet } from "../primitives/primitives";
@@ -19,7 +21,7 @@ import { DocSharePicker } from "./deferred-picker";
 import { DocumentEditor } from "./DocumentEditor";
 import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
-import { hasEditDraft } from "./edit-drafts";
+import { dropEditDrafts, hasEditDraft, unsentWords } from "./edit-drafts";
 import type { PageEdit } from "./editor/EditorPage";
 import { SaveLine } from "./editor/SaveLine";
 import { leavePages, usePage } from "./editor/save-state";
@@ -168,6 +170,13 @@ export default function SharedDocument({
         if (view.state.ended) setMessage("");
     }, [view.state.ended]);
     const title = authorized && value ? value.title : "Shared document";
+    const shown = useRef(false);
+    useLayoutEffect(() => {
+        shown.current = true;
+        return () => {
+            shown.current = false;
+        };
+    }, []);
     const own = useOwnPage({
         client,
         editing,
@@ -175,6 +184,7 @@ export default function SharedDocument({
         id: docId,
         title,
         updated: view.restart,
+        unsent: () => shown.current,
     });
     // A lost answer leaves open whether it is gone: the same request then says so again.
     const mutation = useRef<{ base_version: number; mutation_key: string } | undefined>(undefined);
@@ -198,10 +208,14 @@ export default function SharedDocument({
     );
     const editPath = docId ? docPath(docId) : path;
     const { save, flush } = usePage(editPath);
+    // Deleted elsewhere: what was typed here and not saved has no other way out.
+    const unsaid = docId && view.state.ended ? unsentWords(account, editPath) : "";
+    const [, dropped] = useReducer((count: number) => count + 1, 0);
+    const feedback = useFeedback();
     const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
-    function headOf({ base, editable, role, markdown, title, last_by }: Received) {
+    function headOf({ base, version, editable, role, markdown, title, last_by }: Received) {
         if (role !== "edit" || !editable || base === undefined) return;
-        return { base, markdown, title, by: last_by ? lastBy(last_by) : undefined };
+        return { base, version, markdown, title, by: last_by ? lastBy(last_by) : undefined };
     }
     const lastBy = (who: NonNullable<Received["last_by"]>) =>
         ({
@@ -277,9 +291,32 @@ export default function SharedDocument({
             subtitle={whose && <div className="mn_DocShare_from">{whose}</div>}
         >
             {view.state.ended || !(docId || sharing) ? (
-                <p className="mn_DocsLoading" role="status">
-                    {docId ? "This document is no longer available." : "This document is no longer shared with you."}
-                </p>
+                <>
+                    <p className="mn_DocsLoading" role="status">
+                        {docId
+                            ? "This document is no longer available."
+                            : "This document is no longer shared with you."}
+                    </p>
+                    {unsaid && (
+                        <p className="mn_DocsLoading" role="alert">
+                            Your last words in it weren’t saved.{" "}
+                            <button
+                                type="button"
+                                className="mn_DocsAction"
+                                onClick={() => void copyText(unsaid).then((copyOk) => feedback?.({ copyOk }))}
+                            >
+                                Copy
+                            </button>{" "}
+                            <button
+                                type="button"
+                                className="mn_DocsAction"
+                                onClick={() => void dropEditDrafts(client, account, editPath).then(dropped)}
+                            >
+                                Discard
+                            </button>
+                        </p>
+                    )}
+                </>
             ) : view.state.paused ? (
                 <p className="mn_DocsLoading" role="status">
                     Sharing is paused.{" "}

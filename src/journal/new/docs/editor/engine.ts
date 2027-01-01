@@ -136,7 +136,9 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
     };
     /** A change from elsewhere is under way: the reader typed nothing. */
     let taking = false;
+    let asking: Clash[] | undefined;
     const take: Engine["take"] = (text, clashes, chosen) => {
+        asking = undefined;
         taking = true;
         source = open(text, schema, parse, source.next, options.whole());
         const tr = adopt(view.state, source);
@@ -297,7 +299,15 @@ export function createEngine(host: HTMLElement, options: EngineOptions): Engine 
         },
         saved: () => save(source, view.state.doc, parse),
         take,
-        ask: (still) => view.dispatch(change(view.state, { still })),
+        ask(still) {
+            // Often in the middle of a change to the page.
+            if (!asking)
+                queueMicrotask(() => {
+                    if (asking && !view.isDestroyed) view.dispatch(change(view.state, { still: asking }));
+                    asking = undefined;
+                });
+            asking = still;
+        },
         disputed(range) {
             const at = (node: globalThis.Node, offset: number) => view.posAtDOM(node, offset);
             const from = at(range.startContainer, range.startOffset);

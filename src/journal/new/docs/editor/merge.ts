@@ -17,7 +17,7 @@ export interface Clash {
     theirs: string[];
     who?: string;
 }
-type Hunk = { from: number; to: number; lines: string[]; clash?: Clash };
+export type Hunk = { from: number; to: number; lines: string[]; clash?: Clash };
 
 // Ids stay apart from those a draft brings back from an earlier page.
 let ids = Date.now();
@@ -27,8 +27,11 @@ const bare = (line: string) => (line.endsWith("\r") ? line.slice(0, -1) : line);
 export const linesOf = (text: string) => (/\r(?!\n)/.test(text) ? text.replace(/\r\n?/g, "\n") : text).split("\n");
 const alike = (a: string[], b: string[]) => a.length === b.length && a.every((line, i) => bare(line) === bare(b[i]));
 
-/** Where `next` differs from `base`, as base ranges and what stands there instead. */
-function differences(base: string[], next: string[]): Hunk[] {
+/**
+ * Where `next` differs from `base`, as base ranges and what stands there instead. `whole` leaves lines that changed
+ * together in one piece.
+ */
+export function differences(base: string[], next: string[], whole = false): Hunk[] {
     const [old, now] = [base.map(bare), next.map(bare)];
     let start = 0;
     while (start < old.length && start < now.length && old[start] === now[start]) start++;
@@ -58,7 +61,9 @@ function differences(base: string[], next: string[]): Hunk[] {
             if (j === b.length || (i < a.length && common[i + 1][j] >= common[i][j + 1])) i++;
             else j++;
         }
-        hunks.push(...paired(a.slice(from, i), next.slice(start + at, start + j), start + from));
+        const [was, lines] = [a.slice(from, i), next.slice(start + at, start + j)];
+        const place = start + from;
+        hunks.push(...(whole ? [{ from: place, to: place + was.length, lines }] : paired(was, lines, place)));
     }
     return hunks;
 }
@@ -73,10 +78,21 @@ function likeness(a: string, b: string): number {
     return (head + tail) / Math.max(a.length, b.length, 1);
 }
 
+/** Whether an added line has words that a changed one lost: then the line was split, not another one added. */
+function split(old: string, now: string, added: string[]): boolean {
+    let head = 0;
+    while (head < Math.min(old.length, now.length) && old[head] === now[head]) head++;
+    let tail = 0;
+    while (tail < Math.min(old.length, now.length) - head && old.at(-1 - tail) === now.at(-1 - tail)) tail++;
+    const lost = old.slice(head, old.length - tail).trim();
+    return !!lost && added.some((line) => line.includes(lost));
+}
+
 /** Tells changed lines from added and removed ones, so that a line typed below a changed one stands by itself. */
 function paired(old: string[], lines: string[], from: number): Hunk[] {
     const [r, n] = [old.length, lines.length];
-    if (!r || !n || r === n || r * n > 10_000) return [{ from, to: from + r, lines }];
+    // Where lines went, some may have been joined.
+    if (!r || r >= n || r * n > 10_000) return [{ from, to: from + r, lines }];
     const now = lines.map(bare);
     const pair = (i: number, j: number) =>
         !old[i].trim() === !now[j].trim() ? 1 + likeness(old[i], now[j]) : -Infinity;
@@ -85,9 +101,11 @@ function paired(old: string[], lines: string[], from: number): Hunk[] {
         for (let j = n - 1; j >= 0; j--)
             best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], pair(i, j) + best[i + 1][j + 1]);
     const hunks: (Hunk & { kind: boolean })[] = [];
+    const changed: [string, string][] = [];
     let [i, j] = [0, 0];
     while (i < r || j < n) {
         const kind = i < r && j < n && pair(i, j) + best[i + 1][j + 1] === best[i][j];
+        if (kind) changed.push([old[i], now[j]]);
         const last = hunks.at(-1);
         const hunk =
             last?.kind === kind ? last : hunks[hunks.push({ from: from + i, to: from + i, lines: [], kind }) - 1];
@@ -95,6 +113,8 @@ function paired(old: string[], lines: string[], from: number): Hunk[] {
         if (removes) hunk.to = from + ++i;
         if (kind || !removes) hunk.lines.push(lines[j++]);
     }
+    const added = hunks.flatMap(({ kind, lines }) => (kind ? [] : lines));
+    if (changed.some(([was, is]) => split(was, is, added))) return [{ from, to: from + r, lines }];
     return hunks.map(({ kind: _, ...hunk }) => hunk);
 }
 
@@ -258,15 +278,4 @@ export function follow<T extends { at: number; size: number }>(before: string, n
         }
         return { ...range, at: from, size: Math.max(0, to - from) };
     });
-}
-
-/** Puts other lines in place of some. A piece where there was nothing stands apart from its neighbours. */
-export function replaced(lines: string[], { at, size }: Pick<Clash, "at" | "size">, by: string[]): string[] {
-    const out = lines.slice(0, at);
-    if (size) out.push(...by);
-    else add(out, by);
-    const rest = lines.slice(at + size);
-    if (size || !by.length) return [...out, ...rest];
-    add(out, rest);
-    return out;
 }

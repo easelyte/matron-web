@@ -23,7 +23,7 @@ export interface Offer {
     theirs: string[];
     who: string;
 }
-/** All offers anew, or the ones still open under their names. */
+/** All offers anew, or the ones still open, as they are now. */
 type Change = { all?: Offer[]; still?: Clash[] };
 const key = new PluginKey<Offer[]>("offers");
 export const offersOf = (state: EditorState): Offer[] => key.getState(state) ?? [];
@@ -92,14 +92,19 @@ export function offers(parse: Parse, choose: (id: number, theirs: boolean) => vo
                 const what = tr.getMeta(key) as Change | undefined;
                 const moved = tr.docChanged
                     ? now.map((offer) => {
-                          const from = tr.mapping.map(offer.from, -1);
+                          const at = tr.doc.resolve(tr.mapping.map(offer.from, -1));
+                          // In a line that was joined with the one above, all of it is disputed.
+                          const from = at.parent.isTextblock ? at.before() : at.pos;
                           return { ...offer, from, to: Math.max(from, tr.mapping.map(offer.to, 1)) };
                       })
                     : now;
                 if (what?.all) return what.all;
                 if (!what?.still) return moved;
-                const still = new Map(what.still.map(({ id, who = "" }) => [id, who]));
-                return moved.flatMap((offer) => (still.has(offer.id) ? [{ ...offer, who: still.get(offer.id)! }] : []));
+                const still = new Map(what.still.map((clash) => [clash.id, clash]));
+                return moved.flatMap((offer) => {
+                    const { who = "", theirs } = still.get(offer.id) ?? {};
+                    return theirs ? [{ ...offer, who, theirs }] : [];
+                });
             },
         },
         props: {
@@ -110,7 +115,7 @@ export function offers(parse: Parse, choose: (id: number, theirs: boolean) => vo
                     state.doc,
                     list.map((offer) =>
                         Decoration.widget(offer.to, draw(offer), {
-                            key: `offer-${offer.id}-${offer.who}`,
+                            key: JSON.stringify([offer.id, offer.who, offer.theirs]),
                             side: -1,
                             stopEvent: () => true,
                             ignoreSelection: true,

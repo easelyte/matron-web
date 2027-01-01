@@ -49,3 +49,7 @@ export function joinTitle(line: string, body: string, title = ""): string {
     const head = found[1] + says + found[3];
     return head + (body.trim() && !/\n$/.test(head) ? "\n\n" : "") + body;
 }
+
+/** The text with its title above it, for the reader to take elsewhere. */
+export const withTitle = ({ title, markdown }: Titled) =>
+    !title || title === UNTITLED || splitTitle({ title, markdown }).line ? markdown : `${title}\n\n${markdown}`;

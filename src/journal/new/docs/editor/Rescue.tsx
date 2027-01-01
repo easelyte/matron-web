@@ -10,19 +10,23 @@ import { createRoot } from "react-dom/client";
 import { copyText } from "../../../clipboard";
 import { PillButton, Sheet } from "../../primitives/primitives";
 
-/** The reader left a page whose words neither the server nor this device took: the last chance to copy them. */
-export function rescue(title: string, text: string, copied: (ok: boolean) => void): void {
+/** The reader left a page whose words have no other place: the last chance to copy them. */
+export function rescue(why: string, text: string, copied: (ok: boolean) => void, done?: () => void): void {
     const root = createRoot(document.createElement("div"));
-    root.render(<Rescue title={title} text={text} copied={copied} close={() => root.unmount()} />);
+    const close = () => {
+        root.unmount();
+        done?.();
+    };
+    root.render(<Rescue why={why} text={text} copied={copied} close={close} />);
 }
 
 function Rescue({
-    title,
+    why,
     text,
     copied,
     close,
 }: {
-    title: string;
+    why: string;
     text: string;
     copied: (ok: boolean) => void;
     close: () => void;
@@ -57,9 +61,7 @@ function Rescue({
                 </>
             }
         >
-            <p className="mn_SheetText">
-                “{title}” isn’t saved, and this device’s storage is full. Copy your words, or they are lost.
-            </p>
+            <p className="mn_SheetText">{why} Copy your words, or they are lost.</p>
         </Sheet>
     );
 }

@@ -68,12 +68,14 @@ export function SaveError({ path }: { path: string }) {
                 <button
                     type="button"
                     className="mn_DocsAction"
-                    onClick={() =>
-                        void copyText(text?.() ?? "").then((copyOk) => {
-                            if (copyOk) copied?.();
+                    onClick={() => {
+                        const words = text?.() ?? "";
+                        void copyText(words).then((copyOk) => {
+                            // The reader may have typed on meanwhile.
+                            if (copyOk) copied?.(words);
                             feedback?.({ copyOk });
-                        })
-                    }
+                        });
+                    }}
                 >
                     Copy
                 </button>

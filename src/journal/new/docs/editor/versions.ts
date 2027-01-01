@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { joinTitle, splitTitle, type Titled } from "../title";
-import { follow, linesOf, merge, replaced, type Clash } from "./merge";
+import { differences, follow, linesOf, merge, type Clash, type Hunk } from "./merge";
 
 /** What two people changed at once and the reader has not chosen between: lines, and the title. */
 export interface Asked {
@@ -44,44 +44,114 @@ export function mergeTitled(
     };
 }
 
-/** Places after the reader typed on. Lines that ran into each other are one choice from then on. */
+/** What is held of an open choice, in the reader's text as it was, and the choices it came from. */
+interface Held {
+    from: number;
+    to: number;
+    of: Clash[];
+}
+/**
+ * Places after the reader typed on. A change that reaches over the edge of an open choice, as where two lines are
+ * joined, makes the choice larger: all that it touched waits, and the server keeps its own lines for that too.
+ */
 export function moved(before: string, now: string, lines: Clash[], server: Titled): Clash[] {
-    const there = lines.length ? linesOf(splitTitle(server).body) : [];
-    return follow(before, now, lines).reduce<Clash[]>((all, clash) => {
-        const last = all.at(-1);
-        if (!last || clash.at >= last.at + last.size) return [...all, clash];
-        const between = there.slice(last.on + last.held, clash.on);
-        const end = Math.max(last.at + last.size, clash.at + clash.size);
-        const one = {
-            ...last,
-            size: end - last.at,
-            held: clash.on + clash.held - last.on,
-            theirs: [...last.theirs, ...between, ...clash.theirs],
-        };
-        return [...all.slice(0, -1), one];
-    }, []);
+    if (!lines.length || before === now) return lines;
+    const [old, there] = [linesOf(before), linesOf(splitTitle(server).body)];
+    const changes = differences(old, linesOf(now), true);
+    // Where the page and the server differ apart from the choices: `on` and `off` on the server, `from` and `to` here.
+    const known: { from: number; to: number; on: number; off: number }[] = [];
+    let [line, other] = [0, 0];
+    const until = (to: number, on: number) => {
+        let more = 0;
+        for (const hunk of differences(there.slice(other, on), old.slice(line, to), true)) {
+            const from = line + hunk.from + more;
+            known.push({
+                from,
+                to: from + hunk.lines.length,
+                on: other + hunk.from,
+                off: other + hunk.to,
+            });
+            more += hunk.lines.length - (hunk.to - hunk.from);
+        }
+    };
+    for (const { at, size, on, held } of lines) {
+        until(at, on);
+        known.push({ from: at, to: at + size, on, off: on + held });
+        [line, other] = [at + size, on + held];
+    }
+    until(old.length, there.length);
+
+    const blank = (a: number, b: number) => !old.slice(Math.min(a, b), Math.max(a, b)).join("").trim();
+    const inside = ({ from, to }: Held, hunk: Hunk) =>
+        from === to
+            ? (hunk.from < from && from < hunk.to) || (hunk.from === hunk.to && blank(hunk.from, from))
+            : hunk.from < to && from < hunk.to;
+    let all: Held[] = lines.map((clash) => ({ from: clash.at, to: clash.at + clash.size, of: [clash] }));
+    for (let size = -1; size !== (size = all.reduce((sum, { from, to }) => sum + to - from + 1, 0));) {
+        for (const held of all) {
+            for (const hunk of [...changes.filter((one) => inside(held, one)), ...known]) {
+                // The server has lines of its own for a whole change only.
+                const cuts = [held.from, held.to].some((edge) => hunk.from < edge && edge < hunk.to);
+                if (!cuts && !("lines" in hunk)) continue;
+                held.from = Math.min(held.from, hunk.from);
+                held.to = Math.max(held.to, hunk.to);
+            }
+        }
+        all = all.reduce<Held[]>((done, held) => {
+            const last = done.at(-1);
+            if (!last || held.from >= last.to) return [...done, held];
+            last.from = Math.min(last.from, held.from);
+            last.to = Math.max(last.to, held.to);
+            last.of.push(...held.of);
+            return done;
+        }, []);
+    }
+
+    /** The server's line for one of the page's, which is no part of a choice. */
+    const twin = (edge: number, start: boolean) =>
+        known.reduce(
+            (at, { from, to, off }) => (to < edge || (to === edge && (start || from < to)) ? off + edge - to : at),
+            edge,
+        );
+    return all.map((held) => {
+        const { from, to, of } = held;
+        const [first, last] = [of[0], of.at(-1)!];
+        const net = (some: Hunk[]) => some.reduce((sum, hunk) => sum + hunk.lines.length - (hunk.to - hunk.from), 0);
+        const within = changes.filter((hunk) => inside(held, hunk));
+        const at = from + net(changes.filter((hunk) => hunk.to <= from && !within.includes(hunk)));
+        const size = to - from + net(within);
+        if (of.length === 1 && from === first.at && to === first.at + first.size) return { ...first, at, size };
+        const on = from === first.at ? first.on : twin(from, true);
+        const end = to === last.at + last.size ? last.on + last.held : twin(to, false);
+        // The reader's own lines around the disputed ones are no part of the other version, and stay with it.
+        const theirs: string[] = [];
+        let done = from;
+        for (const clash of of) {
+            theirs.push(...old.slice(done, clash.at), ...clash.theirs);
+            done = clash.at + clash.size;
+        }
+        theirs.push(...old.slice(done, to));
+        return { ...last, id: first.id, at, size, on, held: end - on, theirs };
+    });
 }
 
-/** What may be saved: the reader's text, with the server's own words wherever a choice is still open. */
+/** What may be saved: the reader's text, with the server's own lines, exactly as they are, wherever a choice is open. */
 export function sendable(mine: Titled, server: Titled, asked: Asked): { doc: Titled; lines: Clash[] } {
     const { markdown } = mine;
     if (!isOpen(asked)) return { doc: { title: mine.title, markdown }, lines: [] };
     const { line, body } = splitTitle(mine);
-    const there = linesOf(splitTitle(server).body);
-    let lines = linesOf(body);
+    const [own, there] = [body, splitTitle(server).body].map(linesOf);
+    const out: string[] = [];
     const places: { at: number; size: number }[] = [];
-    // From the end, so that earlier places stay right.
-    for (const clash of [...asked.lines].reverse()) {
-        const before = lines.length;
-        const held = there.slice(clash.on, clash.on + clash.held);
-        lines = replaced(lines, clash, held);
-        const more = lines.length - before;
-        const lead = !clash.size && held.length && lines[clash.at] !== held[0] ? 1 : 0;
-        places.forEach((place) => (place.at += more));
-        places.unshift({ at: clash.at + lead, size: held.length });
+    let done = 0;
+    for (const { at, size, on, held } of asked.lines) {
+        out.push(...own.slice(done, at));
+        places.push({ at: out.length, size: held });
+        out.push(...there.slice(on, on + held));
+        done = at + size;
     }
+    const text = [...out, ...own.slice(done)].join("\n");
     const title = asked.title ? server.title : mine.title;
-    const text = lines.join("\n");
     const doc = { title, markdown: joinTitle(line, text, title) };
     const held = follow(text, splitTitle(doc).body, places);
     return { doc, lines: asked.lines.map((clash, i) => ({ ...clash, on: held[i].at, held: held[i].size })) };
@@ -97,9 +167,9 @@ export function withTheirs(mine: Titled, asked: Asked, id: number | "title"): { 
     }
     const index = asked.lines.findIndex((clash) => clash.id === id);
     const clash = asked.lines[index];
-    const old = linesOf(body);
-    const lines = replaced(old, clash, clash.theirs);
-    const more = lines.length - old.length;
+    const lines = linesOf(body);
+    lines.splice(clash.at, clash.size, ...clash.theirs);
+    const more = clash.theirs.length - clash.size;
     const text = lines.join("\n");
     const doc = { title: mine.title, markdown: joinTitle(line, text, mine.title) };
     const rest = asked.lines

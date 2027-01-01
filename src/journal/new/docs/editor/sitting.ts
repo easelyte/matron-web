@@ -10,20 +10,24 @@ import type { EditDraft } from "../edit-drafts";
 import { splitTitle, type Titled } from "../title";
 import type { Saved } from "./bridge";
 import type { Engine } from "./engine";
+import type { Clash } from "./merge";
 import type { PageState } from "./save-state";
 import { isOpen, mergeTitled, moved, nothing, same, sendable, withTheirs, type Asked } from "./versions";
 
 /** The document as the server has it. */
 export interface Head extends Titled {
     base: string | number;
+    /** The server's number for it, where `base` is none. */
+    version?: number;
     /** Who wrote it, where the server says so with it. */
     by?: string;
 }
-/** A save on its way, or one whose answer never came. `places` says where in it the lines of open choices are. */
+const numbered = ({ version, base }: Head) => version ?? (typeof base === "number" ? base : undefined);
+/** A save on its way, or one whose answer never came. `lines` are the open choices, placed in it and in the page. */
 export interface Sent extends Titled {
     base: Head["base"];
     mutation: string;
-    places: { id: number; on: number; held: number }[];
+    lines: Clash[];
 }
 /** What one types in: the text, and its title where the reader may change that. */
 export interface Page extends Pick<Engine, "quiet">, Partial<Pick<Engine, "catchUp">> {
@@ -68,6 +72,8 @@ const crowded = "The document keeps changing elsewhere. Your text is still here.
 /** Keeps an open page and the server's document together: saves by itself and takes in what others change. */
 export class Sitting {
     private base: Head["base"];
+    /** The newest version known here. An older one never comes to the page again. */
+    private newest?: number;
     /** What the server has, as last known here. */
     private text: Titled;
     private page: SittingOptions["page"];
@@ -97,6 +103,7 @@ export class Sitting {
 
     public constructor(private options: SittingOptions) {
         this.base = options.head.base;
+        this.newest = numbered(options.head);
         this.text = options.head;
         this.body = splitTitle(options.head).body;
         this.page = options.page;
@@ -137,6 +144,8 @@ export class Sitting {
         this.away = false;
         if (!this.dirty) this.since = Date.now();
         this.dirty = true;
+        // One change at a time tells for sure what of an open choice it touched.
+        if (this.open() || this.sent?.lines.length) this.mine();
         if (!this.stuck) this.options.show({ save: "saving", error: undefined });
         clearTimeout(this.timers.rest);
         this.later("draft", this.keep, DRAFT_MS);
@@ -157,10 +166,13 @@ export class Sitting {
         const now = this.page.saved();
         const { body } = splitTitle(now);
         if (body !== this.body) {
-            const { lines } = this.asked;
-            if (lines.length) this.asked = { ...this.asked, lines: moved(this.body, body, lines, this.text) };
+            const was = this.asked.lines;
+            const lines = moved(this.body, body, was, this.text);
+            this.asked = { ...this.asked, lines };
+            if (this.sent) this.sent = { ...this.sent, lines: moved(this.body, body, this.sent.lines, this.sent) };
             this.body = body;
-            if (this.asked.lines.length < lines.length) this.page.ask(this.asked);
+            if (lines.length < was.length || lines.some(({ theirs }, i) => theirs !== was[i].theirs))
+                this.page.ask(this.asked);
         }
         return now;
     }
@@ -196,56 +208,85 @@ export class Sitting {
     };
 
     /** Takes up words an earlier page could not save. False where they have to wait for the next time. */
-    public resume(draft: Omit<EditDraft, "at">): boolean {
+    public async resume(draft: Omit<EditDraft, "at">): Promise<boolean> {
+        if (this.stopped) return false;
         const { from, base, sent, asked = nothing } = draft;
         // A page from before titles could be typed left none.
         const kept = { markdown: draft.markdown, title: draft.title ?? this.text.title };
-        if (from === undefined || (same(kept, this.text) && !isOpen(asked))) {
+        if (from === undefined || (!sent && same(kept, this.text) && !isOpen(asked))) {
             this.options.draft();
             return true;
         }
-        const head = { ...this.text, base: this.base };
+        const head = { ...this.text, base: this.base, version: this.newest };
         const start = { markdown: from, title: draft.fromTitle ?? kept.title };
-        const unsure = sent && !same(start, head) && !same(sent, head);
         // The reader may have begun to type before the draft was found.
         const typed = this.dirty ? this.page.saved() : undefined;
-        if (typed && (unsure || this.running)) return false;
+        if (typed && this.running) return false;
+        if (typed && sent) {
+            // First the answer to the old save: nothing new can be made of its words before that.
+            const answer = await this.ask(sent);
+            if (!answer) return false;
+            if (answer.stale) return this.resume({ ...draft, sent: undefined });
+            const { lines, title } = sent;
+            const { version } = answer;
+            const past = { base: version && typeof base === "number" ? version : "", version, by: "You" };
+            const landed = { ...draft, base: past.base, from: sent.markdown, fromTitle: title, sent: undefined };
+            if ((version ?? 0) <= (head.version ?? 0)) return this.resume({ ...landed, asked: { ...asked, lines } });
+            // It only came to the server now, so it is newer than what the reader typed in.
+            if (this.stopped || this.running || isOpen(asked)) return false;
+            this.take({ markdown: sent.markdown, title, ...past });
+            if (this.base !== past.base) return false;
+            this.unread = !past.base;
+            return this.add(kept);
+        }
         // The page as it was left, and then what the server has since.
         [this.text, this.base, this.sent] = [start, base, sent];
         this.set(kept, asked);
-        if (sent && same(sent, head)) this.landed(sent);
         this.typed();
-        if (unsure) {
+        if (sent) {
+            // Whatever the server shows now: only its answer to that very save tells what became of it.
             this.waiting = head;
             this.again();
         } else this.take(head);
-        if (typed) {
-            const { lines } = this.asked;
-            const { doc, asked } = mergeTitled(this.text, this.mine(), typed, this.asked, true);
-            this.set(doc, asked);
-            const fresh = asked.lines.filter(({ id }) => !lines.some((clash) => clash.id === id));
-            this.named(
-                "You",
-                fresh.map(({ id }) => id),
-            );
-            this.typed();
-        }
+        if (typed) this.add(typed);
         this.left();
         return true;
+    }
+    /** Brings in what the reader typed on another page over the same version. */
+    private add(other: Titled): true {
+        const { lines } = this.asked;
+        const { doc, asked } = mergeTitled(this.text, this.mine(), other, this.asked, true);
+        this.set(doc, asked);
+        const fresh = asked.lines.filter(({ id }) => !lines.some((clash) => clash.id === id));
+        this.named(
+            "You",
+            fresh.map(({ id }) => id),
+        );
+        this.typed();
+        return true;
+    }
+
+    /** What became of an old save; nothing while the server does not say. */
+    private async ask(sent: Sent): Promise<{ version?: number; stale?: boolean } | undefined> {
+        try {
+            return { version: await this.options.put(sent, this.request.signal) };
+        } catch (failure) {
+            return editFailure(failure).stale ? { stale: true } : undefined;
+        }
     }
 
     /** The server's document as just read, maybe newer than the page. */
     public head(next: Head) {
-        const old = typeof next.base === "number" && typeof this.base === "number" && next.base < this.base;
-        if (this.stopped || next.base === this.base || old) return;
-        // A save on its way decides first whether this is its own echo.
-        if (this.running || (this.sent && !same(next, this.sent))) {
-            this.waiting = next;
+        const older = (than = this.newest) => (numbered(next) ?? Infinity) < (than ?? 0);
+        if (this.stopped || next.base === this.base || older()) return;
+        // A save on its way, or without an answer, decides first whether this is its own echo.
+        if (this.running || this.sent) {
+            if (!this.waiting || !older(numbered(this.waiting))) this.waiting = next;
             if (!this.running) this.again();
-        } else {
-            if (this.sent) this.landed(this.sent);
-            this.take(next);
-        }
+        } else this.take(next);
+    }
+    private seen(version?: number) {
+        if (version !== undefined) this.newest = Math.max(this.newest ?? 0, version);
     }
 
     private take(next: Head) {
@@ -256,6 +297,7 @@ export class Sitting {
             const { doc, asked } = mergeTitled(this.text, mine, next, this.asked);
             this.set(doc, asked);
         }
+        this.seen(numbered(next));
         this.base = next.base;
         this.text = next;
         this.unread = false;
@@ -300,6 +342,15 @@ export class Sitting {
         const mine = this.mine();
         const { lines, title } = this.asked;
         if (id === "title" ? !title : !lines.some((clash) => clash.id === id)) return;
+        const clash = lines.find((one) => one.id === id);
+        if (clash && this.sent) {
+            // The save on its way knows the same place under the same lines of the page.
+            const [end, more] = [clash.at + clash.size, theirs ? clash.theirs.length - clash.size : 0];
+            const rest = this.sent.lines
+                .filter((one) => one.id !== id && (one.at >= end || one.at + one.size <= clash.at))
+                .map((one) => (one.at >= end ? { ...one, at: one.at + more } : one));
+            this.sent = { ...this.sent, lines: rest };
+        }
         if (theirs) {
             const { doc, asked } = withTheirs(mine, this.asked, id);
             this.set(doc, asked, true);
@@ -312,7 +363,7 @@ export class Sitting {
     };
 
     private measure() {
-        this.dirty = !same(sendable(this.mine(), this.text, this.asked).doc, this.text);
+        this.dirty = !!this.sent || !same(sendable(this.mine(), this.text, this.asked).doc, this.text);
     }
     private settled() {
         this.dirty = false;
@@ -367,8 +418,7 @@ export class Sitting {
                         this.options.show({ save: "markdown", error: unwritable });
                         return false;
                     }
-                    const places = lines.map(({ id, on, held }) => ({ id, on, held }));
-                    this.sent = { ...doc, base: this.base, mutation: crypto.randomUUID(), places };
+                    this.sent = { ...doc, base: this.base, mutation: crypto.randomUUID(), lines };
                     this.keep();
                     if (!(await this.send(this.sent, signal))) continue;
                     if (signal.aborted) return false;
@@ -408,7 +458,8 @@ export class Sitting {
         try {
             const version = await this.options.put({ base, markdown, title, mutation }, signal);
             if (signal.aborted) return false;
-            this.landed(sent);
+            this.landed();
+            this.seen(version);
             if (typeof base === "number" && version) this.base = version;
             else this.unread = true;
             this.options.saved(version);
@@ -422,11 +473,18 @@ export class Sitting {
             return false;
         }
     }
-    private landed({ markdown, title, places }: Sent) {
+    private landed() {
+        const { markdown, title, lines } = this.sent!;
+        this.mine();
         this.text = { markdown, title };
+        const was = this.asked.lines;
+        const who = new Map(was.map((clash) => [clash.id, clash.who]));
+        this.asked = {
+            ...this.asked,
+            lines: (this.sent?.lines ?? lines).map((one) => ({ ...one, who: who.get(one.id) ?? one.who })),
+        };
         this.sent = undefined;
-        const lines = this.asked.lines.map((clash) => ({ ...clash, ...places.find(({ id }) => id === clash.id) }));
-        this.asked = { ...this.asked, lines };
+        if (this.asked.lines.some(({ theirs }, i) => theirs !== was[i]?.theirs)) this.page.ask(this.asked);
     }
     /** Reads on once a letter being composed is done, as the page may change under it. */
     private settle(next: Head): Promise<void> {

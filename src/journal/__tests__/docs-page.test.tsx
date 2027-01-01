@@ -51,7 +51,7 @@ let root: Root;
 let container: HTMLDivElement;
 let docs: OwnDocument[];
 let shares: SharedSummary[];
-let fail: Partial<Record<"docs" | "shares" | "create" | "remove", Error>>;
+let fail: Partial<Record<"docs" | "shares" | "create" | "remove" | "save", Error>>;
 let version: number;
 let requests: { path: string; method?: string; body?: Record<string, unknown> }[];
 
@@ -109,8 +109,10 @@ beforeEach(() => {
             if (fail.remove) throw fail.remove;
             docs = docs.filter(({ doc_id }) => path !== "/docs/" + doc_id);
             value = {};
-        } else if (options.method === "PUT") value = { doc: { version: ++version } };
-        else if (url.pathname === "/docs") {
+        } else if (options.method === "PUT") {
+            if (fail.save) throw fail.save;
+            value = { doc: { version: ++version } };
+        } else if (url.pathname === "/docs") {
             if (fail.docs) throw fail.docs;
             const from = Number(url.searchParams.get("cursor") ?? 0);
             value = { docs: docs.slice(from, from + 2), next_cursor: from + 2 < docs.length ? String(from + 2) : null };
@@ -503,6 +505,98 @@ describe("Delete", () => {
         expect(document.querySelector('[role="dialog"]')).toBeNull();
         expect(paper()).toContain("The document changed. Review it before deleting.");
         expect(rows().join()).toContain("Budget");
+    });
+
+    const typeTitle = (text: string) =>
+        act(async () => {
+            const title = document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')!;
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, text);
+            title.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    const pause = () => act(async () => new Promise((done) => setTimeout(done, 25)));
+    const sheet = () => document.querySelector('[role="dialog"]')?.textContent;
+    /** The page behind the sheet has a Retry of its own. */
+    const retry = () =>
+        act(async () =>
+            [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+                .find(({ textContent }) => textContent === "Retry")!
+                .click(),
+        );
+
+    it("says first when the last words could not be saved, and still deletes if asked to", async () => {
+        await show();
+        await press("New document");
+        await typeTitle("Costs");
+        fail.save = new JournalApiError("", 413, "too_large");
+        await press("Delete document");
+        await pause();
+        const unsaved = "Not all savedYour last words in “Costs” aren’t saved yet.CancelDelete anywayRetry";
+        expect(sheet()).toBe(unsaved);
+        await retry();
+        await pause();
+        expect(sheet()).toBe(unsaved);
+        await press("Delete anyway");
+        expect(sheet()).toBe(
+            "Delete document?Deleting “Costs” cannot be undone. Your last words in it aren’t saved.CancelDelete permanently",
+        );
+        await press("Cancel");
+        expect(deletions()).toEqual([]);
+        await press("Delete document");
+        await pause();
+        fail = {};
+        await retry();
+        await pause();
+        expect(sheet()).toBe("Delete document?Deleting “Costs” cannot be undone.CancelDelete permanently");
+        await press("Delete permanently");
+        expect(deletions()).toMatchObject([{ path: "/docs/new", body: { base_version: 2 } }]);
+    });
+
+    it("says first when there is a choice to make", async () => {
+        await show();
+        await openRow("Budget");
+        await typeTitle("My budget");
+        docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title: "Their budget" } : doc));
+        version = 2;
+        await act(async () =>
+            internals().handleFrame({ kind: "docs", op: "changed", doc_id: "budget", version: 2 } as ServerFrame),
+        );
+        await pause();
+        expect(button("Keep mine")).toBeDefined();
+        await press("Delete document");
+        await pause();
+        expect(sheet()).toBe(
+            "Not all savedYou haven’t chosen between two versions in “My budget” yet.CancelDelete anyway",
+        );
+        await press("Cancel");
+        expect(deletions()).toEqual([]);
+    });
+
+    it("elsewhere leaves the words typed here to be copied", async () => {
+        const copy = jest.fn(async (_: string) => undefined);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+        await show();
+        await openRow("Budget");
+        await typeTitle("Budget for June");
+        docs = docs.filter(({ doc_id }) => doc_id !== "budget");
+        fail.save = new JournalApiError("", 404, "not_found");
+        await act(async () =>
+            internals().handleFrame({
+                kind: "docs",
+                op: "changed",
+                doc_id: "budget",
+                version: 1,
+                deleted: true,
+            } as ServerFrame),
+        );
+        await pause();
+        await pause();
+        expect(paper()).toBe("This document is no longer available.Your last words in it weren’t saved. Copy Discard");
+        expect(sheet()).toBeUndefined();
+        await press("Copy");
+        expect(copy.mock.lastCall![0]).toContain("Budget for June");
+        await press("Discard");
+        expect(paper()).toBe("This document is no longer available.");
+        expect(localStorage.length).toBe(0);
     });
 
     it("takes a new document with its last words, and leaves nothing of it on the device", async () => {
