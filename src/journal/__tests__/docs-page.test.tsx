@@ -14,7 +14,7 @@ import type { DeletedDocument, OwnDocument } from "../new/docs/page/model";
 import { docsRows } from "../new/docs/page/model";
 import type { SharedSummary } from "../new/docs/share-api";
 import { useSyncExternalStore } from "react";
-import { MoreNavigationContext, type ShellHistoryControls } from "../new/shell/routes";
+import { MoreNavigationContext, ShellHistory, type ShellHistoryControls } from "../new/shell/routes";
 import type { ClientState, Conversation, JournalControlFrame, ServerFrame } from "../types";
 
 // "New" is behind one constant; its tests turn it on.
@@ -256,6 +256,13 @@ const search = (text: string) =>
         field.dispatchEvent(new Event("input", { bubbles: true }));
     });
 const paper = () => container.querySelector(".mn_DocsDetail")!.textContent;
+
+const typeTitle = (text: string) =>
+    act(async () => {
+        const title = document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')!;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, text);
+        title.dispatchEvent(new Event("input", { bubbles: true }));
+    });
 
 /** As on a phone: the list, and a document over all of it. */
 const phone = () => jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
@@ -596,12 +603,6 @@ describe("Delete", () => {
         expect(rows().join()).toContain("Budget");
     });
 
-    const typeTitle = (text: string) =>
-        act(async () => {
-            const title = document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')!;
-            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, text);
-            title.dispatchEvent(new Event("input", { bubbles: true }));
-        });
     const pause = () => act(async () => new Promise((done) => setTimeout(done, 25)));
     const sheet = () => document.querySelector('[role="dialog"]')?.textContent;
     /** The page behind the sheet has a Retry of its own. */
@@ -874,7 +875,11 @@ describe("a row's menu", () => {
         await show(kept);
         fail.going = new TypeError("offline");
         await askToDelete("Opening day");
-        expect(dialog()).toContain("Sharing and comments don’t come back.");
+        expect(dialog()).toBe(
+            "Delete document?Couldn’t check who has “Opening day”. " +
+                "If there is a Google copy, it stays in your Google Drive. You can restore the document for 30 days. " +
+                "Sharing, comments and suggestions don’t come back.CancelDelete",
+        );
     });
 
     it("says that a slow journal is being asked, and lets go of it", async () => {
@@ -922,7 +927,7 @@ describe("a row's menu", () => {
         docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, version: 2 } : doc));
         await press("Delete");
         await wait();
-        expect(dialog()).toContain("The document changed just now.");
+        expect(dialog()).toContain("This changed just now.");
         fail = {};
         await press("Delete");
         expect(sent("DELETE").map(({ body }) => body!.base_version)).toEqual([1, 2]);
@@ -1079,5 +1084,356 @@ describe("New", () => {
         fail.create = new JournalApiError("full", 413, "owner_doc_limit");
         await press("New document");
         expect(said()?.trim()).toBe("You have 1,000 documents. That is the most there can be.");
+    });
+});
+
+describe("what the reader was told is what goes", () => {
+    /** Answers some requests in the journal's place, or before it does. */
+    function intercept(answer: (path: string, method?: string) => unknown) {
+        const request = jest.mocked(JournalApi.prototype.request).getMockImplementation()!;
+        jest.spyOn(JournalApi.prototype, "request").mockImplementation(async function (
+            this: JournalApi,
+            path,
+            options,
+        ) {
+            const value = await answer(path, options?.method);
+            if (value === undefined) return request.call(this, path, options);
+            const body = new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
+            return { status: 200, headers: new Headers(), body };
+        });
+    }
+    const gate = () => {
+        let open = () => {};
+        const wait = new Promise<void>((done) => (open = done));
+        return { wait, open: () => act(async () => open()) };
+    };
+    const store = "matron.doc-edits";
+    const otherTab = (markdown: string) => {
+        const { serverUrl: server, userId: user, deviceId: device } = client.getSnapshot().session!;
+        const other = { base: 1, at: Date.now(), markdown };
+        localStorage.setItem(store, JSON.stringify({ server, user, device, drafts: { "/docs/budget": { other } } }));
+    };
+    const frame = (value: object) => act(async () => internals().handleFrame(value as ServerFrame));
+    const lists = () => requests.filter(({ path }) => path === "/docs?scope=mine").length;
+
+    it("saves what was typed while the details loaded, and says so where it can't", async () => {
+        await show(kept);
+        await openRow("Budget");
+        await wait();
+        const details = gate();
+        intercept((path) => (path.endsWith("/deletion") ? details.wait : undefined));
+        fail.save = new TypeError("offline");
+        await press("Delete document");
+        await wait();
+        await typeTitle("Late words");
+        await details.open();
+        await wait();
+        expect(dialog()).toContain("Your last words in “Late words” aren’t saved yet.");
+        await press("Delete anyway");
+        await wait();
+        // Written under the question.
+        await typeTitle("Later words");
+        await press("Delete");
+        await wait();
+        expect(sent("DELETE")).toEqual([]);
+        expect(dialog()).toBe(
+            "Not all savedYour last words in “Later words” aren’t saved yet.This changed just now." +
+                "CancelDelete anywayRetry",
+        );
+        await press("Delete anyway");
+        await wait();
+        await press("Delete");
+        await wait(50);
+        expect(sent("DELETE")).toHaveLength(1);
+        expect(localStorage.getItem(store)).toBeNull();
+    });
+
+    it("asks again with the version that has words typed under the question", async () => {
+        await show(kept);
+        await openRow("Budget");
+        await wait();
+        await press("Delete document");
+        await wait();
+        await typeTitle("Later words");
+        await press("Delete");
+        await wait(50);
+        expect(sent("DELETE")).toEqual([]);
+        expect(dialog()).toContain("“Later words” goes to Recently deleted.");
+        expect(dialog()).toContain("This changed just now.");
+        await press("Delete");
+        expect(sent("DELETE")).toMatchObject([{ path: "/docs/budget", body: { base_version: 2 } }]);
+    });
+
+    it("looks at every tab's words again at the tap", async () => {
+        await show(kept);
+        await askToDelete("Budget");
+        otherTab("Of another tab");
+        await press("Delete");
+        await wait();
+        expect(sent("DELETE")).toEqual([]);
+        expect(dialog()).toContain("aren’t saved yet.This changed just now.");
+        await press("Delete anyway");
+        await wait();
+        otherTab("Of another tab, and more");
+        await press("Delete");
+        await wait();
+        expect(sent("DELETE")).toEqual([]);
+        expect(dialog()).toContain("This changed just now.");
+        await press("Delete anyway");
+        await wait();
+        await press("Delete");
+        expect(sent("DELETE")).toHaveLength(1);
+    });
+
+    it("names who has it now, and asks again where that changed before the tap", async () => {
+        going = { ...going, people: [{ name: "Sam" }] };
+        await show(kept);
+        await askToDelete("Opening day");
+        going = { ...going, people: [{ name: "Maya" }] };
+        await frame({ kind: "docs_share", op: "refresh" });
+        await wait();
+        expect(dialog()).toContain("Maya can’t open “Opening day” any more.");
+        expect(dialog()).toContain("This changed just now.");
+        going = { ...going, people: [{ name: "Priya" }] };
+        await press("Delete");
+        expect(sent("DELETE")).toEqual([]);
+        expect(dialog()).toContain("Priya can’t open “Opening day” any more.");
+        await press("Delete");
+        expect(sent("DELETE")).toHaveLength(1);
+    });
+
+    it("stops Google first for a journal without Recently deleted too", async () => {
+        google = ["priya@example.test"];
+        await show({ ...all, google_docs_share_v1: true });
+        fail.remove = new JournalApiError("", 409, "stop_first");
+        await askToDelete("Budget");
+        await press("Delete permanently");
+        await wait();
+        expect(dialog()).toContain("Priya can still open “Budget” in Google Docs.");
+        await press("Stop sharing");
+        await wait();
+        fail = {};
+        expect(dialog()).toBe(
+            "Delete document?Deleting “Budget” cannot be undone. The Google copy stays in your Google Drive." +
+                "CancelDelete permanently",
+        );
+        await press("Delete permanently");
+        expect(rows().join()).not.toContain("Budget");
+    });
+
+    it("has a way on where Google never confirmed a first copy, and claims no copy", async () => {
+        const op = { op_id: "copy", after_op_id: null, kind: "create_and_share", file_id: null, result: null };
+        let now: object = { ...op, state: "claimed", error: null };
+        let blocked = true;
+        intercept((path, method) => {
+            if (path.endsWith("/deletion")) return { ...going, google: blocked ? "shared" : "none" };
+            if (path.endsWith("/resolve") && method === "POST") {
+                blocked = false;
+                now = { ...op, state: "failed", error: { code: "outcome_unknown" } };
+                return { op: now };
+            }
+            if (path.startsWith("/google/ops/")) return { op: now };
+            if (path.endsWith("/google")) return { version: 1, file: null, counts: {}, op: now };
+        });
+        await show(kept);
+        await askToDelete("Budget");
+        expect(dialog()).toBe("Stop sharing on Google firstMaking the Google Doc…CancelCheck again");
+        now = { ...op, state: "claimed", error: { code: "outcome_unknown" } };
+        await wait(1_100);
+        expect(dialog()).toContain("If there is one, only you can open it.");
+        await press("Go on without it");
+        await wait();
+        expect(dialog()).toBe(
+            "Delete document?“Budget” goes to Recently deleted. If there is a Google copy, it stays in your Google Drive. " +
+                "You can restore the document for 30 days.CancelDelete",
+        );
+    });
+
+    it("can check Google again", async () => {
+        google = ["priya@example.test"];
+        let reads = 0;
+        intercept((path) => {
+            if (path.endsWith("/google") && !reads++) throw new TypeError("offline");
+        });
+        await show(kept);
+        await askToDelete("Budget");
+        expect(dialog()).toBe(
+            "Stop sharing on Google firstGoogle sharing is temporarily unavailable. Try again.CancelCheck again",
+        );
+        await press("Check again");
+        await wait();
+        expect(dialog()).toContain("Priya can still open “Budget” in Google Docs.");
+    });
+
+    it("mentions a Google link that is open to everyone", async () => {
+        const file = {
+            file_id: "file",
+            account: { id: "a", email: "sam@example.test", company: "Example", state: "connected" },
+            link: "",
+            people: [{ email: "priya@example.test", role: "reader" }],
+            anyone: "reader",
+            state: "active",
+        };
+        google = ["priya@example.test"];
+        intercept((path) => (path.endsWith("/google") ? { version: 1, file, counts: {} } : undefined));
+        await show(kept);
+        await askToDelete("Budget");
+        expect(dialog()).toContain("Priya and everyone with the link can still open “Budget” in Google Docs.");
+    });
+
+    it("waits for a save in sight, reads the list for it, and lets go", async () => {
+        await show(kept);
+        await openRow("Budget");
+        await wait();
+        let save = gate();
+        intercept(async (path, method) => {
+            if (path !== "/docs/budget" || method !== "PUT") return;
+            await save.wait;
+            docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, version: version + 1 } : doc));
+        });
+        await typeTitle("Just saved");
+        await askToDelete("Budget");
+        await wait(420);
+        expect(dialog()).toBe("Delete document?Saving your last words in “Just saved”…CancelDelete");
+        await press("Cancel");
+        expect(dialog()).toBeUndefined();
+        await save.open();
+        await wait();
+        expect(dialog()).toBeUndefined();
+
+        save = gate();
+        await typeTitle("Saved again");
+        await askToDelete("Budget");
+        const before = lists();
+        await save.open();
+        await wait(50);
+        expect(lists()).toBeGreaterThan(before);
+        expect(dialog()).toContain("“Saved again” goes to Recently deleted.");
+        await press("Delete");
+        expect(sent("DELETE")).toMatchObject([{ body: { base_version: 3 } }]);
+    });
+});
+
+describe("after a delete or a restore", () => {
+    const frame = (value: object) => act(async () => internals().handleFrame(value as ServerFrame));
+
+    it("shows an open document again once it is restored elsewhere", async () => {
+        await show(kept);
+        await openRow("Budget");
+        const all = docs;
+        docs = docs.filter(({ doc_id }) => doc_id !== "budget");
+        await frame({ kind: "docs", op: "changed", doc_id: "budget", version: 1, deleted: true });
+        expect(paper()).toContain("no longer available");
+        docs = all;
+        await frame({ kind: "docs", op: "changed", doc_id: "budget", version: 1 });
+        await wait();
+        expect(paper()).not.toContain("no longer available");
+        expect(document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')?.value).toBe("Budget");
+    });
+
+    it("keeps what was deleted or restored out of its list when that can't be read again", async () => {
+        await show(kept);
+        fail.docs = fail.deleted = new TypeError("offline");
+        for (const title of ["Budget", "Supplier list"]) {
+            await askToDelete(title);
+            await press("Delete");
+        }
+        await press("Recently deleted (2)");
+        await press("Restore Spring menu");
+        await press("Back to Docs");
+        const left = ["Launch plan", "Opening day", "Photo day"];
+        const names = () => rows().map((row) => row.split(" | ")[0]);
+        expect(names()).toEqual(left);
+        await act(async () => root.render(null));
+        await act(async () => root.render(<Page />));
+        expect(names()).toEqual(left);
+        expect(button("Recently deleted (1)")).toBeDefined();
+    });
+});
+
+describe("small things of the page", () => {
+    const escape = () =>
+        act(async () =>
+            document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        );
+
+    it("gives the keyboard back to the name whose menu was closed", async () => {
+        await show(kept);
+        const name = button("Budget")!;
+        name.focus();
+        await act(async () => name.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+        expect(menu()).toEqual(["Delete…"]);
+        await escape();
+        expect(document.activeElement).toBe(name);
+    });
+
+    it("keeps the order of the table through a search and an open document", async () => {
+        await show(kept);
+        const sorted = () => container.querySelector("th[aria-sort]")?.getAttribute("data-column");
+        await press("Name");
+        await search("nowhere");
+        expect(table()).toBeNull();
+        await search("");
+        expect(sorted()).toBe("name");
+        await openRow("Budget");
+        await act(async () => client.openTrackerView({ view: "docs" }));
+        expect(sorted()).toBe("name");
+    });
+
+    it("opens a row's menu after a long press that no click followed", async () => {
+        phone();
+        await show(kept);
+        const row = container.querySelector<HTMLElement>('[data-opens="budget"]')!;
+        const touch = (kind: string) => {
+            const event = new MouseEvent(kind, { bubbles: true, clientX: 20, clientY: 20 });
+            Object.defineProperty(event, "pointerType", { value: "touch" });
+            row.dispatchEvent(event);
+        };
+        jest.useFakeTimers();
+        await act(async () => {
+            touch("pointerdown");
+            await jest.advanceTimersByTimeAsync(510);
+            touch("pointerup");
+        });
+        jest.useRealTimers();
+        expect(menu()).toEqual(["Delete…"]);
+        await escape();
+        expect(menu()).toEqual([]);
+        await rightClick("Budget");
+        expect(menu()).toEqual(["Delete…"]);
+    });
+
+    it("leaves the address of Recently deleted where the journal has none", async () => {
+        const turn = () => act(async () => new Promise((done) => setTimeout(done, 30)));
+        window.history.replaceState(null, "", "/app/docs/deleted");
+        await hello(all);
+        const history = new ShellHistory(client);
+        const controls = history as unknown as ShellHistoryControls;
+        let stop = () => {};
+        try {
+            await act(async () => {
+                stop = history.start();
+                root.render(
+                    <MoreNavigationContext.Provider value={controls}>
+                        <Page />
+                    </MoreNavigationContext.Provider>,
+                );
+            });
+            await turn();
+            expect(window.location.pathname).toBe("/app/docs");
+            const steps = window.history.length;
+            expect(container.querySelector("h1")?.textContent).toBe("Docs");
+            await hello(kept);
+            await press("Recently deleted (2)");
+            expect(window.location.pathname).toBe("/app/docs/deleted");
+            await hello(all);
+            await turn();
+            expect(window.location.pathname).toBe("/app/docs");
+            expect(container.querySelector(".mn_DocsTrash")).toBeNull();
+            expect(window.history.length).toBe(steps + 1);
+        } finally {
+            stop();
+            window.history.replaceState(null, "", "/");
+        }
     });
 });

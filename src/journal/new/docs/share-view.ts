@@ -153,6 +153,8 @@ export function useShareView<T>(
                 setResult({ path, account, state });
             },
             (value) => rules.current?.accept?.(value) ?? true,
+            // A document of the reader's own can be restored. A share that ended never comes back.
+            !!docId,
         );
         read.current = reader;
         const refresh = (frame?: DocsShareFrame) => {

@@ -12,6 +12,7 @@ import { ChevronLeftIcon } from "../../../icons";
 import { relativeAge } from "../../chats/model";
 import { PillButton } from "../../primitives/primitives";
 import { shareWriteFailure } from "../share-write";
+import { ListNote } from "./DocsScreen";
 import type { DeletedDocument } from "./model";
 
 const DAY = 86_400_000;
@@ -95,7 +96,12 @@ export function DeletedDocs({
     return (
         <section ref={page} className="mn_DocsList mn_DocsTrash" aria-label="Recently deleted" tabIndex={-1}>
             <header className="mj_ConversationListHeader">
-                <button type="button" className="mn_DocsTrash_back" aria-label="Back to Docs" onClick={back}>
+                <button
+                    type="button"
+                    className="mj_IconButton mn_DocsTrash_back"
+                    aria-label="Back to Docs"
+                    onClick={back}
+                >
                     <ChevronLeftIcon aria-hidden />
                 </button>
                 <h1 className="mj_ConversationListTitle">Recently deleted</h1>
@@ -108,19 +114,13 @@ export function DeletedDocs({
                     </p>
                 )}
                 {!docs || failed ? (
-                    <p className="mj_ConversationListEmpty" role="status">
-                        {failed ? (docs ? "Couldn't refresh this list" : "Couldn't load this list") : "Loading…"}{" "}
-                        {failed && (
-                            <button type="button" className="mj_RetryButton" onClick={retry}>
-                                Retry
-                            </button>
-                        )}
-                    </p>
+                    <ListNote
+                        text={failed ? (docs ? "Couldn't refresh this list" : "Couldn't load this list") : "Loading…"}
+                        retry={failed ? retry : undefined}
+                    />
                 ) : null}
                 {!docs ? null : rows.length === 0 ? (
-                    <p className="mj_ConversationListEmpty" role="status">
-                        Nothing deleted
-                    </p>
+                    <ListNote text="Nothing deleted" />
                 ) : stacked ? (
                     rows.map(({ doc, ago, left, restore }) => (
                         <div key={doc.id} className="mj_ConversationListItem_wrapper mn_DocsTrash_row">

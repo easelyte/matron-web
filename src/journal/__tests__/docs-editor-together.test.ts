@@ -831,13 +831,14 @@ describe("a draft of an earlier page", () => {
 
     it("that is not in the page counts as unsaved before the document is deleted", async () => {
         const { page, answerPut } = await typedFirst();
-        const { settle, forget } = pageAt(path);
+        const { settle, unsaid, forget } = pageAt(path);
         const first = settle!();
         await wait(3_000);
         expect(await first).toBeUndefined();
         answerPut(true);
         await wait();
-        expect(await settle!()).toBeUndefined();
+        await settle!();
+        expect(unsaid!()).toHaveLength(1);
         // Told so, the reader deletes it all the same.
         forget!();
         await wait();

@@ -8,17 +8,13 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 
 import { Icon } from "../../../icons";
+import { flag } from "../../../tracker/glyphs";
 import { ChatBubbleIcon, LayersIcon } from "../../shell/rail-icons";
 import type { DocOrigin } from "./model";
 
 /** The mission's flag (tracker/glyphs.tsx). The new look draws layers for it elsewhere, which here are the project's. */
 function MissionIcon(props: React.SVGProps<SVGSVGElement>): React.ReactElement {
-    return (
-        <Icon {...props}>
-            <path d="M6 4v16" />
-            <path d="M6 5h11l-2 3.5L17 12H6z" />
-        </Icon>
-    );
+    return <Icon {...props}>{flag}</Icon>;
 }
 
 const ICONS = { chat: ChatBubbleIcon, mission: MissionIcon, project: LayersIcon };

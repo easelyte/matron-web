@@ -98,20 +98,13 @@ export interface DeletedDocument {
 
 export type DocsSort = "name" | "changed" | "chat" | "mission" | "project" | "who";
 
-const SORTED: Record<DocsSort, (row: DocsRow) => string | number | undefined> = {
-    name: (row) => row.title,
-    changed: (row) => row.updatedAt,
-    chat: (row) => row.from.chat?.name,
-    mission: (row) => row.from.mission?.name,
-    project: (row) => row.from.project?.name,
-    who: (row) => row.who,
-};
+const sortedBy = (row: DocsRow, by: DocsSort): string | number | undefined =>
+    by === "changed" ? row.updatedAt : by === "name" ? row.title : by === "who" ? row.who : row.from[by]?.name;
 
 /** Rows with nothing in the column come last, whichever way it is sorted. */
 export function sortRows(rows: readonly DocsRow[], by: DocsSort, down: boolean): DocsRow[] {
-    const value = SORTED[by];
     return [...rows].sort((a, b) => {
-        const [x, y] = [value(a), value(b)];
+        const [x, y] = [sortedBy(a, by), sortedBy(b, by)];
         if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
         const order = typeof x === "number" ? x - (y as number) : x.localeCompare(y as string);
         return down ? -order : order;

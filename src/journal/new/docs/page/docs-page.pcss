@@ -301,7 +301,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-[data-look="new"] .mn_DocsTable button {
+[data-look="new"] .mn_DocsTable button:where(:not(.mn_PillButton)) {
     display: block;
     max-width: 100%;
     padding: 0;
@@ -357,22 +357,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_DocsTrash_back {
-    display: inline-grid;
     flex: none;
-    place-items: center;
     width: var(--matron-height-button);
     height: var(--matron-height-button);
     margin: 0 0 0 calc(-1 * var(--matron-space-3));
-    padding: 0;
-    border: 0;
-    border-radius: var(--matron-radius-button);
-    background: none;
     color: var(--matron-text-secondary);
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_DocsTrash_back:hover {
-    background: var(--matron-surface-selected);
 }
 
 [data-look="new"] .mn_DocsTrash_back svg {
@@ -401,15 +390,6 @@ Please see LICENSE files in the repository root for full details.
     padding-block: 0;
     padding-right: var(--matron-space-panel-inset);
     text-align: right;
-}
-
-[data-look="new"] .mn_DocsTrash .mn_DocsTable .mn_PillButton {
-    display: inline-flex;
-    padding: 0 var(--matron-space-5);
-    border: var(--matron-border-hair) solid var(--matron-accent-fill);
-    background: var(--matron-surface-card);
-    color: var(--matron-accent-fill);
-    font-weight: var(--matron-weight-medium);
 }
 
 [data-look="new"] .mn_DocsTrash .mn_DocsTrash_row.mn_DocsTrash_row {

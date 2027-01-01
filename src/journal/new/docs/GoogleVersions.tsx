@@ -113,8 +113,9 @@ export function GoogleStop({
 }) {
     const { to } = whoHas(file);
     const several = file.people.length !== 1;
-    const names = file.people.map(({ email }) => personName(email));
-    const who = names.length > 3 ? to : names.join(", ").replace(/, (?!.*, )/, " and ") || "Everyone with the link";
+    const names = file.people.length > 3 ? [to] : file.people.map(({ email }) => personName(email));
+    if (names.length && file.anyone) names.push("everyone with the link");
+    const who = names.join(", ").replace(/, (?!.*, )/, " and ") || "Everyone with the link";
     return (
         <Confirm
             title={

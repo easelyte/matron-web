@@ -19,18 +19,28 @@ export interface OpenMenu {
     opener: HTMLElement;
 }
 
+/** What has the keyboard, or takes it: a table's row can't. */
+const opener = (row: HTMLElement): HTMLElement =>
+    row.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : (row.querySelector<HTMLElement>("[data-opens]") ?? row);
+
 type Press = Pick<
     React.HTMLAttributes<HTMLElement>,
     "onContextMenu" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onClickCapture"
 >;
 
 /** Opens a row's menu as Chats does: a right click, or a long press on a touch screen. */
-export function useRowPress(open: (menu: OpenMenu) => void): (row: DocsRow) => Press {
+export function useRowPress(menu: OpenMenu | undefined, open: (menu: OpenMenu) => void): (row: DocsRow) => Press {
     const pressed = useRef<OpenMenu>(undefined);
     const press = useRef(
         createLongPressController({ delayMs: 500, onFire: () => pressed.current && open(pressed.current) }),
     ).current;
     useEffect(() => () => press.onPointerCancel(), [press]);
+    useEffect(() => {
+        // Not every browser sends a click after a long press, and the next press is not that one's.
+        if (!menu && press.didFire) press.onPointerCancel();
+    }, [menu, press]);
     return (row) =>
         !row.own
             ? {}
@@ -41,12 +51,12 @@ export function useRowPress(open: (menu: OpenMenu) => void): (row: DocsRow) => P
                       const keys = event.clientX === 0 && event.clientY === 0;
                       const box = event.currentTarget.getBoundingClientRect();
                       const at = keys ? { x: box.left, y: box.bottom } : { x: event.clientX, y: event.clientY };
-                      open({ row, at, opener: event.currentTarget });
+                      open({ row, at, opener: opener(event.currentTarget) });
                   },
                   onPointerDown(event) {
                       if (event.pointerType !== "touch") return;
                       const at = { x: event.clientX, y: event.clientY };
-                      pressed.current = { row, at, opener: event.currentTarget };
+                      pressed.current = { row, at, opener: opener(event.currentTarget) };
                       press.onPointerDown(at.x, at.y);
                   },
                   onPointerMove: (event) => press.onPointerMove(event.clientX, event.clientY),

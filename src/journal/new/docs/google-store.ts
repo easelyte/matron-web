@@ -158,6 +158,7 @@ export class GoogleStore {
             (next) =>
                 next.file?.file_id !== this.state.value?.file?.file_id ||
                 (next.review_revision ?? 0) >= (this.state.value?.review_revision ?? 0),
+            true,
         );
         this.unwatch = watchSharing(
             this.client,

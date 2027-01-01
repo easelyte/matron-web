@@ -24,6 +24,8 @@ export class ShareRead<T> {
         private revisionOf: (value: T) => number,
         private publish: (state: Snapshot<T>) => void,
         private accept: (value: T) => boolean = () => true,
+        /** What is gone can come back: the next refresh then asks again. */
+        private returns = false,
     ) {}
 
     snapshot = () => this.state;
@@ -78,7 +80,8 @@ export class ShareRead<T> {
             }
         } catch (error) {
             if (request.signal.aborted) return;
-            if (error instanceof JournalApiError && error.status === 404) this.close(true);
+            if (error instanceof JournalApiError && error.status === 404)
+                this.returns ? this.set({ ended: true }) : this.close(true);
             else if (error instanceof JournalApiError && error.status === 423) this.set({ paused: true });
             else if (
                 this.state.value &&

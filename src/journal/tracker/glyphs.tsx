@@ -87,6 +87,14 @@ export function NoticeGlyph(props: GlyphProps): React.ReactElement {
     );
 }
 
+/** The mission's flag, which the new look's Docs page draws too. */
+export const flag = (
+    <>
+        <path d="M6 4v16" />
+        <path d="M6 5h11l-2 3.5L17 12H6z" />
+    </>
+);
+
 /** Mission — a flag; the new look draws the prototype's stacked layers. Accent when open, secondary when closed (set by class). */
 export function MissionGlyph({
     state = "open",
@@ -98,8 +106,7 @@ export function MissionGlyph({
             {...props}
             className={`mj_TrackerGlyph mj_TrackerGlyph_mission_${state} ${props.className ?? ""}`.trim()}
         >
-            <path d="M6 4v16" />
-            <path d="M6 5h11l-2 3.5L17 12H6z" />
+            {flag}
         </AdaptiveIcon>
     );
 }

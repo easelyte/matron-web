@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useState } from "react";
+import React from "react";
 
 import { ChevronDownIcon, ChevronUpIcon } from "../../../icons";
 import { type DocsRow, type DocsSort, type Place, sortRows } from "./model";
@@ -20,17 +20,22 @@ const COLUMNS: [DocsSort, string][] = [
     ["who", "Shared"],
 ];
 
+export type Sorted = { by: DocsSort; down: boolean };
+
 /** Every document with the whole page to itself. Looks as the Boxes table does. */
 export function DocsTable({
     rows,
+    sorted: { by, down },
+    sort,
     press,
     onOpen,
 }: {
     rows: readonly DocsRow[];
+    sorted: Sorted;
+    sort: (next: Sorted) => void;
     press: ReturnType<typeof useRowPress>;
     onOpen: (row: DocsRow, keys: boolean) => void;
 }): React.ReactElement {
-    const [{ by, down }, sort] = useState<{ by: DocsSort; down: boolean }>({ by: "changed", down: true });
     const link = (place: Place | undefined): React.ReactNode =>
         place && (
             <button

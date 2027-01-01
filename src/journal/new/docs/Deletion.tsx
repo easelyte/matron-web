@@ -23,6 +23,7 @@ import type { Session } from "../../types";
 import { docPath, shareApi } from "./doc-request";
 import { unsentDrafts } from "./edit-drafts";
 import { pageAt, usePage } from "./editor/save-state";
+import { watchSharing } from "./share-view";
 import type { Removed } from "./source";
 
 interface Deletable {
@@ -87,11 +88,14 @@ export function useDeletion<T extends Deletable>(
     {
         asked = false,
         closed,
+        refresh,
     }: {
         /** Asks at once. */
         asked?: boolean;
         /** The reader is done with the question, whatever they answered. */
         closed?: () => void;
+        /** Reads `doc` again. Set where nothing else does when its page has saved. */
+        refresh?: () => void;
     } = {},
 ): {
     /** The reader is being asked, or it is on its way. */
@@ -102,121 +106,175 @@ export function useDeletion<T extends Deletable>(
 } {
     /** `unsaved`, `open`: the last words, or a choice between two versions, would go with it unseen. */
     const [state, setState] = useState<"unsaved" | "open" | "checking" | "google" | "confirm" | "pending" | "failed">();
-    /** The reader wants it gone with words that are not saved. */
-    const [anyway, setAnyway] = useState(false);
+    /** The words the reader heard are not saved, as they were then. No others may go with it. */
+    const [told, tell] = useState<string[]>([]);
     const [stale, setStale] = useState(false);
+    /** The reader is asked once more, as it isn't what they read before. */
+    const [again, setAgain] = useState(false);
     const button = useRef<HTMLButtonElement>(null);
     const pending = useRef<T | undefined>(undefined);
     const path = docPath(doc?.id ?? "");
     const { forget, name } = usePage(path);
     /** The version with the reader's last words, which has to be here before they are asked. */
     const [wanted, want] = useState<number>();
-    const [checking, setChecking] = useState(false);
+    const [step, setStep] = useState<"saving" | "looking">();
+    const features = client?.getSnapshot();
     /** It goes to Recently deleted. An older journal keeps nothing of it. */
-    const kept = client?.getSnapshot().features?.docs_deleted_v1 === true;
+    const kept = features?.features?.docs_deleted_v1 === true;
     const [going, setGoing] = useState<Going>();
-    /** The reader took it away from those who had it in Google Docs, just now. */
-    const [stopped, setStopped] = useState(false);
-    /** Set while the journal is asked what goes with the document. */
-    const looking = useRef<object>(undefined);
+    /** The reader took it away from those who had it in Google Docs, just now. Whether there is a copy for sure. */
+    const [stopped, setStopped] = useState<boolean>();
+    /** Set from the tap until there is something to say. */
+    const looking = useRef<{ saving?: boolean }>(undefined);
     const { id, version } = doc ?? {};
+    // The reader's own title, which may be one of the words that are not saved.
+    const title = name?.() || doc?.title;
+    const question = (going?: Going) => {
+        const who = going?.people.map(({ name }) => name).join(" and ");
+        const copy = stopped
+            ? "The Google copy stays in your Google Drive."
+            : (stopped === false || (kept && !going && features?.googleDocsEnabled)) &&
+              "If there is a Google copy, it stays in your Google Drive.";
+        // Where the journal didn't say, it is said of every document.
+        const lost = going
+            ? [going.comments > 0 && "Comments", going.open_suggestions > 0 && "Suggestions"]
+                  .filter(Boolean)
+                  .join(" and ")
+                  .replace("and S", "and s")
+            : "Sharing, comments and suggestions";
+        return (
+            kept
+                ? [
+                      !going
+                          ? `Couldn’t check who has “${title}”.`
+                          : who
+                            ? `${who} can’t open “${title}” any more.`
+                            : `“${title}” goes to Recently deleted.`,
+                      copy,
+                      "You can restore the document for 30 days.",
+                      lost && `${lost} don’t come back.`,
+                  ]
+                : [`Deleting “${title}” cannot be undone.`, copy]
+        )
+            .filter(Boolean)
+            .join(" ");
+    };
+    const unsaid = () => pageAt(path).unsaid?.() ?? unsentDrafts(account, path).map(({ words }) => words);
+    /** Whether anything is unsaved, here or in another tab, that the reader hasn't been told of. */
+    const more = () => unsaid().some((words) => !told.includes(words));
     useEffect(() => () => void (looking.current = undefined), []);
     useLayoutEffect(() => {
+        looking.current = undefined;
+        setStep(undefined);
         setStale(false);
-        setStopped(false);
+        setStopped(undefined);
         want(undefined);
         setState(undefined);
     }, [id]);
-    const ask = useEffectEvent(async () => {
-        if (!kept) return setState("confirm");
-        const mine = (looking.current = {});
-        // Most answers are here before a window that says so could be read.
-        const slow = setTimeout(() => looking.current === mine && setState("checking"), 400);
-        setChecking(true);
-        const found = await shareApi(account)<Going>(path + "/deletion").catch(() => undefined);
-        clearTimeout(slow);
-        if (looking.current !== mine) return;
-        looking.current = undefined;
-        setChecking(false);
-        setGoing(found);
-        setState(found?.google === "shared" ? "google" : "confirm");
-    });
-    const start = useEffectEvent(async () => {
-        const { settle } = pageAt(path);
-        setAnyway(false);
-        if (!settle) {
-            // No page to type in, or not yet: words from an earlier one may wait on this device.
-            if (unsentDrafts(account, path).length) return setState("unsaved");
-            return ask();
-        }
-        setChecking(true);
-        const saved = await settle();
-        setChecking(false);
-        if (saved !== undefined) return want(saved);
-        setState(pageAt(path).save === "asked" ? "open" : "unsaved");
-    });
-    useLayoutEffect(() => {
-        pending.current = undefined;
-        if (looking.current) setChecking(false);
-        looking.current = undefined;
-        if (asked) return void start();
-        // Words that got saved after all are no reason to take the question away.
-        setState((now) => (now === "unsaved" || now === "open" ? now : undefined));
-    }, [asked, id, version]);
-    useEffect(() => {
-        if (wanted === undefined || version === undefined || version < wanted) return;
-        want(undefined);
-        void ask();
-    }, [wanted, version]);
-    const done = () => {
-        setState(undefined);
-        closed?.();
-    };
-    const run = useEffectEvent(async () => {
-        if (!doc) return;
+    const send = useEffectEvent(async (doc: T) => {
         pending.current = doc;
         setState("pending");
         try {
             const result = await remove(doc);
-            // Nothing of it is worth keeping on this device either.
-            if (!result) forget?.();
+            // Nothing of it is worth keeping on this device either, but for words the reader never heard of.
+            if (!result && !more()) forget?.();
             if (pending.current !== doc) return;
-            if (result === "stop") return setState(kept ? "google" : "failed");
+            if (result === "stop") return setState(features?.googleDocsEnabled ? "google" : "failed");
             if (result !== "stale") return done();
-            setStale(true);
             // Asked from a list, there is no page to say it on.
+            if (asked) setAgain(true);
+            else setStale(true);
             setState(asked ? "confirm" : undefined);
             button.current?.focus({ preventScroll: true });
         } catch {
             if (pending.current === doc) setState("failed");
         }
     });
-    const saving = checking || wanted !== undefined;
-    const busy = state === "pending" || (checking && state !== "checking");
+    /**
+     * Asks the journal what goes with it, and then the reader. What they have `agreed` to goes at once, if that is
+     * still what they read. `live`: only to keep an open question true.
+     */
+    const look = useEffectEvent(async (mine: object, agreed?: T, live?: boolean): Promise<void> => {
+        if (!live) setStep("looking");
+        const found = kept ? await shareApi(account)<Going>(path + "/deletion").catch(() => undefined) : undefined;
+        if (looking.current !== mine) return;
+        looking.current = undefined;
+        if (live && !found) return;
+        setStep(undefined);
+        if (!live && more()) return start(agreed);
+        const same = question(found) === question(going);
+        setGoing(found);
+        if (found?.google === "shared") return setState("google");
+        if (agreed && same) return send(agreed);
+        if ((agreed || live) && !same) setAgain(true);
+        setState("confirm");
+    });
+    const begin = () => {
+        const mine: { saving?: boolean } = (looking.current = {});
+        setAgain(false);
+        // Most answers are here before a window that says so could be read.
+        setTimeout(() => looking.current === mine && setState("checking"), 400);
+        return mine;
+    };
+    const start = useEffectEvent(async (agreed?: T): Promise<void> => {
+        const mine = begin();
+        if (!agreed || more()) {
+            mine.saving = true;
+            setStep("saving");
+            const { settle } = pageAt(path);
+            // With no page to type in, or not yet, words from an earlier one may wait on this device.
+            const saved = settle ? await settle() : 0;
+            if (looking.current !== mine) return;
+            if (agreed) setAgain(true);
+            const left = unsaid();
+            tell(left);
+            if (saved === undefined || left.length) {
+                looking.current = undefined;
+                setStep(undefined);
+                return setState(pageAt(path).save === "asked" ? "open" : "unsaved");
+            }
+            if (saved > version!) refresh?.();
+            return want(saved);
+        }
+        return look(mine, agreed);
+    });
+    const moved = useEffectEvent(() => {
+        pending.current = undefined;
+        // That is the version it waits for, or one on the way to it.
+        if (looking.current?.saving) return;
+        if (asked || looking.current) {
+            void start();
+            return setAgain(state === "confirm");
+        }
+        // Words that got saved after all are no reason to take the question away.
+        setState((now) => (now === "unsaved" || now === "open" ? now : undefined));
+    });
+    useLayoutEffect(moved, [asked, id, version]);
+    useEffect(() => {
+        if (wanted === undefined || version === undefined || version < wanted || !looking.current) return;
+        want(undefined);
+        looking.current.saving = false;
+        void look(looking.current);
+    }, [wanted, version]);
+    const recheck = useEffectEvent(() => {
+        if (!looking.current) void look((looking.current = {}), undefined, true);
+    });
+    useEffect(() => {
+        if (state !== "confirm" || !kept || !client) return;
+        return watchSharing(client, account, recheck, () => undefined);
+    }, [state, kept, client, account]);
+    const done = () => {
+        setState(undefined);
+        closed?.();
+    };
+    const busy = state === "pending" || (!!step && state !== "checking");
     const cancel = () => {
         want(undefined);
-        if (looking.current) setChecking(false);
+        setStep(undefined);
         looking.current = undefined;
         done();
     };
-    // The reader's own title, which may be one of the words that are not saved.
-    const title = name?.() || doc?.title;
     const warned = state === "unsaved" || state === "open";
-    const who = going?.people.map(({ name }) => name).join(" and ");
-    // Where the journal didn't say, it is said of every document.
-    const lost = going
-        ? [going.comments > 0 && "Comments", going.open_suggestions > 0 && "Suggestions"].filter(Boolean).join(" and ")
-        : "Sharing and comments";
-    const question = !kept
-        ? `Deleting “${title}” cannot be undone.`
-        : [
-              who ? `${who} can’t open “${title}” any more.` : `“${title}” goes to Recently deleted.`,
-              stopped && "The Google copy stays in your Google Drive.",
-              "You can restore the document for 30 days.",
-              lost && `${lost.replace("and S", "and s")} don’t come back.`,
-          ]
-              .filter(Boolean)
-              .join(" ");
     return {
         open: !!state,
         button: (
@@ -225,7 +283,7 @@ export function useDeletion<T extends Deletable>(
                 className="mn_DocsAction"
                 type="button"
                 aria-label="Delete document"
-                disabled={saving}
+                disabled={!!step}
                 onClick={() => void start()}
             >
                 Delete
@@ -238,9 +296,9 @@ export function useDeletion<T extends Deletable>(
                     account={account}
                     doc={{ id: doc.id, title: title! }}
                     close={cancel}
-                    stopped={() => {
-                        setStopped(true);
-                        void ask();
+                    stopped={(copy) => {
+                        setStopped(copy);
+                        void look((looking.current = {}));
                     }}
                 />
             ) : (
@@ -262,10 +320,7 @@ export function useDeletion<T extends Deletable>(
                                         <PillButton
                                             className="mn_PillButton_danger"
                                             disabled={busy}
-                                            onClick={() => {
-                                                setAnyway(true);
-                                                void ask();
-                                            }}
+                                            onClick={() => void look(begin())}
                                         >
                                             Delete anyway
                                         </PillButton>
@@ -279,7 +334,7 @@ export function useDeletion<T extends Deletable>(
                                     <PillButton
                                         className="mn_PillButton_danger"
                                         disabled={busy || state === "checking"}
-                                        onClick={() => void run()}
+                                        onClick={() => void start(doc)}
                                     >
                                         {state === "failed"
                                             ? "Retry"
@@ -299,11 +354,13 @@ export function useDeletion<T extends Deletable>(
                                 : state === "open"
                                   ? `You haven’t chosen between two versions in “${title}” yet.`
                                   : state === "checking"
-                                    ? `Checking who has “${title}”…`
-                                    : question}
-                            {!warned && anyway && " Your last words in it aren’t saved."}
+                                    ? step === "saving"
+                                        ? `Saving your last words in “${title}”…`
+                                        : `Checking who has “${title}”…`
+                                    : question(going)}
+                            {!warned && told.length > 0 && " Your last words in it aren’t saved."}
                         </p>
-                        {stale && asked && state === "confirm" && <p role="alert">The document changed just now.</p>}
+                        {again && <p role="alert">This changed just now.</p>}
                         {state === "failed" && <p role="alert">Couldn’t delete this document.</p>}
                     </Sheet>
                 )

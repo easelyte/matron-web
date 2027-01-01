@@ -23,7 +23,7 @@ import { dayLabel } from "../../../sidebar-groups";
 import type { DocsRow, DocsTab } from "./model";
 import { PlaceIcon } from "./PlaceIcon";
 import { RowMenu, type OpenMenu, useRowPress } from "./RowMenu";
-import { DocsTable } from "./DocsTable";
+import { DocsTable, type Sorted } from "./DocsTable";
 import "./docs-page.pcss";
 
 const LIST_DEFAULT = 435;
@@ -35,6 +35,21 @@ const EMPTY: Record<DocsTab, string> = {
     "with-you": "Nobody has shared a document with you yet",
     "by-you": "You haven't shared a document yet",
 };
+
+/** What stands in a list's place, or above it. */
+export const ListNote = ({ text, retry }: { text: string; retry?: () => void }): React.ReactElement => (
+    <p className="mj_ConversationListEmpty" role="status">
+        {text}
+        {retry && (
+            <>
+                {" "}
+                <button type="button" className="mj_RetryButton" onClick={retry}>
+                    Retry
+                </button>
+            </>
+        )}
+    </p>
+);
 
 export function DocsScreen({
     rows,
@@ -115,7 +130,8 @@ export function DocsScreen({
     }, [reading, away]);
 
     const [menu, setMenu] = useState<OpenMenu>();
-    const press = useRowPress(setMenu);
+    const press = useRowPress(menu, setMenu);
+    const [sorted, sort] = useState<Sorted>({ by: "changed", down: true });
     // Nothing open on a wide window: the list has the whole page, as a table.
     const table = stacked === false && (!reading || !!trash);
     const count = (of: DocsTab): number | null => (status ? null : rows.filter((row) => row.tab === of).length || null);
@@ -181,31 +197,13 @@ export function DocsScreen({
                         />
                     )}
                     <div className="mj_ConversationList">
-                        {notice && (
-                            <p className="mj_ConversationListEmpty" role="status">
-                                {notice.text}{" "}
-                                {notice.retry && (
-                                    <button type="button" className="mj_RetryButton" onClick={notice.retry}>
-                                        Retry
-                                    </button>
-                                )}
-                            </p>
-                        )}
+                        {notice && <ListNote {...notice} />}
                         {status ? (
-                            <p className="mj_ConversationListEmpty" role="status">
-                                {status.text}{" "}
-                                {status.retry && (
-                                    <button type="button" className="mj_RetryButton" onClick={status.retry}>
-                                        Retry
-                                    </button>
-                                )}
-                            </p>
+                            <ListNote {...status} />
                         ) : shown.length === 0 ? (
-                            <p className="mj_ConversationListEmpty" role="status">
-                                {wanted ? "No documents match" : EMPTY[tab]}
-                            </p>
+                            <ListNote text={wanted ? "No documents match" : EMPTY[tab]} />
                         ) : table ? (
-                            <DocsTable rows={shown} press={press} onOpen={open} />
+                            <DocsTable rows={shown} sorted={sorted} sort={sort} press={press} onOpen={open} />
                         ) : (
                             days.map(({ label, rows }) => (
                                 <section key={label} className="mj_ConversationListGroup" aria-label={label}>

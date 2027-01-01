@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useEffectEvent, useState } from "react";
 
 import type { MatronJournalClient } from "../../../client";
 import type { ClientState, Session } from "../../../types";
@@ -50,12 +50,18 @@ export default function DocsMount({
     const list = useOwnDocuments(client, listed ? account : undefined);
     const received = useShareList(client, listed && sharing ? account : undefined, "shares");
     const cached = account && known.get(account);
-    const own = list.state.value?.rows ?? cached?.own;
+    /** What left a list here, by the answer that still had it. It is out of it at once, before that is read again. */
+    const [left, setLeft] = useState<ReadonlyMap<string, unknown>>(new Map());
+    const leave = (list: unknown, id: string): void => setLeft((now) => new Map(now).set(id, list));
+    const stays = (list: unknown, id: string): boolean => !left.has(id) || left.get(id) !== list;
+    const own = (list.state.value?.rows ?? cached?.own)?.filter(({ doc_id }) => stays(list.state.value, doc_id));
     const kept = state.features?.docs_deleted_v1 === true;
     const bin = useDeletedDocuments(client, listed && kept ? account : undefined);
     const now = useMinuteClock();
     const deleted = kept
-        ? (bin.state.value?.docs ?? cached?.deleted)?.filter(({ expires_at }) => expires_at > now)
+        ? (bin.state.value?.docs ?? cached?.deleted)?.filter(
+              ({ id, expires_at }) => expires_at > now && stays(bin.state.value, id),
+          )
         : undefined;
     const shares = sharing
         ? (received.rows ? [...received.rows.values()] : cached?.shares)?.filter(
@@ -66,9 +72,6 @@ export default function DocsMount({
         if (account) known.set(account, { own, shares, deleted });
     });
 
-    /** What left a list here. It is out of it at once, before the list is read again. */
-    const [left, leave] = useState<{ id: string; list: unknown }>();
-    const hidden = (list: unknown, id: string): boolean => left?.list === list && left?.id === id;
     const creating = useShareWrites()();
     const [typing, setTyping] = useState<string>();
     useEffect(() => {
@@ -110,7 +113,7 @@ export default function DocsMount({
     const stale = list.state.stale || received.state.stale;
     /** The row whose deletion is being asked about. */
     const [asked, ask] = useState<string>();
-    const rows = docsRows(own?.filter(({ doc_id }) => !hidden(list.state.value, doc_id)) ?? [], shares ?? [], now, {
+    const rows = docsRows(own ?? [], shares ?? [], now, {
         chatName: (id) => state.conversations.find((chat) => chat.id === id)?.title,
         chat: (id) => leavePages(() => void client.selectConversation(id)),
         mission: (num) => leavePages(() => client.openTrackerMission(num)),
@@ -119,11 +122,17 @@ export default function DocsMount({
     const row = open && rows.find(({ doc }) => doc.id === open.id && doc.shared === open.shared);
     // As the list has it now, which may be newer than when its menu opened.
     const asking = rows.find(({ key }) => key === asked);
-    if (!listed) return null;
     const showList = (): void => client.openTrackerView({ view: "docs" });
     const close = (): void => (closeTo ? closeTo(showList) : showList());
+    const gone = trash && listed && !kept;
+    const leaveTrash = useEffectEvent(close);
+    useEffect(() => {
+        // The journal came back without Recently deleted.
+        if (gone) leaveTrash();
+    }, [gone]);
+    if (!listed) return null;
     const removed = (id: string): void => {
-        leave({ id, list: list.state.value });
+        leave(list.state.value, id);
         list.restart();
         bin.restart();
     };
@@ -138,7 +147,7 @@ export default function DocsMount({
                     trash && kept && account
                         ? (stacked) => (
                               <DeletedDocs
-                                  docs={deleted?.filter(({ id }) => !hidden(bin.state.value, id))}
+                                  docs={deleted}
                                   failed={!!(bin.state.failed || bin.state.ended || bin.state.stale)}
                                   now={now}
                                   stacked={stacked}
@@ -150,7 +159,7 @@ export default function DocsMount({
                                       })
                                   }
                                   restored={(id) => {
-                                      leave({ id, list: bin.state.value });
+                                      leave(bin.state.value, id);
                                       bin.restart();
                                       list.restart();
                                   }}

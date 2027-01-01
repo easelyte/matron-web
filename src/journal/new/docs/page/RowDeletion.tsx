@@ -43,6 +43,6 @@ export function RowDeletion({
         },
         client,
         account,
-        { asked: true, closed: close },
+        { asked: true, closed: close, refresh: changed },
     ).sheet;
 }
