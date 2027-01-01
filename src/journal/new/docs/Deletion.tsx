@@ -7,7 +7,9 @@ Please see LICENSE files in the repository root for full details.
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PillButton, Sheet } from "../primitives/primitives";
+import type { Session } from "../../types";
 import { docPath } from "./doc-request";
+import { unsentDrafts } from "./edit-drafts";
 import { pageAt, usePage } from "./editor/save-state";
 
 interface Deletable {
@@ -21,6 +23,7 @@ export function useDeletion<T extends Deletable>(
     doc: T | undefined,
     /** `stale` where it has changed since the reader looked at it. */
     remove: (doc: T) => Promise<"stale" | void>,
+    account: Session,
     /** Asks at once. */
     asked = false,
     /** What the question says goes with it, and what stays. */
@@ -64,6 +67,8 @@ export function useDeletion<T extends Deletable>(
     const start = async () => {
         const { settle } = pageAt(path);
         if (!settle) {
+            // No page to type in, or not yet: words from an earlier one may wait on this device.
+            if (unsentDrafts(account, path).length) return setState("unsaved");
             setAnyway(false);
             return setState("confirm");
         }

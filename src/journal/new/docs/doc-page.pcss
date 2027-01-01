@@ -240,7 +240,8 @@ Please see LICENSE files in the repository root for full details.
         column-gap: var(--matron-space-1);
     }
 
-    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_bar:not(:has(> .mn_DocBar)) > :first-child {
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_bar:not([data-tools]) > .mn_DocsVersion,
+    [data-look="new"].mn_DocShare_page:has(.mn_DocPage) .mn_DocShare_bar:not([data-tools]) > span:first-child {
         display: block;
         flex: 1 1 var(--matron-width-rail-tile);
         min-width: 0;

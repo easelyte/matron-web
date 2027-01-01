@@ -326,6 +326,30 @@ it("gives out the last words where the document was deleted before it closed", a
     expect(localStorage.getItem(store)).toBeNull();
 });
 
+it("takes only what it gave out off the device, and gives out all there is", async () => {
+    const copy = jest.fn(async (_: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    const add = (id: string, markdown: string) => {
+        const all = JSON.parse(localStorage.getItem(store)!);
+        all.drafts["/docs/plan"][id] = { at: Date.now(), base: 3, from: plan, markdown };
+        localStorage.setItem(store, JSON.stringify(all));
+    };
+    await open({ shareId: null, docId: "plan" });
+    await put("Summer: ");
+    await act(async () => new Promise((done) => setTimeout(done, 600)));
+    add("earlier", "Words of an earlier page");
+    failure = new JournalApiError("", 404, "not_found");
+    await act(async () => root.render(null));
+    await settle();
+    add("other", "Words of another window");
+    await act(async () => button("Copy")!.click());
+    await settle();
+    expect(copy.mock.lastCall![0]).toContain("Summer: Doors");
+    expect(copy.mock.lastCall![0]).toContain("Words of an earlier page");
+    expect(copy.mock.lastCall![0]).not.toContain("another window");
+    expect(Object.keys(JSON.parse(localStorage.getItem(store)!).drafts["/docs/plan"])).toEqual(["other"]);
+});
+
 it("drops the words when the owner stops sharing", async () => {
     await open();
     await put("Summer: ");

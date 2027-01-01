@@ -240,6 +240,6 @@ it("says in plain words why the journal won't agree", async () => {
     h.before = (_, path) =>
         path.endsWith("/agree") ? { status: 409, body: { error: "suggestions_pending" } } : undefined;
     await press("Mark as agreed");
-    expect(h.dialog()).toContain("suggestions in Google Docs first");
+    expect(h.dialog()).toContain("Accept or reject them there first");
     expect(h.dialog()).not.toContain("suggestions_pending");
 });

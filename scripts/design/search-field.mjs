@@ -164,7 +164,7 @@ const FIELDS = {
         params: "screen=chats&docs-share=received-card",
         go: async (page) => {
             await page.getByRole("button", { name: "Alex commented on Packing plan" }).click();
-            await page.getByRole("button", { name: "Ask your agent", exact: true }).click();
+            await page.getByRole("button", { name: "Ask Claude", exact: true }).click();
         },
         box: ".mn_DocShare_picker .mn_SearchCapsule_box",
     },

@@ -115,6 +115,8 @@ export interface GooglePoint {
     can_use: boolean;
     /** It held characters nobody can see. They are gone from the words here. */
     hidden_removed?: boolean;
+    /** Its words may hold suggestions nobody accepted in Google. Such an edit can't be used as it is. */
+    may_include_suggestions?: boolean;
     google_url?: string | null;
     thread_id: string | null;
 }

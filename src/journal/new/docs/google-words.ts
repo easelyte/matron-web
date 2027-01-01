@@ -30,7 +30,9 @@ const problems: Record<string, Problem> = {
     },
     stale_version: { text: "The draft changed. Look at the latest version first." },
     busy: { text: "A Google change is already in progress. Check again in a moment." },
-    suggestions_pending: { text: "Accept or reject the suggestions in Google Docs first." },
+    suggestions_pending: {
+        text: "Someone’s suggestions are still open in Google. Accept or reject them there first.",
+    },
     feedback_too_large: { text: "There’s too much feedback to show here. Open the Google Doc to read it." },
     unsafe_update: {
         text: "Matron can’t update this link safely. Review in Google Docs or start a new copy.",

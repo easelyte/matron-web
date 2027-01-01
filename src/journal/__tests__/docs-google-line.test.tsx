@@ -330,8 +330,8 @@ it("keeps a way back to feedback that was looked at", async () => {
 });
 
 it.each([
-    ["suggestion", false, "Accept or reject the suggestions in Google Docs first."],
-    ["suggestion", true, "Accept or reject the suggestions in Google Docs first."],
+    ["suggestion", false, "Someone’s suggestions are still open in Google. Accept or reject them there first."],
+    ["suggestion", true, "Someone’s suggestions are still open in Google. Accept or reject them there first."],
     ["edit", false, "The Google Doc isn’t the same as your text. Send it first."],
     ["edit", true, "Use or leave the edits first."],
 ] as const)("says why a version with an open %s can't be agreed yet (older journal: %s)", async (kind, plain, why) => {
@@ -409,7 +409,7 @@ it.each([
     ["feedback_too_large", "There’s too much feedback to check here."],
     ["send_again_first", "Send the document once more first."],
     ["changed_since", "The Google Doc isn’t the same as your text. Send it first."],
-    ["suggestions_pending", "Accept or reject the suggestions in Google Docs first."],
+    ["suggestions_pending", "Someone’s suggestions are still open in Google. Accept or reject them there first."],
 ])("says why the journal won't take an agreement: %s", async (code, why) => {
     await h.open({ version: 2, sent: 2 });
     h.before = (method, path) => {

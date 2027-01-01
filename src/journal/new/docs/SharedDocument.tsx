@@ -29,7 +29,7 @@ import { DocSharePicker } from "./deferred-picker";
 import { DocumentEditor } from "./DocumentEditor";
 import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
-import { dropEditDrafts, hasEditDraft, unsentWords } from "./edit-drafts";
+import { dropEditDrafts, hasEditDraft, unsentDrafts, unsentWords } from "./edit-drafts";
 import type { PageEdit } from "./editor/EditorPage";
 import { SaveLine } from "./editor/SaveLine";
 import { leavePages, usePage } from "./editor/save-state";
@@ -180,7 +180,7 @@ export default function SharedDocument({
     useLayoutEffect(() => {
         if (view.state.ended) setMessage("");
     }, [view.state.ended]);
-    const title = authorized && value ? value.title : "Shared document";
+    const title = authorized && value ? value.title : docId ? "Document" : "Shared document";
     const shown = useRef(false);
     useLayoutEffect(() => {
         shown.current = true;
@@ -216,6 +216,7 @@ export default function SharedDocument({
             }
             onDeleted?.();
         },
+        account,
         false,
         {
             sharedWith: value && "share" in value ? value.share?.recipient_label : undefined,
@@ -226,7 +227,7 @@ export default function SharedDocument({
     const editPath = docId ? docPath(docId) : path;
     const { save, flush } = usePage(editPath);
     // Deleted elsewhere: what was typed here and not saved has no other way out.
-    const unsaid = docId && view.state.ended ? unsentWords(account, editPath) : "";
+    const unsaid = docId && view.state.ended ? unsentDrafts(account, editPath) : [];
     const [, dropped] = useReducer((count: number) => count + 1, 0);
     const feedback = useFeedback();
     const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
@@ -338,20 +339,22 @@ export default function SharedDocument({
                             ? "This document is no longer available."
                             : "This document is no longer shared with you."}
                     </p>
-                    {unsaid && (
+                    {!!unsaid.length && (
                         <p className="mn_DocsLoading" role="alert">
                             Your last words in it weren’t saved.{" "}
                             <button
                                 type="button"
                                 className="mn_DocsAction"
-                                onClick={() => void copyText(unsaid).then((copyOk) => feedback?.({ copyOk }))}
+                                onClick={() =>
+                                    void copyText(unsentWords(unsaid)).then((copyOk) => feedback?.({ copyOk }))
+                                }
                             >
                                 Copy
                             </button>{" "}
                             <button
                                 type="button"
                                 className="mn_DocsAction"
-                                onClick={() => void dropEditDrafts(client, account, editPath).then(dropped)}
+                                onClick={() => void dropEditDrafts(client, account, editPath, unsaid).then(dropped)}
                             >
                                 Discard
                             </button>

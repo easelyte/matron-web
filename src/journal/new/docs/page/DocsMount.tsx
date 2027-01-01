@@ -192,8 +192,9 @@ export default function DocsMount({
                         : undefined
                 }
             />
-            {asked?.own && (
+            {asked?.own && account && (
                 <RowDeletion
+                    account={account}
                     key={asked.key}
                     doc={asked.own}
                     close={() => ask(undefined)}
