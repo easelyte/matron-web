@@ -92,6 +92,8 @@ jobs:
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
             - run: pnpm design:phone-usage-sheet
+            # Every search field looks the same, and the Search page's filter chips fade where they clip.
+            - run: pnpm design:search-field
             - run: pnpm design:status-sheet-head
             - run: pnpm design:usage-tap
             - run: pnpm design:file-cards
@@ -189,6 +191,9 @@ jobs:
             - run: pnpm design:chat-row-missions --strict
             - run: pnpm design:sidebar-subagents --strict
             - run: pnpm design:chat-row-status --strict
+            # A long chat list draws only the rows near the screen, with no gap while it scrolls, in
+            # Chromium and WebKit.
+            - run: pnpm design:chat-list-window --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict
@@ -249,6 +254,8 @@ jobs:
             - run: pnpm design:mission-track --strict
             - run: pnpm design:project-page --strict
             - run: pnpm design:header-baselines --strict
+            # A project's emoji and colour, a chat's name and icon: measured against the same screens bare.
+            - run: pnpm design:names-and-icons
             - run: pnpm design:sharing --strict
             - run: pnpm design:share-sheet
             # The production build: the manifest makes the app installable (Chrome's own verdict plus

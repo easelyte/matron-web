@@ -363,6 +363,14 @@ export function PinDialog(props: PinDialogProps): React.ReactElement {
     return <Dialog {...props} />;
 }
 
+export const NameIconSheet = deferred<ComponentProps<typeof import("./new/chats/NameIconSheet").NameIconSheet>>(
+    () => import("./new/chats/NameIconSheet").then((module) => module.NameIconSheet),
+    (props, failed, retry) => (
+        <NewSheetFrame label="Name and icon" failed={failed} retry={retry} onClose={props.onClose} />
+    ),
+    false,
+);
+
 type GoToNumberDialogProps = Pick<ComponentProps<typeof import("./GoToNumberDialog").GoToNumberDialog>, "client">;
 
 const CurrentGoToNumberDialog = legacyShell

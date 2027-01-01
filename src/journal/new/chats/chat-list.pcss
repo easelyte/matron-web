@@ -51,38 +51,15 @@ Please see LICENSE files in the repository root for full details.
         var(--matron-space-panel-gutter);
 }
 
+/* The field's size and surface are the one search field's (primitives.pcss). */
 [data-look="new"] .mj_ConversationSearch_field {
-    gap: var(--matron-space-4);
-    height: var(--matron-height-field);
-    padding: 0 var(--matron-space-6);
-    border: 0;
-    border-radius: var(--matron-radius-field);
-    background: var(--matron-surface-sunken);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mj_ConversationSearch_field:focus-within,
 [data-look="new"] .mj_ConversationSearch_field:has(.mj_SearchField_input:focus-visible) {
-    background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-focus) var(--matron-accent-fill);
     outline: none;
-}
-
-[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_icon {
-    width: var(--matron-size-glyph-search);
-    height: var(--matron-size-glyph-search);
-    margin-left: 0;
-    color: var(--matron-text-tertiary);
-}
-
-[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input {
-    padding: 0 var(--matron-space-1);
-    color: var(--matron-text-primary);
-}
-
-[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input::placeholder {
-    color: var(--matron-text-tertiary);
 }
 
 /* ---------- Tabs: All, Needs you, Rooms, Archived ---------- */
@@ -228,6 +205,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* ---------- Row ---------- */
+
+/* A windowed list measures the rows it draws, so a drawn row past the edge must have its real
+   height, not the placeholder content-visibility gives it. The containment that came with it stays. */
+[data-look="new"] .mn_ChatListWindow > .mj_ConversationListItem_wrapper {
+    content-visibility: visible;
+    contain: layout style paint;
+}
 
 /* Share the horizontal tracks with the sibling control, so the text and the side
    can occupy their usual columns even when the count sits on the last line.

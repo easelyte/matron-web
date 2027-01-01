@@ -243,6 +243,25 @@ export const GALLERY: GalleryEntry[] = [
         ],
     },
     {
+        id: "confirm-head",
+        title: "Confirmation head",
+        states: [
+            {
+                id: "default",
+                title: "Title on the sunken fill",
+                render: () => (
+                    <div className="mn_Sheet_confirm" data-look="new">
+                        <div className="mn_Sheet">
+                            <div className="mn_Sheet_header">
+                                <h2 className="mn_Sheet_title">Remove this pin?</h2>
+                            </div>
+                        </div>
+                    </div>
+                ),
+            },
+        ],
+    },
+    {
         id: "glass",
         title: "Glass",
         states: [

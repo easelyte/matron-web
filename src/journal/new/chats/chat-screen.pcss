@@ -124,6 +124,11 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-size-glyph);
 }
 
+/* A phone shows the chat's own icon before its title, not in a circle. */
+[data-look="new"] .mj_ChatHeader:not(.mj_SubChatHeader) .mj_HeaderTitleGlyph {
+    margin-inline-end: var(--matron-space-3);
+}
+
 /* The text block: the title (and the mission chip beside it) over the meta line, 4px apart, as
    tall as the 36px avatar. */
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleCluster {
@@ -1787,9 +1792,6 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     height: var(--matron-height-button);
     padding: 0 var(--matron-space-compact-inline);
-    border-radius: var(--matron-radius-inset);
-    background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--matron-height-button);
@@ -1878,19 +1880,27 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_FindInChat_glyph {
-        display: none;
+        position: relative;
+        z-index: 1;
+        flex: none;
+        width: var(--matron-size-glyph-search);
+        height: var(--matron-size-glyph-search);
+        margin: 0 calc(-1 * (var(--matron-space-6) + var(--matron-size-glyph-search) + var(--matron-space-4))) 0
+            var(--matron-space-6);
+        color: var(--matron-text-tertiary);
+        pointer-events: none;
     }
 
     [data-look="new"] .mj_FindInChat_input {
         height: var(--matron-height-glass);
-        padding: 0 var(--matron-space-6);
-        border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow:
-            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
-            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 var(--matron-glass-glow) var(--matron-glass-rim-glow);
-        backdrop-filter: blur(var(--matron-glass-compact-blur)) saturate(var(--matron-glass-saturation-ratio));
+        padding: 0 var(--matron-space-6) 0
+            calc(var(--matron-space-6) + var(--matron-size-glyph-search) + var(--matron-space-4));
+    }
+
+    /* Still announced while empty, but it leaves its room to the field. */
+    [data-look="new"] .mj_FindInChat_position:empty {
+        min-width: 0;
+        margin-left: calc(-1 * var(--matron-space-4));
     }
 
     [data-look="new"] .mj_FindInChat_button {

@@ -27,12 +27,12 @@ const unknown = { state: "claimed" as const, error: { code: "outcome_unknown", r
 
 it.each([
     ["the same version", { version: 2, sent: 2 }, /^Maya has the latest version$/, "Copy link"],
-    ["a newer draft", { version: 4, sent: 2 }, /^Your text \d.*M, Maya’s copy \w+ \d+$/, "Send"],
+    ["a newer draft", { version: 4, sent: 2 }, /^Your text \d.*M, Maya’s copy \w+ \d+(, \d{4})?$/, "Send"],
     ["feedback", { version: 2, sent: 2, feedback: true }, /^Maya: 2 comments, 1 edit$/, "Review"],
     [
         "feedback and a newer draft",
         { version: 4, sent: 2, feedback: true },
-        /^Maya replied, look at that firstYour text \d.*M, Maya’s copy \w+ \d+$/,
+        /^Maya replied, look at that firstYour text \d.*M, Maya’s copy \w+ \d+(, \d{4})?$/,
         "Review",
     ],
     ["an agreed version", { version: 4, sent: 4, agreed: true }, /^Agreed \d.*M · PDF saved$/, "Start a new draft"],

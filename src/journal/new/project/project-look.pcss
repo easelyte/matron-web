@@ -1,0 +1,67 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_ProjectLook {
+    min-width: 0;
+    margin: var(--matron-space-6) 0 0;
+    padding: 0;
+    border: 0;
+}
+
+[data-look="new"] .mn_ProjectLook > legend {
+    margin-block-end: var(--matron-space-2);
+    padding: 0;
+}
+
+[data-look="new"] .mn_ProjectLook .mn_PinPicker_tools {
+    flex-wrap: wrap;
+    gap: var(--matron-space-2);
+}
+
+/* The swatches wrap in one flow with the emoji button. */
+[data-look="new"] .mn_Swatches {
+    display: contents;
+}
+
+[data-look="new"] .mn_Swatch {
+    position: relative;
+    display: grid;
+    box-sizing: border-box;
+    place-items: center;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-row);
+    background: var(--mn-pending-project-tint, var(--matron-surface-sunken));
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-page);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Swatch > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+}
+
+[data-look="new"] .mn_Swatch > svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+}
+
+[data-look="new"] .mn_Swatch:has(:checked) {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_Swatch:has(:focus-visible) {
+    border-color: var(--matron-accent-fill);
+}

@@ -93,6 +93,9 @@ const geometrySizes = [
         '[data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph',
         "var(--matron-size-glyph-medium)",
     ],
+    // A project's emoji is its picture: it fills the tile.
+    ["projects/projects.pcss", '[data-look="new"] .mn_PxArt_emoji', "calc(var(--matron-type-page) * 2)"],
+    ["projects/projects.pcss", '[data-look="new"] .mn_PxRow .mn_PxArt_emoji', "calc(var(--matron-type-bar) * 2)"],
     ["shell/shell.pcss", '[data-shell="new"] .mn_RailPin_avatar.em', "var(--matron-size-pin-emoji)"],
 ];
 // Fixed control/badge boxes, plus the browser placeholder, the quiet link chip and list marker
@@ -135,6 +138,7 @@ const geometryLines = [
     ],
     ["for-you/for-you.pcss", '[data-look="new"] .mn_FyHeader_title', "var(--matron-height-glass)"],
     ["for-you/for-you.pcss", '[data-look="new"] .mn_FyRow_time', "var(--matron-height-meta)"],
+    ["projects/projects.pcss", '[data-look="new"] .mn_PxArt_emoji', "1"],
     ["sharing/sharing.pcss", '[data-look="new"] .mn_SharingNeed', "var(--matron-height-badge)"],
     [
         "shell/shell-phone.pcss",

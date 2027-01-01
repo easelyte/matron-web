@@ -30,6 +30,7 @@ pnpm design:icons         # every mapped icon on the new look's screens vs the p
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:type-roles     # text sizes per screen and sheet vs the type roles, phone and desktop (report-only)
 pnpm design:settings-sizes # every Settings group: one size per kind of control, one for explaining text, one edge
+pnpm design:chat-list-window # a long chat list draws only the rows near the screen, with no gap while it scrolls
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
 
