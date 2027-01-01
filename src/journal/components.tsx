@@ -3149,6 +3149,7 @@ export function HeaderShell({
     hideControlsWhenCompact = false,
     collapse,
     avatar,
+    fitted = false,
     elementRef,
 }: {
     /** The new look's meter columns: the trigger of the usage details (`usagePanel`). */
@@ -3181,6 +3182,8 @@ export function HeaderShell({
     collapse: { usageCollapsed: boolean; titleCollapsed: boolean };
     /** The new Chats look's avatar before the title; absent in the current look. */
     avatar?: React.ReactNode;
+    /** The row holds fit items (`data-header-item`), so its controls keep their size. */
+    fitted?: boolean;
     elementRef?: React.RefObject<HTMLElement | null>;
 }): React.ReactElement {
     const { usageCollapsed, titleCollapsed } = collapse;
@@ -3217,7 +3220,12 @@ export function HeaderShell({
     const controls = titleCollapsed && hideControlsWhenCompact ? null : rightControls;
 
     return (
-        <header ref={headerRef} className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`} tabIndex={-1}>
+        <header
+            ref={headerRef}
+            className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`}
+            data-fitted={fitted ? "" : undefined}
+            tabIndex={-1}
+        >
             {mode === "parent" && <ShellHistoryArrows at="coordinator" />}
             {onBack && (
                 <DetailBack className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
@@ -4906,6 +4914,8 @@ function SessionChatHeader({
         <HeaderShell
             mode="parent"
             elementRef={headerRef}
+            // A regular chat's phone row has one fit item, Docs; every other row always has some.
+            fitted={!!skin && (!regularPhone || (!docsFolded && !!headerDocs?.documents.length))}
             onBack={
                 onDocumentBack ??
                 (rootPage ? undefined : backToProject ? shellNavigation.back : () => client.clearSelection())
