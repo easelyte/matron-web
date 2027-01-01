@@ -12,9 +12,9 @@ import { Sheet } from "../primitives/primitives";
 import { dayName, oneLine, whoHas, withWhom, type GoogleFile, type OlderFile } from "./google-api";
 import { personName } from "./google-names";
 import { useAllSeen, useFeedback, useVersions, useVersionTime } from "./google-feedback";
-import { tapBusy, tapHeld, type GoogleStore, type OwnTap } from "./google-store";
+import { tapHeld, type GoogleStore, type OwnTap } from "./google-store";
 import { Confirm, ProblemNote, TextAction, type Fixes } from "./google-ui";
-import { checkProblem, textTime } from "./google-words";
+import { checkProblem, textTime, tapProblem } from "./google-words";
 import { saveFile } from "./save-file";
 
 /** Sends what a window asked about, which closes once the journal has it and says why if it hasn't. */
@@ -133,7 +133,7 @@ export function GoogleStop({
             tap={tap}
             store={store}
             // Google's answer comes after the journal's: only then can the document go.
-            ready={!before || !tapBusy(tap.own)}
+            ready={!before || !tap.own?.ops.length || !!tapProblem(tap.own)}
             waiting="Stopping…"
             // One window with the question that comes next.
             className={before && "mn_DocsConfirm"}

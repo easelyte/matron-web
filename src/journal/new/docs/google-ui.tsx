@@ -312,6 +312,8 @@ export function Confirm({
     const held = tapHeld(tap.own);
     const own = tapProblem(tap.own);
     const shown = own ?? problem;
+    // Where the window stays until Google has answered, the owner may have to say how it ended.
+    const unknown = unknownOp(tap.own) && tap.own;
     return (
         <Sheet
             confirmation
@@ -326,7 +328,7 @@ export function Confirm({
                     </PillButton>
                     <PillButton
                         className={danger ? "mn_PillButton_danger" : undefined}
-                        disabled={busy || !!tap.other || !(held || ready)}
+                        disabled={busy || !!tap.other || !!unknown || !(held || ready)}
                         onClick={() => void run()}
                     >
                         {held ? "Retry" : action}
@@ -336,11 +338,11 @@ export function Confirm({
         >
             <div className="mn_Google_fields">
                 {children}
-                <OtherChange tap={tap.other} store={store} />
+                <OtherChange tap={tap.other ?? unknown} store={store} />
                 {shown ? (
                     <ProblemNote problem={shown} fix={{ ...fix, retry: own ? undefined : retry }} />
                 ) : (
-                    !ready && <Status>{waiting}</Status>
+                    !ready && !unknown && <Status>{waiting}</Status>
                 )}
             </div>
         </Sheet>

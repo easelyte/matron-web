@@ -57,6 +57,8 @@ let bin: DeletedDocument[];
 let going: object;
 /** Who has one in Google Docs. */
 let google: string[];
+/** Google's answer to the last stop, which comes after the journal's. */
+let stopping: object | undefined;
 let fail: Partial<Record<"docs" | "shares" | "create" | "remove" | "save" | "deleted" | "restore" | "going", Error>>;
 let version: number;
 let requests: { path: string; method?: string; body?: Record<string, unknown> }[];
@@ -88,6 +90,7 @@ beforeEach(() => {
     bin = [binned("menu", "Spring menu", 2), binned("paint", "Paint colours", 19), binned("late", "Too late", 30)];
     going = { google: "none", people: [], comments: 0, open_suggestions: 0 };
     google = [];
+    stopping = undefined;
     fail = {};
     version = 1;
     requests = [];
@@ -133,8 +136,10 @@ beforeEach(() => {
         } else if (path.endsWith("/deletion")) {
             if (fail.going) throw fail.going;
             value = { ...going, google: google.length ? "shared" : "none" };
+        } else if (path === "/google/ops/stop") {
+            value = { op: stopping };
         } else if (path.endsWith("/google")) {
-            if (options.method === "DELETE") google = [];
+            if (options.method === "DELETE" && !stopping) google = [];
             value = {
                 version: 1,
                 formats: ["doc"],
@@ -148,7 +153,7 @@ beforeEach(() => {
                 },
                 review_revision: 1,
                 counts: {},
-                op: null,
+                ...(options.method === "DELETE" && { op: stopping }),
             };
         } else if (options.method === "DELETE") {
             if (fail.remove) throw fail.remove;
@@ -942,6 +947,26 @@ describe("a row's menu", () => {
         await press("Delete");
         expect(rows().join()).not.toContain("Budget");
     });
+
+    it("waits until Google has stopped, and lets the reader say so where Google doesn't", async () => {
+        google = ["priya@example.test"];
+        const op = { op_id: "stop", after_op_id: null, kind: "stop", file_id: "file", result: null, error: null };
+        stopping = { ...op, state: "claimed" };
+        await show(kept);
+        await askToDelete("Budget");
+        await press("Stop sharing");
+        expect(dialog()).toContain("Stopping…");
+        expect(button("Stop sharing")!.disabled).toBe(true);
+        stopping = { ...op, state: "claimed", error: { code: "outcome_unknown" } };
+        await wait(1_100);
+        expect(dialog()).toContain("Google may have saved the change.");
+        expect(dialog()).not.toContain("Stopping…");
+        expect(button("It went through")).toBeDefined();
+        stopping = { ...op, state: "succeeded" };
+        google = [];
+        await wait(5_100);
+        expect(dialog()).toContain("The Google copy stays in your Google Drive.");
+    }, 15_000);
 
     it("says that it can't be undone where the journal keeps nothing", async () => {
         await show();
