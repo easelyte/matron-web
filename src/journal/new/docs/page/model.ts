@@ -14,18 +14,15 @@ import type { ShareRole, SharedSummary } from "../share-api";
 export interface OwnDocument {
     doc_id: string;
     title: string;
+    version: number;
     updated_at: number;
     /** Who made the last version: "You", an agent's name or a contact's. */
     by_name: string;
     /** The chat it came from; none when that chat is gone. */
     convo_id?: string | null;
+    /** What that chat is called. An older journal leaves it to the chats known here. */
+    chat_title?: string | null;
     share?: { recipient_label: string; role?: ShareRole } | null;
-    /** It has been sent to Google Docs; the copy there outlives it. */
-    google?: boolean;
-    /** Who can still open that copy. */
-    google_people?: string[];
-    comments?: number;
-    version?: number;
     /** The mission it belongs to, and the project; null for none. */
     mission?: { num: number; title: string } | null;
     project?: { num: number; title: string } | null;
@@ -78,7 +75,7 @@ export interface Places {
 
 function originOf(doc: OwnDocument, places: Places): DocOrigin {
     const { convo_id, mission, project } = doc;
-    const chat = convo_id ? places.chatName(convo_id) : undefined;
+    const chat = convo_id ? (doc.chat_title ?? places.chatName(convo_id)) : undefined;
     return {
         ...(chat && convo_id && { chat: { name: chat, open: () => places.chat(convo_id) } }),
         ...(mission && { mission: { name: mission.title, open: () => places.mission(mission.num) } }),
@@ -91,11 +88,12 @@ function nearest(from: DocOrigin): DocsRow["partOf"] {
     return kind && { kind, name: from[kind]!.name };
 }
 
-/** A document that can still be brought back. */
+/** A document that can still be brought back, until `expires_at`. */
 export interface DeletedDocument {
-    doc_id: string;
+    id: string;
     title: string;
     deleted_at: number;
+    expires_at: number;
 }
 
 export type DocsSort = "name" | "changed" | "chat" | "mission" | "project" | "who";

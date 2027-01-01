@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 import React, { useState } from "react";
 
 import { ChevronDownIcon, ChevronUpIcon } from "../../../icons";
-import "../../boxes/boxes.pcss";
 import { type DocsRow, type DocsSort, type Place, sortRows } from "./model";
 import type { useRowPress } from "./RowMenu";
 
@@ -29,7 +28,7 @@ export function DocsTable({
 }: {
     rows: readonly DocsRow[];
     press: ReturnType<typeof useRowPress>;
-    onOpen: (row: DocsRow) => void;
+    onOpen: (row: DocsRow, keys: boolean) => void;
 }): React.ReactElement {
     const [{ by, down }, sort] = useState<{ by: DocsSort; down: boolean }>({ by: "changed", down: true });
     const link = (place: Place | undefined): React.ReactNode =>
@@ -47,7 +46,7 @@ export function DocsTable({
             </button>
         );
     return (
-        <table className="mn_BxTable mn_DocsTable">
+        <table className="mn_DocsTable">
             <thead>
                 <tr>
                     {COLUMNS.map(([id, label]) => (
@@ -70,10 +69,10 @@ export function DocsTable({
             </thead>
             <tbody>
                 {sortRows(rows, by, down).map((row) => (
-                    <tr key={row.key} {...press(row)} onClick={() => onOpen(row)}>
+                    <tr key={row.key} {...press(row)} onClick={(event) => onOpen(row, event.detail === 0)}>
                         <th scope="row" data-column="name">
                             {/* The row opens it too; this is the way there for the keyboard. */}
-                            <button type="button" className="mn_DocsTable_name" title={row.title}>
+                            <button type="button" className="mn_DocsTable_name" data-opens={row.key} title={row.title}>
                                 {row.title}
                             </button>
                         </th>

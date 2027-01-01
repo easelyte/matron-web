@@ -288,6 +288,7 @@ export function Confirm({
     fix,
     retry,
     waiting = "Checking the Google Doc…",
+    className = "mn_DocShare_picker mn_DocShare_sharePicker mn_Google_sheet mn_Google_confirm",
     children,
 }: {
     title: string;
@@ -304,6 +305,7 @@ export function Confirm({
     fix?: Fixes;
     retry?: () => void;
     waiting?: string;
+    className?: string;
     children: ReactNode;
 }) {
     const busy = !!tap.own?.sending;
@@ -313,7 +315,7 @@ export function Confirm({
     return (
         <Sheet
             confirmation
-            className="mn_DocShare_picker mn_DocShare_sharePicker mn_Google_sheet mn_Google_confirm"
+            className={className}
             title={title}
             busy={busy}
             onClose={close}

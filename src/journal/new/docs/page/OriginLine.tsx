@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import { leavePages } from "../editor/save-state";
 import type { DocOrigin } from "./model";
 import { PlaceIcon } from "./PlaceIcon";
 
@@ -27,7 +26,7 @@ export function OriginLine({ from }: { from: DocOrigin }): React.ReactElement | 
                     className="mn_DocsAction mn_DocOrigin_link"
                     aria-label={`Open ${kind} ${name}`}
                     title={`${kind[0].toUpperCase()}${kind.slice(1)}: ${name}`}
-                    onClick={() => leavePages(open)}
+                    onClick={open}
                 >
                     <PlaceIcon kind={kind} />
                     <span>{name}</span>

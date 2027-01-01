@@ -254,38 +254,43 @@ Please see LICENSE files in the repository root for full details.
     container: docs / inline-size;
 }
 
-[data-look="new"] .mn_DocsTable.mn_BxTable {
+/* Looks as the Boxes table does. */
+[data-look="new"] .mn_DocsTable {
+    width: 100%;
+    border-collapse: collapse;
     table-layout: fixed;
+    font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_DocsTable.mn_BxTable :is(th, td):is(*, :first-child, :nth-child(2), :last-child) {
-    width: auto;
-    padding-block: var(--matron-space-5);
-    padding-right: var(--matron-space-section-inset);
+[data-look="new"] .mn_DocsTable :is(th, td) {
+    padding: var(--matron-space-5) var(--matron-space-section-inset) var(--matron-space-5) 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     overflow: hidden;
     color: var(--matron-text-secondary);
+    text-align: start;
     text-overflow: ellipsis;
-}
-
-[data-look="new"] .mn_DocsTable.mn_BxTable :is(th, td):first-child {
-    width: 26%;
-    padding-left: var(--matron-space-panel-inset);
-}
-
-[data-look="new"] .mn_DocsTable.mn_BxTable :is(th, td) {
     vertical-align: baseline;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_DocsTable :is(th, td):first-child {
+    width: 26%;
+    padding-inline-start: var(--matron-space-panel-inset);
+}
+
+[data-look="new"] .mn_DocsTable thead th {
+    font-size: var(--matron-type-label);
+    font-weight: var(--matron-weight-semibold);
+    letter-spacing: var(--matron-tracking-label-em);
+    text-transform: uppercase;
 }
 
 /* A document's name looks the same here as in the list. */
-[data-look="new"] .mn_DocsTable.mn_BxTable tbody th:is(*, :first-child) {
+[data-look="new"] .mn_DocsTable tbody th {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-compact-ratio);
-}
-
-[data-look="new"] .mn_DocsTable :is([data-column="changed"], [data-column="project"], [data-column="who"]) {
-    width: 13%;
 }
 
 [data-look="new"] .mn_DocsTable tbody tr {
@@ -341,6 +346,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Recently deleted ---------- */
 
+/* It takes the keyboard only to pass it on. */
+[data-look="new"] .mn_DocsTrash {
+    outline: none;
+}
+
 [data-look="new"] .mn_DocsTrash .mj_ConversationListHeader {
     justify-content: flex-start;
     gap: var(--matron-space-4);
@@ -383,11 +393,11 @@ Please see LICENSE files in the repository root for full details.
     cursor: default;
 }
 
-[data-look="new"] .mn_DocsTrash .mn_DocsTable.mn_BxTable tbody td {
+[data-look="new"] .mn_DocsTrash .mn_DocsTable tbody td {
     vertical-align: middle;
 }
 
-[data-look="new"] .mn_DocsTrash .mn_DocsTable.mn_BxTable :is(th, td):last-child {
+[data-look="new"] .mn_DocsTrash .mn_DocsTable :is(th, td):last-child {
     padding-block: 0;
     padding-right: var(--matron-space-panel-inset);
     text-align: right;

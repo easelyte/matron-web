@@ -38,7 +38,7 @@ export function OpenDocument({
     /** A document of the reader's own is gone. */
     onDeleted: () => void;
 }): React.ReactElement {
-    const { ownerName, chatId, own } = row ?? {};
+    const { ownerName, chatId } = row ?? {};
     const chat = chatId ? commentChats(state, true).find(({ id }) => id === chatId) : undefined;
     return (
         <SharedDocument
@@ -47,7 +47,6 @@ export function OpenDocument({
             target={doc.shared ? { shareId: doc.id, ownerName } : { shareId: null, docId: doc.id }}
             ask={chat && { name: agentKindName(chat.agent_kind), convoId: chat.id }}
             origin={row && <OriginLine from={row.from} />}
-            google={own?.google}
             place={beside ? "beside" : undefined}
             typing={typing}
             close={close}

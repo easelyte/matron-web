@@ -16,7 +16,6 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import "../../chats/chat-list.pcss";
 import { SearchField } from "../../../search-field";
 import { ListTabs, NewChatLabel } from "../../chats/ListTabs";
-import { ScreenEmpty } from "../../primitives/ScreenEmpty";
 import { ListSplitDivider, useListSplit } from "../../shell/ListSplit";
 import { ShellHistoryArrows } from "../../shell/HistoryArrows";
 import { SHELL_STACKED_MAX } from "../../shell/shell-layout";
@@ -91,16 +90,29 @@ export function DocsScreen({
         return () => observer?.disconnect();
     }, []);
 
-    // Beside the list, Enter on a row goes on to the document, and closing that goes back to the row.
+    // With the keyboard, opening a row goes on to the document, and closing that goes back to the row.
     const detail = useRef<HTMLElement>(null);
-    const opener = useRef<HTMLElement | undefined>(undefined);
+    const opener = useRef<string | undefined>(undefined);
     const reading = document !== undefined;
+    const away = reading || !!trash;
+    const open = (row: DocsRow, keys: boolean): void => {
+        onOpen(row);
+        if (!keys || stacked !== false) return;
+        opener.current = row.key;
+        detail.current?.focus({ preventScroll: true });
+    };
     useLayoutEffect(() => {
-        if (reading) return;
+        const from = opener.current;
+        // The table made room for the document only now.
+        if (reading && from) detail.current?.focus({ preventScroll: true });
+        if (away) return;
         const { activeElement } = window.document;
-        if (activeElement === window.document.body || detail.current?.contains(activeElement)) opener.current?.focus();
+        if (from && (activeElement === window.document.body || detail.current?.contains(activeElement)))
+            [...host.current!.querySelectorAll<HTMLElement>("[data-opens]")]
+                .find(({ dataset }) => dataset.opens === from)
+                ?.focus();
         opener.current = undefined;
-    }, [reading]);
+    }, [reading, away]);
 
     const [menu, setMenu] = useState<OpenMenu>();
     const press = useRowPress(setMenu);
@@ -193,7 +205,7 @@ export function DocsScreen({
                                 {wanted ? "No documents match" : EMPTY[tab]}
                             </p>
                         ) : table ? (
-                            <DocsTable rows={shown} press={press} onOpen={onOpen} />
+                            <DocsTable rows={shown} press={press} onOpen={open} />
                         ) : (
                             days.map(({ label, rows }) => (
                                 <section key={label} className="mj_ConversationListGroup" aria-label={label}>
@@ -209,12 +221,8 @@ export function DocsScreen({
                                                 }`}
                                                 aria-current={row.key === selected ? "true" : undefined}
                                                 {...press(row)}
-                                                onClick={(event) => {
-                                                    onOpen(row);
-                                                    if (event.detail !== 0 || stacked !== false) return;
-                                                    opener.current = event.currentTarget;
-                                                    detail.current?.focus({ preventScroll: true });
-                                                }}
+                                                data-opens={row.key}
+                                                onClick={(event) => open(row, event.detail === 0)}
                                             >
                                                 <span className="mn_ChatRow_text">
                                                     <span className="mn_ChatRow_title mn_DocRow_line">
@@ -248,7 +256,15 @@ export function DocsScreen({
                             ))
                         )}
                         {!status && !wanted && deleted > 0 && (
-                            <button type="button" className="mn_ChatList_morePins mn_DocsDeleted" onClick={onDeleted}>
+                            <button
+                                type="button"
+                                className="mn_ChatList_morePins mn_DocsDeleted"
+                                data-opens="deleted"
+                                onClick={() => {
+                                    opener.current = "deleted";
+                                    onDeleted?.();
+                                }}
+                            >
                                 Recently deleted ({deleted})
                             </button>
                         )}
@@ -257,7 +273,7 @@ export function DocsScreen({
             )}
             <ListSplitDivider split={split} label="Resize the list" />
             <section ref={detail} className="mn_DocsDetail" aria-label="Document" tabIndex={-1}>
-                {(stacked === false && document?.(false)) || <ScreenEmpty icon="file">Select a document</ScreenEmpty>}
+                {stacked === false && document?.(false)}
             </section>
             {stacked && document?.(true)}
             {menu && <RowMenu {...menu} onDelete={onDelete} close={() => setMenu(undefined)} />}

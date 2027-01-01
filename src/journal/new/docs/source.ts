@@ -22,6 +22,9 @@ export interface DocVersion extends DocSummary {
     markdown: string;
 }
 
+/** `stale` where it has changed since the reader looked at it, `stop` while somebody has it in Google Docs. */
+export type Removed = "stale" | "stop" | void;
+
 export interface DocsSource {
     listDocs(conversationId: string): readonly DocSummary[];
     getVersion(
@@ -31,7 +34,7 @@ export interface DocsSource {
         signal?: AbortSignal,
     ): Promise<DocVersion | undefined>;
     subscribe(conversationId: string, onChange: () => void): () => void;
-    remove(doc: DocSummary): Promise<"stale" | void>;
+    remove(doc: DocSummary): Promise<Removed>;
     retry(): void;
     status?: "loading" | "failed";
 }

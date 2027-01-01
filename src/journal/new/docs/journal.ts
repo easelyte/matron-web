@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { JournalApi, JournalApiError } from "../../api";
 import type { ServerFrame } from "../../types";
-import { NO_DOCS, type DocSummary, type DocsSource, type DocVersion } from "./source";
+import { NO_DOCS, type DocSummary, type DocsSource, type DocVersion, type Removed } from "./source";
 
 // One mounted chat. Only the last opened body is retained for conditional GETs.
 export class JournalDocs implements DocsSource {
@@ -211,7 +211,7 @@ export class JournalDocs implements DocsSource {
         }
     }
 
-    public async remove(doc: DocSummary): Promise<"stale" | void> {
+    public async remove(doc: DocSummary): Promise<Removed> {
         if (!this.visible || !this.docs.some((item) => item.id === doc.id && item.version === doc.version))
             throw Error();
         // A lost response leaves the outcome unknown. Retrying this exact
@@ -235,6 +235,7 @@ export class JournalDocs implements DocsSource {
                 this.retry();
                 return "stale";
             }
+            if (error.status === 409 && error.code === "stop_first") return "stop";
             if (error.status !== 404) throw Error();
         }
         if (!pending.signal.aborted) this.gone(doc.id);

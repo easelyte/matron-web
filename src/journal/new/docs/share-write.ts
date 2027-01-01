@@ -21,6 +21,7 @@ const refusals: Record<string, string> = {
     thread_limit: "This document has reached its comment-thread limit.",
     comment_limit: "This document has too many comments.",
     thread_view_limit: "This comment thread is full.",
+    home_doc_limit: "The chat or mission it was in has 20 documents. That is the most there can be.",
     owner_doc_limit: "You have 1,000 documents. That is the most there can be.",
     comment_rate: "You’re commenting too quickly. Wait a minute before sending another comment.",
 };

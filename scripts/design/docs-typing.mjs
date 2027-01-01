@@ -91,11 +91,8 @@ async function sizes(page, phone, where, height = 28) {
 /** A document of the Docs page, whose sample server keeps versions as the journal does. */
 const fromList = async (page, name) => {
     await page
-        .locator(".mn_DocsList .mn_ChatRow")
-        .filter({ hasText: name })
-        .getByRole("button")
-        .or(page.locator("button.mn_ChatRow").filter({ hasText: name }))
-        .first()
+        .locator(".mn_DocsList :is(.mn_ChatRow_titleLabel, .mn_DocsTable_name)")
+        .filter({ hasText: RegExp(`^${name}$`) })
         .click();
     await page.locator(PAGE).waitFor();
 };

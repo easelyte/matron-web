@@ -432,6 +432,7 @@ export class JournalConnection {
                                 "docs_edit_v1",
                                 "docs_join_saves",
                                 "docs_list_v1",
+                                "docs_deleted_v1",
                                 "project_suggestions_v1",
                                 "chat_labels_v1",
                                 "project_emoji_v1",
