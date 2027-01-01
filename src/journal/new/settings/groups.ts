@@ -28,6 +28,7 @@ export type SettingsGroupKey =
     | "security"
     | "devices"
     | "people"
+    | "peopleChats"
     | "users"
     | "developer";
 
@@ -42,6 +43,12 @@ export const INTEGRATIONS_GROUP: SettingsGroup = {
     key: "integrations",
     label: "Integrations",
     keywords: "connected services tools",
+};
+
+export const PEOPLE_CHATS_GROUP: SettingsGroup = {
+    key: "peopleChats",
+    label: "People chats",
+    keywords: "safety open careful strict custom adjust posting",
 };
 
 export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
