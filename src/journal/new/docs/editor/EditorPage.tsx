@@ -474,6 +474,12 @@ export default function EditorPage({
     const frame = body.current?.closest(".mn_Sheet, .mn_DocsPanel");
     const row = frame?.querySelector(".mn_DocShare_bar") ?? frame?.querySelector(".mn_DocsPanel_version");
     const header = frame?.querySelector(".mn_Sheet_header");
+    const inRow = phone && shown;
+    useLayoutEffect(() => {
+        if (!inRow || !row) return;
+        row.setAttribute("data-tools", "");
+        return () => row.removeAttribute("data-tools");
+    }, [inRow, row]);
     return (
         <>
             {typable ? (

@@ -244,7 +244,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The tools take the header's second row, at its height, so the page doesn't move. */
-    [data-look="new"] :is(.mn_DocShare_bar, .mn_DocsPanel_version):has(> .mn_DocBar) > :not(.mn_DocBar) {
+    [data-look="new"] :is(.mn_DocShare_bar, .mn_DocsPanel_version)[data-tools] > :not(.mn_DocBar) {
         display: none;
     }
 
