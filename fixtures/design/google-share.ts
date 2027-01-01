@@ -50,6 +50,8 @@ export interface GoogleSample {
     people?: { email: string; role: GoogleRole }[];
     /** Called after each change, as the journal's live update would be. */
     changed?: () => void;
+    /** Suggestions wait in Google: an edit may hold them, and another change can't be shown. */
+    suggested?: boolean;
 }
 
 const studio = {
@@ -172,6 +174,19 @@ export function googleJournal(sample: GoogleSample) {
             }),
         ];
         s.revision = 1;
+    }
+    if (sample.suggested) {
+        const edited = { kind: "edit" as const, author_label: "Edited in Google Docs", thread_id: null };
+        s.points = s.points.map((entry) =>
+            entry.kind === "edit" ? { ...entry, can_use: false, may_include_suggestions: true } : entry,
+        );
+        s.points.push(
+            point("unshown", 75, {
+                ...edited,
+                text: "Something changed that Matron can’t show. Open it in Google Docs.",
+                google_url: link,
+            }),
+        );
     }
     function prepare() {
         s.version = Math.max(s.version, 5);

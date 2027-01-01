@@ -184,6 +184,16 @@ const shots = {
             await expect(feedback(page).getByText("in Google Docs", { exact: false })).toHaveCount(3);
         },
     ],
+    // Suggestions still wait in Google: nothing to use directly, and one change with no words.
+    "review-suggested": [
+        "v-suggested",
+        async (page) => {
+            await review(page);
+            await expect(feedback(page).getByText("May include suggested text")).toBeVisible();
+            await expect(feedback(page).getByRole("link", { name: "Open in Google Docs" })).toBeVisible();
+            await expect(button(feedback(page), "Use it")).toHaveCount(0);
+        },
+    ],
     "review-lost": [
         "v-both",
         async (page) => {
