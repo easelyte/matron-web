@@ -13,6 +13,7 @@ import type { Session } from "../../types";
 import { Sheet } from "../primitives/primitives";
 import type { Preview } from "./DocumentHistory";
 import { docPath } from "./doc-request";
+import { SaveWords } from "./editor/SaveLine";
 import { useShareView } from "./share-view";
 
 const History = deferred<ComponentProps<typeof import("./DocumentHistory").default>>(
@@ -55,9 +56,10 @@ export function OwnerVersion({
                 title="Version history"
                 onClick={() => setOpen(true)}
             >
-                v{version}
-                {author && ` · ${author}`} ·{" "}
-                <time dateTime={new Date(updated_at).toISOString()}>{formatClockTime(updated_at)}</time>
+                <SaveWords path={docPath(id)}>
+                    {author && `${author} · `}
+                    <time dateTime={new Date(updated_at).toISOString()}>{formatClockTime(updated_at)}</time>
+                </SaveWords>
             </button>
             {open && (
                 <History

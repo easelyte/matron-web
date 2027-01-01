@@ -25,11 +25,14 @@ import { deferred } from "../../lazy";
 import { failedSends } from "../../stay-reading";
 import type { TrackerLinkHandler } from "../../types";
 import { placePreview, previewRoom, type PreviewPlacement } from "../file-preview/place";
-import { PillButton, Sheet } from "../primitives/primitives";
 import { SPLIT_DETAIL_MIN } from "../shell/split";
 import { SIDE_PANEL_MAX, SIDE_PANEL_MIN } from "../side-panel/side-panel";
 import { useSidePanelEscape, useSidePanelWidth } from "../side-panel/use-side-panel";
 import type { ChatDocs } from "./context";
+import { useDeletion } from "./Deletion";
+import { docPath } from "./doc-request";
+import type { PageEdit } from "./editor/EditorPage";
+import { leavePages, usePage } from "./editor/save-state";
 import { OwnerVersion } from "./OwnerVersion";
 import type { DocSummary } from "./source";
 import "./docs-panel.pcss";
@@ -60,7 +63,8 @@ export default function DocsPanel({
     host?: RefObject<HTMLElement | null>;
     onTrackerLink?: TrackerLinkHandler;
 }) {
-    const { conversationId, selected, source, close } = docs;
+    const { conversationId, selected, source } = docs;
+    const close = useCallback((focus?: boolean) => leavePages(() => docs.close(focus)), [docs]);
     const state = client?.getSnapshot();
     const sessionState = client?.selectedConversation()?.session_state;
     const writable = state
@@ -74,10 +78,12 @@ export default function DocsPanel({
     const openTrackerLink = useCallback<TrackerLinkHandler>(
         (kind, target) => {
             if (!client) return;
-            close();
-            client.openTrackerLink(kind, target);
+            leavePages(() => {
+                docs.close();
+                client.openTrackerLink(kind, target);
+            });
         },
-        [client, close],
+        [client, docs],
     );
     const [shareSlot, setShareSlot] = useState<HTMLDivElement | null>(null);
     const panel = useRef<HTMLElement>(null);
@@ -85,37 +91,23 @@ export default function DocsPanel({
     const [placement, setPlacement] = useState<PreviewPlacement>();
     const [Reader, setReader] = useState<ReaderBody | null>();
     const open = selected !== undefined;
-    const [deleting, setDeleting] = useState<"confirm" | "pending" | "failed">();
-    const [stale, setStale] = useState(false);
     const [download, setDownload] = useState<{ summary: DocSummary; save: () => void }>();
-    const deleteButton = useRef<HTMLButtonElement>(null);
-    useLayoutEffect(() => setStale(false), [selected?.id]);
+    const deletion = useDeletion(selected, (doc) => source.remove(doc), docs.account, docs.confirmDelete);
     const [attempt, retry] = useState(0);
+    const page = usePage(docPath(selected?.id ?? ""));
+    /** A download waits for the version that has the words just typed. */
+    const [wanted, want] = useState<number>();
+    useEffect(() => {
+        if (wanted === undefined || !download || download.summary.version < wanted) return;
+        want(undefined);
+        download.save();
+    }, [wanted, download]);
+    function startDownload() {
+        if (page.save !== "saving" || !page.flush) download?.save();
+        else void page.flush().then((version = 0) => want(version));
+    }
     /** Set while this document has a Google copy: opens its version history. */
     const [history, setHistory] = useState<{ open: () => void }>();
-    const busy = deleting === "pending";
-    const pending = useRef<DocSummary | undefined>(undefined);
-    const cancel = () => setDeleting(undefined);
-    useLayoutEffect(() => {
-        pending.current = undefined;
-        setDeleting(docs.confirmDelete ? "confirm" : undefined);
-    }, [docs.confirmDelete, selected?.id, selected?.version]);
-    async function remove() {
-        if (!selected) return;
-        pending.current = selected;
-        setDeleting("pending");
-        try {
-            const result = await source.remove(selected);
-            if (pending.current !== selected) return;
-            setDeleting(undefined);
-            if (result === "stale") {
-                setStale(true);
-                deleteButton.current?.focus({ preventScroll: true });
-            }
-        } catch {
-            if (pending.current === selected) setDeleting("failed");
-        }
-    }
     useEffect(() => {
         if (!open) return;
         let active = true;
@@ -156,7 +148,7 @@ export default function DocsPanel({
             window.removeEventListener("resize", measure);
         };
     }, [host, narrow]);
-    useSidePanelEscape(() => docs.close(true), !narrow || docs.reading, panel);
+    useSidePanelEscape(() => close(true), !narrow || docs.reading, panel);
     useEffect(() => {
         if (open && docs.reading && !docs.confirmDelete) closeButton.current?.focus({ preventScroll: true });
     }, [open, docs.reading, docs.confirmDelete]);
@@ -165,7 +157,7 @@ export default function DocsPanel({
     const hasTime = Number.isFinite(updated.getTime());
     const versionLabel = (
         <>
-            v{selected.version} · {docs.agent}
+            {docs.agent}
             {hasTime && (
                 <>
                     {" "}
@@ -180,37 +172,40 @@ export default function DocsPanel({
             type="button"
             className="mj_IconButton mn_DocsPanel_close"
             aria-label="Close document"
-            onClick={() => docs.close(true)}
+            onClick={() => close(true)}
         >
             <CloseIcon aria-hidden />
         </button>
     );
-    const reader = Reader ? (
-        <Reader
-            key={JSON.stringify([selected.id, selected.version])}
-            onDownload={setDownload}
-            ask={writable && !deleting ? docs : undefined}
-            host={host}
-            source={source}
-            conversationId={conversationId}
-            summary={selected}
-            visible={!narrow || docs.reading}
-            onTrackerLink={client ? openTrackerLink : onTrackerLink}
-        />
-    ) : (
-        <p className="mn_DocsLoading" role="status">
-            {Reader === null ? (
-                <>
-                    Couldn’t load the document{" "}
-                    <button type="button" onClick={() => retry(attempt + 1)}>
-                        Retry
-                    </button>
-                </>
-            ) : (
-                "Loading document…"
-            )}
-        </p>
-    );
+    const reader = (editing: boolean, edit?: PageEdit) =>
+        Reader ? (
+            <Reader
+                key={JSON.stringify([selected.id, editing ? "" : selected.version])}
+                editing={editing}
+                edit={edit}
+                onDownload={setDownload}
+                ask={writable && !deletion.open ? docs : undefined}
+                host={host}
+                source={source}
+                conversationId={conversationId}
+                summary={selected}
+                visible={!narrow || docs.reading}
+                onTrackerLink={client ? openTrackerLink : onTrackerLink}
+            />
+        ) : (
+            <p className="mn_DocsLoading" role="status">
+                {Reader === null ? (
+                    <>
+                        Couldn’t load the document{" "}
+                        <button type="button" onClick={() => retry(attempt + 1)}>
+                            Retry
+                        </button>
+                    </>
+                ) : (
+                    "Loading document…"
+                )}
+            </p>
+        );
     return (
         <aside
             ref={panel}
@@ -251,7 +246,7 @@ export default function DocsPanel({
                         key={doc.id}
                         type="button"
                         aria-pressed={doc.id === selected.id}
-                        onClick={() => docs.open(doc.id, null)}
+                        onClick={() => leavePages(() => docs.open(doc.id, null))}
                     >
                         {doc.id === selected.id && <FileIcon aria-hidden />}
                         {doc.title}
@@ -289,55 +284,24 @@ export default function DocsPanel({
                         versionLabel
                     )}
                 </span>
-                {(docs.shareClient || docs.googleClient) && <div ref={setShareSlot} style={{ display: "contents" }} />}
+                {(docs.shareClient || docs.googleClient) && (
+                    <div ref={setShareSlot} className="mn_DocsPanel_shareSlot" />
+                )}
                 <button
                     className="mn_DocsAction"
                     type="button"
                     aria-label="Download document"
                     title="Download Markdown"
                     disabled={download?.summary.id !== selected.id || download.summary.version !== selected.version}
-                    onClick={download?.save}
+                    onClick={startDownload}
                 >
                     Download
                 </button>
-                <button
-                    ref={deleteButton}
-                    className="mn_DocsAction"
-                    type="button"
-                    aria-label="Delete document"
-                    onClick={() => setDeleting("confirm")}
-                >
-                    Delete
-                </button>
+                {deletion.button}
                 {narrow && closeControl}
             </div>
-            {deleting && (
-                <Sheet
-                    confirmation
-                    className="mn_DocsConfirm"
-                    title="Delete document?"
-                    busy={busy}
-                    onClose={cancel}
-                    footer={
-                        <>
-                            <PillButton variant="outline" disabled={busy} onClick={cancel}>
-                                Cancel
-                            </PillButton>
-                            <PillButton className="mn_PillButton_danger" disabled={busy} onClick={() => void remove()}>
-                                {deleting === "failed" ? "Retry" : busy ? "Deleting…" : "Delete permanently"}
-                            </PillButton>
-                        </>
-                    }
-                >
-                    <p className="mn_SheetText">Deleting “{selected.title}” cannot be undone.</p>
-                    {deleting === "failed" && <p role="alert">Couldn’t delete this document.</p>}
-                </Sheet>
-            )}
-            {stale && (
-                <p className="mn_DocsLoading" role="alert">
-                    The document changed. Review it before deleting.
-                </p>
-            )}
+            {deletion.sheet}
+            {deletion.notice}
             {source.status === "failed" && (
                 <button type="button" onClick={source.retry}>
                     Couldn’t refresh docs · Retry
@@ -355,7 +319,7 @@ export default function DocsPanel({
                 />
             )}
             {docs.shareClient ? (
-                <Suspense fallback={reader}>
+                <Suspense fallback={reader(!!docs.editClient)}>
                     <OwnerSharing
                         shareSlot={shareSlot}
                         key={selected.id}
@@ -364,14 +328,14 @@ export default function DocsPanel({
                         summary={selected}
                         host={host}
                         onDownload={setDownload}
-                        ask={writable && !deleting ? docs : undefined}
+                        ask={writable && !deletion.open ? docs : undefined}
                         google={docs.googleClient && !!history}
                     >
                         {reader}
                     </OwnerSharing>
                 </Suspense>
             ) : (
-                reader
+                reader(false)
             )}
         </aside>
     );

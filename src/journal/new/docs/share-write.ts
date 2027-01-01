@@ -13,6 +13,8 @@ type Attempt = { busy?: AbortController; retry?: Write; error?: string; stale?: 
 export const commentUnavailable = "This comment is no longer available.";
 const refusals: Record<string, string> = {
     not_found: commentUnavailable,
+    words_gone: "These words are no longer in the document, so the comment wasn’t sent. Select a passage again.",
+    unsaved: "These words aren’t saved yet, so the comment wasn’t sent.",
     already_shared: "This document is already shared.",
     peer_unsupported: "Their journal can’t share documents yet.",
     incoming_share_limit: "This person has too many shared documents.",
@@ -32,16 +34,17 @@ export function shareWriteFailure(
     const status = failure instanceof JournalApiError ? failure.status : 0;
     const code = failure instanceof JournalApiError ? (failure.code ?? "") : "";
     const retry = code === "peer_unreachable" || status === 0 || status >= 500;
-    const stale = code === "stale_version";
-    const error = stale
-        ? staleMessage
-        : editing && code === "peer_unsupported" && peer
-          ? `${peer}'s server can't do shared editing yet.`
-          : editing && code === "peer_unreachable" && peer
-            ? `${peer}'s server can't be reached right now.`
-            : code === "peer_unreachable" && peer
-              ? `${peer}’s server can’t be reached right now.`
-              : (refusals[code] ?? (retry ? "Couldn’t save. Try again." : "Couldn’t save this change."));
+    const stale = code === "stale_version" || code === "words_gone";
+    const error =
+        code === "stale_version"
+            ? staleMessage
+            : editing && code === "peer_unsupported" && peer
+              ? `${peer}'s server can't do shared editing yet.`
+              : editing && code === "peer_unreachable" && peer
+                ? `${peer}'s server can't be reached right now.`
+                : code === "peer_unreachable" && peer
+                  ? `${peer}’s server can’t be reached right now.`
+                  : (refusals[code] ?? (retry ? "Couldn’t save. Try again." : "Couldn’t save this change."));
     return { status, retry, stale, error };
 }
 

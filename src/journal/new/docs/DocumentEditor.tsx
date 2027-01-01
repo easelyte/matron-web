@@ -8,11 +8,18 @@ Please see LICENSE files in the repository root for full details.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { copyText } from "../../clipboard";
 import { formatMessageTime } from "../../room-sender";
-import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import type { Session } from "../../types";
 import { PillButton, Sheet } from "../primitives/primitives";
-import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "./edit-drafts";
+import { editFailure, editNotAllowed } from "./edit-failure";
+import {
+    asMarkdown,
+    editShareEnded,
+    openEditDraft,
+    watchEditDrafts,
+    writeEditDraft,
+    type EditDraft,
+} from "./edit-drafts";
 import { docPath, type ShareApi } from "./share-api";
 import { useShareView, watchSharing } from "./share-view";
 import type { DocVersion } from "./source";
@@ -21,46 +28,6 @@ import "./document-edit.pcss";
 
 const conflict = "There is a newer version. This is the new text. Yours is below.";
 const locked = "Lines with a hidden private link can't be changed.";
-const errors: Record<string, string> = {
-    private_address: "Remove the private link or file path from your text.",
-    edit_not_allowed: "You can comment on this document, not change it.",
-    not_editable: "This document can't be edited here. You can comment on it.",
-    share_paused: "Sharing is paused.",
-    hidden_characters: "Your text holds invisible characters. Paste it as plain text.",
-};
-
-export function OwnerEditButton({
-    client,
-    account,
-    id,
-    title,
-    updated,
-}: {
-    client: MatronJournalClient;
-    account: Session;
-    id: string;
-    title: string;
-    updated: () => void;
-}) {
-    const [open, setOpen] = useState(false);
-    return (
-        <>
-            <button type="button" className="mn_DocsAction" onClick={() => setOpen(true)}>
-                Edit
-            </button>
-            {open && (
-                <OwnerEditor
-                    client={client}
-                    account={account}
-                    id={id}
-                    title={title}
-                    close={() => setOpen(false)}
-                    updated={updated}
-                />
-            )}
-        </>
-    );
-}
 
 export function OwnerEditor({
     client,
@@ -159,8 +126,9 @@ export function DocumentEditor({
             if (closed) return next.release();
             release = next.release;
             setOpened(next);
-            setDraft(next.draft);
-            setRestored(next.draft);
+            const draft = next.draft && asMarkdown(next.draft);
+            setDraft(draft);
+            setRestored(draft);
         });
         const revoked = () => {
             writing.current?.abort();
@@ -235,6 +203,7 @@ export function DocumentEditor({
                 method: "PUT",
                 body: {
                     ...(typeof base === "number" ? { base_version: base } : { base }),
+                    ...(draft.title !== undefined && { title: draft.title }),
                     markdown,
                     mutation_key: mutation,
                 },
@@ -244,33 +213,11 @@ export function DocumentEditor({
             complete();
         } catch (failure) {
             if (request.signal.aborted) return;
-            const code = failure instanceof JournalApiError ? failure.code : undefined;
-            const status = failure instanceof JournalApiError ? failure.status : undefined;
-            if (code === "stale_version") {
-                setReview(true);
-                refresh();
-            } else if (status === 404 || code === "edit_not_allowed" || code === "not_editable") {
-                fail(errors[code ?? ""] ?? "Couldn’t save the document. Your text is still here.");
-                refresh();
-            } else if (code === "locked_text" && owner) {
-                setLockedBase(base);
-                fail(`This part holds a hidden private link, so only ${owner} can change it. You can comment on it.`);
-            } else if (status === 413) {
-                fail(
-                    owner
-                        ? "The document is too long. Hidden links count too."
-                        : "The document is too long. The limit is 48 KB.",
-                );
-            } else if (status === 423) {
-                fail(errors.share_paused);
-            } else {
-                fail(
-                    (code && errors[code]) ||
-                        (owner && (status === 503 || failure instanceof TypeError)
-                            ? `${owner}'s server can't be reached right now. Your text is still here.`
-                            : "Couldn’t save the document. Your text is still here."),
-                );
-            }
+            const { text, closed, locked, stale } = editFailure(failure, owner);
+            if (stale) setReview(true);
+            else fail(text);
+            if (stale || closed) refresh();
+            if (locked) setLockedBase(base);
         } finally {
             writing.current = undefined;
             if (!request.signal.aborted) setBusy(false);
@@ -314,7 +261,7 @@ export function DocumentEditor({
                     )
                 )}
                 {readOnly ? (
-                    <p className="mn_SheetText">{errors.edit_not_allowed}</p>
+                    <p className="mn_SheetText">{editNotAllowed}</p>
                 ) : error ? (
                     <p role="alert">{error}</p>
                 ) : (
@@ -376,6 +323,7 @@ export function DocumentEditor({
                                 update({
                                     base: draft?.base ?? head.base,
                                     markdown: event.target.value,
+                                    title: draft?.title,
                                     share,
                                     previous,
                                     at: Date.now(),

@@ -51,7 +51,9 @@ export default function DocumentHistory({
     const current = Math.max(version, items?.[0]?.version ?? 0);
     const [choice, choose] = useState<number>();
     const selected = choice ?? current;
-    const retained = items?.some((item) => item.version === selected);
+    const item = items?.find((item) => item.version === selected);
+    const retained = !!item;
+    const chosen = item && `${item.by_name} · ${formatMessageTime(item.updated_at)}`;
     const read = useShareView<Preview>(
         client,
         account,
@@ -91,7 +93,7 @@ export default function DocumentHistory({
         <Sheet
             confirmation
             className="mn_DocShare_picker mn_DocShare_sharePicker mn_DocHistory"
-            title={goingBack ? `Go back to v${selected}?` : "Version history"}
+            title={goingBack ? "Go back to this version?" : "Version history"}
             titleRef={heading}
             busy={!!write.busy}
             onClose={leave}
@@ -131,7 +133,8 @@ export default function DocumentHistory({
             {goingBack ? (
                 <>
                     <p className="mn_SheetText">
-                        This makes a new version with the text of v{selected}. Nothing is deleted.
+                        This makes a new version with the text from {item ? formatMessageTime(item.updated_at) : "then"}
+                        . Nothing is deleted.
                     </p>
                     {share && (
                         <p className="mn_SheetText">
@@ -170,10 +173,8 @@ export default function DocumentHistory({
                                             onClick={() => choose(item.version)}
                                         >
                                             <span>
-                                                <strong>v{item.version}</strong>
-                                                <small>
-                                                    {item.by_name} · {formatMessageTime(item.updated_at)}
-                                                </small>
+                                                <strong>{item.by_name}</strong>
+                                                <small>{formatMessageTime(item.updated_at)}</small>
                                             </span>
                                             {selected === item.version && <CheckIcon aria-hidden />}
                                         </button>
@@ -182,10 +183,10 @@ export default function DocumentHistory({
                             </ol>
                             {preview ? (
                                 <section
-                                    aria-label={`Read-only preview of v${selected}`}
+                                    aria-label={`Read-only preview: ${chosen}`}
                                     className="mn_DocHistory_preview mn_DocsPanel_paper"
                                 >
-                                    <p className="mn_SheetText">Preview · v{selected}</p>
+                                    <p className="mn_SheetText">Preview · {chosen}</p>
                                     <DocumentPaper version={preview} body={body} />
                                 </section>
                             ) : !retained || read.state.ended ? (

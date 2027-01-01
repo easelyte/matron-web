@@ -111,7 +111,7 @@ it("renders safe Markdown, reuses the active version and scopes delete conflicts
         const budget = [...container.querySelectorAll("button")].find((button) => button.textContent === "Budget")!;
         await act(async () => budget.click());
         expect(open).toHaveBeenCalledWith("budget", null);
-        expect(container.textContent).toContain("v2 · Claude");
+        expect(container.textContent).toContain("BudgetClaude · ");
         const remove = container.querySelector<HTMLButtonElement>('[aria-label="Delete document"]')!;
         await act(async () => remove.click());
         const dialog = () => document.querySelector('[role="dialog"]');

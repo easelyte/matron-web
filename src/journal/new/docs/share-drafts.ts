@@ -13,7 +13,13 @@ import type { OwnerSharing, ShareApi } from "./share-api";
 import { watchSharing } from "./share-view";
 import { shareWriteFailure } from "./share-write";
 
-export type Passage = { key: string; anchor: Anchor; version: number };
+export type Passage = {
+    key: string;
+    anchor: Anchor;
+    version: number;
+    /** Saves them where they are typed in. The version that has them, 0 if unknown; nothing where that failed, `gone` where they are. */
+    holds?: (find: () => Range | undefined) => Promise<number | "gone" | undefined>;
+};
 type Post = (signal: AbortSignal) => Promise<{ thread_id: string }>;
 type Draft = {
     text: string;

@@ -18,12 +18,6 @@ import { MoreNavigationContext, type ShellHistoryControls } from "../new/shell/r
 import type { ClientState, Conversation, JournalControlFrame, ServerFrame } from "../types";
 
 // "New" is behind one constant; its tests turn it on.
-let mockNew: boolean | undefined;
-jest.mock("../new/docs/page/new-documents", () => ({
-    get NEW_DOCUMENTS() {
-        return mockNew ?? jest.requireActual("../new/docs/page/new-documents").NEW_DOCUMENTS;
-    },
-}));
 
 const MINUTE = 60_000;
 const NOW = Date.now();
@@ -57,13 +51,13 @@ let root: Root;
 let container: HTMLDivElement;
 let docs: OwnDocument[];
 let shares: SharedSummary[];
-let fail: Partial<Record<"docs" | "shares" | "create", Error>>;
+let fail: Partial<Record<"docs" | "shares" | "create" | "remove" | "save", Error>>;
+let version: number;
 let requests: { path: string; method?: string; body?: Record<string, unknown> }[];
 
 const all = { docs: true, docs_share_v1: true, docs_edit_v1: true, docs_list_v1: true };
 
 beforeEach(() => {
-    mockNew = undefined;
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     localStorage.clear();
     docs = [
@@ -79,6 +73,7 @@ beforeEach(() => {
     ];
     shares = [shared("plan", "Launch plan", 12), shared("photos", "Photo day", 100, { last_by: null })];
     fail = {};
+    version = 1;
     requests = [];
     client = new MatronJournalClient();
     internals().patch({
@@ -110,6 +105,13 @@ beforeEach(() => {
             if (fail.create) throw fail.create;
             docs = [own("new", "Untitled", 0), ...docs];
             value = { doc: { id: "new", title: "Untitled", version: 1 } };
+        } else if (options.method === "DELETE") {
+            if (fail.remove) throw fail.remove;
+            docs = docs.filter(({ doc_id }) => path !== "/docs/" + doc_id);
+            value = {};
+        } else if (options.method === "PUT") {
+            if (fail.save) throw fail.save;
+            value = { doc: { version: ++version } };
         } else if (url.pathname === "/docs") {
             if (fail.docs) throw fail.docs;
             const from = Number(url.searchParams.get("cursor") ?? 0);
@@ -133,7 +135,7 @@ beforeEach(() => {
                     ? {
                           title: doc.title,
                           markdown,
-                          version: 1,
+                          version,
                           updated_at: doc.updated_at,
                           share: null,
                           thread_share_id: null,
@@ -143,7 +145,7 @@ beforeEach(() => {
                       }
                     : part === "versions"
                       ? { versions: [] }
-                      : { doc_id: id, title: doc.title, markdown, version: 1, updated_at: doc.updated_at };
+                      : { doc_id: id, title: doc.title, markdown, version, updated_at: doc.updated_at };
         }
         return {
             status: 200,
@@ -287,7 +289,6 @@ describe("the list", () => {
     });
 
     it("has no tabs, received documents or New where the journal shares and edits nothing", async () => {
-        mockNew = true;
         await show({ docs: true, docs_list_v1: true });
         expect(rows()).toHaveLength(3);
         expect(button("All")).toBeUndefined();
@@ -338,6 +339,23 @@ describe("the open document", () => {
         expect(paper()).toContain("From Priya · can edit");
     });
 
+    it("goes to the chat a document came from, and shares one that only the reader has", async () => {
+        await show();
+        await openRow("Opening day");
+        const select = jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        await press("Open chat");
+        expect(select).toHaveBeenCalledWith("chat");
+        await openRow("Budget");
+        expect(button("Open chat")).toBeUndefined();
+        expect(container.querySelector(".mn_DocMessage")).toBeNull();
+        await press("Share");
+        await act(async () => new Promise((done) => setTimeout(done, 20)));
+        expect(document.querySelector(".mn_DocShare_sharePicker")?.textContent).toContain("Share “Budget”");
+        await openRow("Launch plan");
+        expect(button("Open chat")).toBeUndefined();
+        expect(button("Share")).toBeUndefined();
+    });
+
     it("says that a share ended while it was open, and takes its row away", async () => {
         await show();
         await openRow("Launch plan");
@@ -361,6 +379,7 @@ describe("the open document", () => {
         await openRow("Budget");
         expect(container.querySelector(".mn_DocShare_paper")?.textContent).toContain("Budget");
         expect(requests.some(({ path }) => path.endsWith("/sharing"))).toBe(false);
+        expect(button("Share")).toBeUndefined();
     });
 
     it("asks for no shared document where the journal shares nothing", async () => {
@@ -380,9 +399,14 @@ describe("the open document", () => {
             act(async () =>
                 internals().handleFrame({ kind: "docs", op: "changed", home: { kind: "none", id: "" }, ...rest }),
             );
-        const read = () => container.querySelector(".mn_DocShare_paper")?.textContent;
-        const rename = (title: string) =>
-            (docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title } : doc)));
+        const read = () => {
+            const title = container.querySelector(".mn_DocShare_paper .mn_DocTitle");
+            return title?.querySelector("textarea")?.value ?? title?.textContent;
+        };
+        const rename = (title: string) => {
+            version++;
+            docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title } : doc));
+        };
         rename("Costs");
         await changed({ doc_id: "budget", version: 2 });
         expect(read()).toContain("Costs");
@@ -436,15 +460,237 @@ describe("the open document", () => {
     });
 });
 
+describe("Delete", () => {
+    const deletions = () => requests.filter(({ method }) => method === "DELETE");
+    const actions = () =>
+        [...container.querySelectorAll(".mn_DocShare_bar > button:not(.mn_DocsVersion)")].map((node) =>
+            node.textContent?.trim(),
+        );
+
+    it("is there for the reader's own documents, and takes the row away once confirmed", async () => {
+        await show();
+        await openRow("Launch plan");
+        expect(button("Download")).toBeDefined();
+        expect(button("Delete document")).toBeUndefined();
+        await openRow("Opening day");
+        expect(actions()).toEqual(["Open chat", "Download", "Delete", "0"]);
+        await press("Delete document");
+        const sheet = document.querySelector('[role="dialog"]')!;
+        expect(sheet.textContent).toBe(
+            "Delete document?Deleting “Opening day” cannot be undone.CancelDelete permanently",
+        );
+        await press("Cancel");
+        expect(deletions()).toEqual([]);
+        await press("Delete document");
+        await press("Delete permanently");
+        expect(deletions()).toMatchObject([
+            { path: "/docs/opening", body: { base_version: 1, mutation_key: expect.any(String) } },
+        ]);
+        expect(client.getSnapshot().trackerView?.selectedDoc).toBeUndefined();
+        expect(rows().join()).not.toContain("Opening day");
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("sends the same request again after a failure, and says when the document changed", async () => {
+        await show();
+        await openRow("Budget");
+        fail.remove = new TypeError("offline");
+        await press("Delete document");
+        await press("Delete permanently");
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Couldn’t delete this document.");
+        fail.remove = new JournalApiError("", 409, "stale_version");
+        await press("Retry");
+        const [first, second] = deletions();
+        expect(second.body).toEqual(first.body);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(paper()).toContain("The document changed. Review it before deleting.");
+        expect(rows().join()).toContain("Budget");
+    });
+
+    const typeTitle = (text: string) =>
+        act(async () => {
+            const title = document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')!;
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, text);
+            title.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    const pause = () => act(async () => new Promise((done) => setTimeout(done, 25)));
+    const sheet = () => document.querySelector('[role="dialog"]')?.textContent;
+    /** The page behind the sheet has a Retry of its own. */
+    const retry = () =>
+        act(async () =>
+            [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+                .find(({ textContent }) => textContent === "Retry")!
+                .click(),
+        );
+
+    it("says first when the last words could not be saved, and still deletes if asked to", async () => {
+        await show();
+        await press("New document");
+        await typeTitle("Costs");
+        fail.save = new JournalApiError("", 413, "too_large");
+        await press("Delete document");
+        await pause();
+        const unsaved = "Not all savedYour last words in “Costs” aren’t saved yet.CancelDelete anywayRetry";
+        expect(sheet()).toBe(unsaved);
+        await retry();
+        await pause();
+        expect(sheet()).toBe(unsaved);
+        await press("Delete anyway");
+        expect(sheet()).toBe(
+            "Delete document?Deleting “Costs” cannot be undone. Your last words in it aren’t saved.CancelDelete permanently",
+        );
+        await press("Cancel");
+        expect(deletions()).toEqual([]);
+        await press("Delete document");
+        await pause();
+        fail = {};
+        await retry();
+        await pause();
+        expect(sheet()).toBe("Delete document?Deleting “Costs” cannot be undone.CancelDelete permanently");
+        await press("Delete permanently");
+        expect(deletions()).toMatchObject([{ path: "/docs/new", body: { base_version: 2 } }]);
+    });
+
+    describe("with words of an earlier page on this device", () => {
+        const store = "matron.doc-edits";
+        let free: () => void;
+        beforeEach(() => {
+            const { serverUrl: server, userId: user, deviceId: device } = client.getSnapshot().session!;
+            const left = {
+                at: 1,
+                base: 1,
+                from: "# Budget",
+                fromTitle: "Budget",
+                title: "My budget",
+                markdown: "# My budget\n\nNotes.\n",
+            };
+            localStorage.setItem(store, JSON.stringify({ server, user, device, drafts: { "/docs/budget": { left } } }));
+            const wait = new Promise<void>((done) => (free = done));
+            Object.defineProperty(navigator, "locks", {
+                configurable: true,
+                value: {
+                    request: async (name: string, run: () => unknown) => {
+                        if (name === store) await wait;
+                        return run();
+                    },
+                    query: async () => ({ held: [] }),
+                },
+            });
+        });
+        afterEach(async () => {
+            await act(async () => free());
+            Reflect.deleteProperty(navigator, "locks");
+        });
+
+        it("waits for them before it asks", async () => {
+            fail.save = new TypeError("Failed to fetch");
+            await show();
+            await openRow("Budget");
+            await press("Delete document");
+            expect(sheet()).toBeUndefined();
+            await act(async () => free());
+            await pause();
+            expect(sheet()).toBe(
+                "Not all savedYour last words in “My budget” aren’t saved yet.CancelDelete anywayRetry",
+            );
+            expect(deletions()).toEqual([]);
+            expect(localStorage.getItem(store)).toContain("Notes.");
+        });
+
+        it("says that they aren't saved where no page is open to save them", async () => {
+            await show({ ...all, docs_edit_v1: false });
+            await openRow("Budget");
+            await press("Delete document");
+            expect(sheet()).toBe("Not all savedYour last words in “Budget” aren’t saved yet.CancelDelete anywayRetry");
+        });
+
+        it("says that they aren't saved where the device never answers", async () => {
+            await show();
+            await openRow("Budget");
+            jest.useFakeTimers();
+            await press("Delete document");
+            await act(async () => jest.advanceTimersByTimeAsync(3_000));
+            jest.useRealTimers();
+            expect(sheet()).toBe("Not all savedYour last words in “Budget” aren’t saved yet.CancelDelete anywayRetry");
+            expect(localStorage.getItem(store)).toContain("Notes.");
+        });
+    });
+
+    it("says first when there is a choice to make", async () => {
+        await show();
+        await openRow("Budget");
+        await typeTitle("My budget");
+        docs = docs.map((doc) => (doc.doc_id === "budget" ? { ...doc, title: "Their budget" } : doc));
+        version = 2;
+        await act(async () =>
+            internals().handleFrame({ kind: "docs", op: "changed", doc_id: "budget", version: 2 } as ServerFrame),
+        );
+        await pause();
+        expect(button("Keep mine")).toBeDefined();
+        await press("Delete document");
+        await pause();
+        expect(sheet()).toBe(
+            "Not all savedYou haven’t chosen between two versions in “My budget” yet.CancelDelete anyway",
+        );
+        await press("Cancel");
+        expect(deletions()).toEqual([]);
+    });
+
+    it("elsewhere leaves the words typed here to be copied", async () => {
+        const copy = jest.fn(async (_: string) => undefined);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+        await show();
+        await openRow("Budget");
+        await typeTitle("Budget for June");
+        docs = docs.filter(({ doc_id }) => doc_id !== "budget");
+        fail.save = new JournalApiError("", 404, "not_found");
+        await act(async () =>
+            internals().handleFrame({
+                kind: "docs",
+                op: "changed",
+                doc_id: "budget",
+                version: 1,
+                deleted: true,
+            } as ServerFrame),
+        );
+        await pause();
+        await pause();
+        expect(paper()).toBe("This document is no longer available.Your last words in it weren’t saved. Copy Discard");
+        expect(sheet()).toBeUndefined();
+        await press("Copy");
+        expect(copy.mock.lastCall![0]).toContain("Budget for June");
+        // Another window's words reach the device after these were shown.
+        const all = JSON.parse(localStorage.getItem("matron.doc-edits")!);
+        all.drafts["/docs/budget"].other = { at: 9, base: 1, from: "", markdown: "Of another window" };
+        localStorage.setItem("matron.doc-edits", JSON.stringify(all));
+        await press("Discard");
+        await press("Copy");
+        expect(copy.mock.lastCall![0]).toBe("Of another window");
+        await press("Discard");
+        expect(paper()).toBe("This document is no longer available.");
+        expect(localStorage.length).toBe(0);
+    });
+
+    it("takes a new document with its last words, and leaves nothing of it on the device", async () => {
+        await show();
+        await press("New document");
+        const title = document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, "Costs");
+            title.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await press("Delete document");
+        await act(async () => new Promise((done) => setTimeout(done, 20)));
+        await press("Delete permanently");
+        expect(deletions()).toMatchObject([{ path: "/docs/new", body: { base_version: 2 } }]);
+        await act(async () => new Promise((done) => setTimeout(done, 20)));
+        expect(localStorage.length).toBe(0);
+        expect(rows().join()).not.toContain("Untitled");
+    });
+});
+
 describe("New", () => {
     const creates = () => requests.filter(({ method }) => method === "POST");
-    beforeEach(() => (mockNew = true));
-
-    it("is hidden until a new document can be given a name", async () => {
-        mockNew = undefined;
-        await show();
-        expect(button("New document")).toBeUndefined();
-    });
 
     it("makes an empty document and opens it to be typed in, once", async () => {
         await show();
@@ -452,12 +698,13 @@ describe("New", () => {
         expect(creates()).toHaveLength(1);
         expect(client.getSnapshot().trackerView?.selectedDoc).toEqual({ id: "new" });
         expect(rows()[0]).toBe("Untitled | You · now");
-        const text = document.querySelector<HTMLTextAreaElement>('.mn_DocEditor [aria-label="Markdown source"]');
-        expect(text?.value).toBe("");
-        expect(document.activeElement).toBe(text);
+        const title = () => document.querySelector<HTMLTextAreaElement>('.mn_DocPage [aria-label="Title"]');
+        expect([title()?.value, title()?.placeholder]).toEqual(["", "Title"]);
+        expect(document.activeElement).toBe(title());
         await openRow("Budget");
+        expect(title()?.value).toBe("Budget");
         await openRow("Untitled");
-        expect(document.querySelector(".mn_DocEditor")).toBeNull();
+        expect(document.activeElement).not.toBe(title());
     });
 
     it("sends the same request again after a failure", async () => {

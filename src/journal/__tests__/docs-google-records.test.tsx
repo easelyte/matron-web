@@ -226,7 +226,7 @@ describe("a draft reply whose answer was lost", () => {
     const field = () => document.querySelector<HTMLTextAreaElement>(".mn_Google_draft textarea")!;
     beforeEach(async () => {
         await h.open({ version: 5, sent: 2, feedback: true, prepared: true });
-        await h.click("Send v5");
+        await h.click("Send");
         await settle();
     });
 
@@ -324,11 +324,11 @@ it("drops a lost answer once its change ended, and asks anew about the next one"
     await h.open({ version: 4, sent: 2 });
     const { state } = h.journal;
     Object.assign(state.endings, { send_version: unknown, reply: unknown });
-    await h.click("Send v4");
+    await h.click("Send");
     await settle();
     await h.type('textarea[aria-label="Note to Maya"]', "Hello");
     await h.wait(430);
-    await h.press("Send v4");
+    await h.press("Send");
     await h.finish();
     const lost = loseRequest(/resolve$/);
     await h.click("It didn’t");
@@ -361,7 +361,7 @@ it("keeps Stop open while only the draft changes, and closes Send for that", asy
     expect(h.dialog()).toContain("Stop sharing with Maya?");
     await h.press("Cancel");
     expect(h.text()).not.toContain(movedText);
-    await h.click("Send v5");
+    await h.click("Send");
     await settle();
     h.journal.state.version = 6;
     await changed();

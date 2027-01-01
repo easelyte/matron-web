@@ -6,7 +6,15 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { errorCode, googleEnabled, labelled, mayRetry, type GoogleFeedback, type GooglePreview } from "./google-api";
+import {
+    errorCode,
+    googleEnabled,
+    labelled,
+    mayRetry,
+    type GoogleFeedback,
+    type GooglePreview,
+    type GoogleVersion,
+} from "./google-api";
 import type { GoogleStore } from "./google-store";
 import { useShareView } from "./share-view";
 
@@ -161,4 +169,19 @@ export function usePreview(store: GoogleStore, outgoing: Outgoing | undefined, t
         last: useMemo(() => answer?.preview, [answer]),
         retry: () => setAttempt((count) => count + 1),
     };
+}
+
+/** Every version Google has had or could get, with its times. */
+export const useVersions = (store: GoogleStore, wanted = true) =>
+    useShareView<{ versions: GoogleVersion[] }>(
+        store.client,
+        store.account,
+        wanted ? store.path + "/history" : undefined,
+        { enabled: googleEnabled, extra: store.concerns },
+    );
+
+/** When a version was written; undefined until it is read. */
+export function useVersionTime(store: GoogleStore, wanted = true) {
+    const { value } = useVersions(store, wanted).state;
+    return (version: number) => value?.versions.find((entry) => entry.version === version)?.updated_at;
 }

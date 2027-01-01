@@ -108,6 +108,7 @@ type ShareView<T> = {
     pause: () => void;
     clear: () => void;
     restart: () => void;
+    changed: (revision: number) => void;
 };
 
 export function useShareView<T>(
@@ -169,6 +170,7 @@ export function useShareView<T>(
             }
             const known = shareId && shareRevision(account, shareId);
             if (known && known.ended) reader.close(true);
+            else if (shareId && frame?.op === "changed") reader.changed(frame.revision);
             else reader.refresh(known ? known.revision : 0);
         };
         const stop = watchSharing(
@@ -196,6 +198,11 @@ export function useShareView<T>(
         refresh: () => read.current?.refresh(),
         pause: () => read.current?.invalidate({ paused: true }),
         clear: () => read.current?.invalidate({}),
+        /** A change made here is in `revision` of what is shared. */
+        changed: (revision: number) => {
+            if (account && shareId) noteRevision(account, shareId, revision);
+            read.current?.changed(revision);
+        },
         /** Drop an answer already on its way: it may predate a change made here. */
         restart: () => {
             read.current?.invalidate();

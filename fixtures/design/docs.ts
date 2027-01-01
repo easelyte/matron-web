@@ -46,6 +46,31 @@ Let’s give your spring menu a warm welcome. Pick a package and we’ll plan th
 
 Choose a package and send us your launch date. We’ll confirm the shoot and send a draft schedule.`;
 
+/** The page the document editor is shown with (`edit-page`). */
+export const launchPlan = `# Launch plan
+
+We open the summer menu on Monday 22 June. This page has what is decided and what is left.
+
+## Before we open
+
+- [x] Agree the menu with the kitchen
+- [x] Book the photographer
+- [ ] Send the invitations
+
+## Who does what
+
+| What | Who | By |
+| --- | --- | --- |
+| Photos | Priya | Friday 12 June |
+| Invitations | Sam | Monday 15 June |
+| Posters | Priya | Thursday 18 June |
+
+## On the day
+
+Doors open at 8. Sam welcomes people, Priya looks after the photo wall.
+
+> Keep it small: one menu, one photo wall.`;
+
 export function proposalMarkdown(version: number) {
     const nextSteps = proposal.indexOf("## Next steps");
     let body = proposal.slice(0, nextSteps) + "Delivery starts on 2 March.";
@@ -87,6 +112,7 @@ export function homeDocs(
     google = false,
     initialProposalVersion?: number,
     sampleMarkdown?: (version: number) => string,
+    sampleTitle = proposalTitle,
 ) {
     const make = (
         docId: string,
@@ -109,7 +135,7 @@ export function homeDocs(
     const makeProposal = (
         version: number,
         markdown = sampleMarkdown?.(version) ?? (initialProposalVersion ? proposalMarkdown(version) : proposal),
-    ) => make(proposalId, version, proposalTitle, markdown, sampleMarkdown && version === 6 ? 6 : 1);
+    ) => make(proposalId, version, sampleTitle, markdown, sampleMarkdown && version === 6 ? 6 : 1);
     const latest = google
         ? [makeProposal(initialProposalVersion ?? 2)]
         : [

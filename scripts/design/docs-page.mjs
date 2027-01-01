@@ -95,9 +95,7 @@ for (const phone of [false, true])
         await chats.context.close();
         const { page, context } = await open("screen=docs", { phone, theme });
         const actual = await measure(page);
-        // "New" waits for documents that can be named (new-documents.ts); back, it stands where Chats has it.
-        for (const name of Object.keys(PIECES))
-            if (name !== "new" || actual.new) check(`${where}: ${name} as on Chats`, actual[name], wanted[name]);
+        for (const name of Object.keys(PIECES)) check(`${where}: ${name} as on Chats`, actual[name], wanted[name]);
         check(
             `${where}: no empty capsule in the header`,
             await page.locator(".mn_DocsList .mj_ConversationListHeaderActions:empty").isVisible(),
@@ -125,6 +123,20 @@ for (const phone of [false, true])
         await page.waitForTimeout(300);
         if (shots) await page.screenshot({ path: path.join(shots, `document-${where.replace(" ", "-")}.png`) });
         check(`${where}: the document has its place`, await page.locator(".mn_DocPane").count(), phone ? 0 : 1);
+        // On the narrowest phones too, all of the open document's actions stand in one row.
+        if (phone) await page.setViewportSize({ width: 360, height: 780 });
+        const row = page.locator(".mn_DocShare_bar > button").filter({ visible: true });
+        const middles = await row.evaluateAll((all) =>
+            all.map((node) => node.getBoundingClientRect()).map(({ top, bottom }) => Math.round((top + bottom) / 2)),
+        );
+        check(`${where}: one row of actions`, new Set(middles).size, 1);
+        const words = await row.allInnerTexts();
+        check(`${where}: their order`, words.slice(-3, -1), ["Download", "Delete"]);
+        const bold = await page
+            .locator(".mn_DocShare_from strong")
+            .first()
+            .evaluate((node) => getComputedStyle(node).fontWeight);
+        check(`${where}: a bold name`, bold, "700");
         await context.close();
     }
 

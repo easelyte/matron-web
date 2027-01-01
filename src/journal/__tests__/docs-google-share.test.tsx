@@ -66,7 +66,7 @@ it("signs in, shares once and keeps the same window through to the link", async 
         message: null,
     });
     await h.click("Done");
-    expect(h.line()).toBe("Maya has v2");
+    expect(h.line()).toBe("Maya has the latest version");
     expect(document.activeElement?.textContent).toBe("Share");
 });
 
@@ -211,7 +211,7 @@ it("never lets an older answer replace a newer one", async () => {
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 5 });
     release();
     await h.wait(20);
-    expect(h.line()).toBe("Leo has v2");
+    expect(h.line()).toBe("Leo has the latest version");
 });
 
 it("asks to sign in again and names the company", async () => {
@@ -408,8 +408,8 @@ it("opens the Google Doc whose change wasn't confirmed, not the current one", as
     };
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 0 });
     await openShare();
-    await h.click("Stop sharing the Google Doc with v1");
-    await h.click("Stop sharing the Google Doc with v1");
+    await h.click(`Stop sharing the Google Doc from ${h.day(1)}`);
+    await h.click(`Stop sharing the Google Doc from ${h.day(1)}`);
     await h.finish();
     expect(h.dialog()).toContain("Google may have saved the change.");
     expect(h.button("Open the link")?.getAttribute("href")).toBe("https://docs.google.com/document/d/a");

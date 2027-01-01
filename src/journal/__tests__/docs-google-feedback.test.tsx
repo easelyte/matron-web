@@ -85,7 +85,7 @@ it("shows what the client said, and marks nothing seen until it was on screen", 
     expect(seen()[1].body.point_ids).toEqual(["edit-delivery", "welcome"]);
     await h.wait(20);
     expect(h.journal.state.shown).toBe(1);
-    expect(h.line()).toBe("Maya has v2, you’re on v4");
+    expect(h.line()).toMatch(/^Your text .+, Maya’s copy .+$/);
 });
 
 it("marks nothing seen in a hidden page, or where the browser can't tell", async () => {
@@ -184,10 +184,10 @@ it("shows a used edit at once, though reading Google takes long", async () => {
         if (method === "GET" && path.includes("/feedback")) await slow;
     };
     await press(entry("9 March"), "Use it");
-    expect(entry("9 March").textContent).toContain("In v5");
+    expect(entry("9 March").textContent).toContain("In your text");
     release();
     await h.wait(20);
-    expect(entry("9 March").textContent).toContain("In v5");
+    expect(entry("9 March").textContent).toContain("In your text");
 });
 
 it("hands an edit it can't apply to the agent", async () => {
@@ -265,23 +265,23 @@ it("keeps a reply being written when the feedback is closed", async () => {
 
 it("shows the prepared draft, keeps changes to its reply, and only then sends", async () => {
     await review({ version: 5, prepared: true, sent: 2 }).catch(async () => {
-        await h.click("Send v5");
+        await h.click("Send");
         await h.wait(20);
     });
-    expect(h.dialog()).toContain("v5 is ready, with 2 of Maya’s 3 points");
+    expect(h.dialog()).toContain("A new version is ready, with 2 of Maya’s 3 points");
     expect(entry("Love this part!").textContent).toContain("No change needed");
-    expect(entry("window posters").textContent).toContain("In v5");
+    expect(entry("window posters").textContent).toContain("In the new version");
     await h.click("See changes");
     expect(h.dialog()).toContain("“Photos + social posts” is now “Photos, social posts + window posters”.");
     h.loseAnswer = /PUT .*drafts/;
     await h.type(".mn_Google_draft textarea", "Yes, both posters.");
-    expect((h.button("Send v5 and 1 reply") as HTMLButtonElement).disabled).toBe(true);
+    expect((h.button("Send with 1 reply") as HTMLButtonElement).disabled).toBe(true);
     await h.wait(620);
     expect(entry("window posters").textContent).toContain("Not saved.");
     await press(entry("window posters"), "Retry");
     const [first, second] = h.sent("PUT", /drafts/);
     expect(second.body).toEqual(first.body);
-    await h.click("Edit v5 first");
+    await h.click("Edit first");
     expect(h.readings).toEqual([false]);
     expect(document.querySelector("[role=dialog]")).toBeNull();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Message");
@@ -307,9 +307,9 @@ it("reads whole when the journal gives neither the changes nor the sentence arou
     delete h.journal.state.review!.changes;
     const [edit] = h.journal.state.points;
     h.journal.state.points = [{ ...edit, quote: null }, ...h.journal.state.points.slice(1)];
-    await h.click("Send v5");
+    await h.click("Send");
     await h.wait(30);
-    expect(h.dialog()).toContain("v5 is ready, with 2 of Maya’s 3 points");
+    expect(h.dialog()).toContain("A new version is ready, with 2 of Maya’s 3 points");
     expect(h.button("See changes")).toBeUndefined();
     expect(document.querySelector(".mn_Google_ready ul")).toBeNull();
     const card = entry("9 March");

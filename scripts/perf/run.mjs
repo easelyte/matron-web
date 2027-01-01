@@ -91,9 +91,13 @@ function bundleSizes() {
     // it, and an upgrade that grows either file shows up by itself.
     const isPdfWorker = (f) => /^pdf\.worker\b.*\.mjs$/.test(f);
     const isPdfViewer = (f) => /^pdf-viewer\.[0-9a-f]+\.js$/.test(f);
-    const files = assetFiles.filter((f) => !isPdfWorker(f) && !isPdfViewer(f));
+    // The document editor loads when a document opens for typing: its page and controls ("docs-editor-page"),
+    // then ProseMirror and the Markdown bridge ("docs-editor"). A budget of its own holds both.
+    const isDocEditor = (f) => /^docs-editor(?:-page)?\.[0-9a-f]+\.(?:js|css)$/.test(f);
+    const files = assetFiles.filter((f) => !isPdfWorker(f) && !isPdfViewer(f) && !isDocEditor(f));
     const pdfWorkerFiles = assetFiles.filter(isPdfWorker);
     const pdfViewerFiles = assetFiles.filter(isPdfViewer);
+    const docEditorFiles = assetFiles.filter(isDocEditor);
     const entry = files.filter((f) => html.includes(f));
     // These interaction-only modules must not move back into the entry or the signed-in skins.
     // Check the production source maps, not minified symbol names or the chunk IDs (which change).
@@ -132,6 +136,10 @@ function bundleSizes() {
     if (jsSources.some(({ sources }) => sources.some((source) => source.endsWith(serializer)))) {
         throw new Error(`The Markdown serializer is in the bundle: ${serializer}`);
     }
+    // The editor's library stays out of every chunk that loads before a document opens for typing.
+    const typing = jsSources.filter(({ sources }) => sources.some((source) => source.includes("/prosemirror-")));
+    if (typing.length)
+        throw new Error(`ProseMirror outside its own chunk: ${typing.map(({ file }) => file).join(", ")}`);
     // The async cache group keeps these modules in a single download, not a copy per sheet.
     const sharedModules = [
         "/src/journal/PinDialogs.tsx",
@@ -278,6 +286,7 @@ function bundleSizes() {
     const initial = sizeOf(entry);
     const pdfWorker = sizeOf(pdfWorkerFiles);
     const pdfViewer = sizeOf(pdfViewerFiles);
+    const docEditor = sizeOf(docEditorFiles);
     return {
         initialJsCssKB: KB(initial.raw),
         initialGzipKB: KB(initial.gzip),
@@ -285,6 +294,7 @@ function bundleSizes() {
         totalJsCssKB: KB(all.raw),
         totalGzipKB: KB(all.gzip),
         pdfViewerGzipKB: pdfViewerFiles.length ? KB(pdfViewer.gzip) : undefined,
+        docEditorGzipKB: docEditorFiles.length ? KB(docEditor.gzip) : undefined,
         pdfWorkerJsKB: KB(pdfWorker.raw),
         pdfWorkerGzipKB: pdfWorkerFiles.length ? KB(pdfWorker.gzip) : undefined,
         chunks: files.length,

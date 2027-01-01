@@ -7,23 +7,14 @@ Please see LICENSE files in the repository root for full details.
 import { useState } from "react";
 import { JournalApi } from "../../api";
 import { CheckIcon } from "../../icons";
+import { formatMessageTime } from "../../room-sender";
 import { Sheet } from "../primitives/primitives";
-import {
-    dayName,
-    googleEnabled,
-    oneLine,
-    whoHas,
-    withWhom,
-    type GoogleFile,
-    type GoogleVersion,
-    type OlderFile,
-} from "./google-api";
-import { useAllSeen, useFeedback } from "./google-feedback";
+import { dayName, oneLine, whoHas, withWhom, type GoogleFile, type OlderFile } from "./google-api";
+import { useAllSeen, useFeedback, useVersions, useVersionTime } from "./google-feedback";
 import { tapHeld, type GoogleStore, type OwnTap } from "./google-store";
 import { Confirm, ProblemNote, TextAction, type Fixes } from "./google-ui";
-import { checkProblem } from "./google-words";
+import { checkProblem, textTime } from "./google-words";
 import { saveFile } from "./save-file";
-import { useShareView } from "./share-view";
 
 /** Sends what a window asked about, which closes once the journal has it and says why if it hasn't. */
 async function confirm(tap: OwnTap, request: Parameters<OwnTap["send"]>[0], done: () => void) {
@@ -51,12 +42,12 @@ export function GoogleAgree({
     const seen = useAllSeen(feedback, store, review, tapHeld(tap.own));
     const version = file.copied_version;
     const { to } = whoHas(file);
+    const at = useVersionTime(store)(version);
     const send = () =>
         confirm(
             tap,
             {
                 kind: "agree",
-                about: { version },
                 body: {
                     file_id: file.file_id,
                     version,
@@ -68,7 +59,7 @@ export function GoogleAgree({
         );
     return (
         <Confirm
-            title={`Mark v${version} as agreed?`}
+            title="Mark as agreed?"
             action="Mark as agreed"
             ready={seen.ready}
             run={send}
@@ -80,7 +71,8 @@ export function GoogleAgree({
             retry={seen.retry}
         >
             <p className="mn_SheetText">
-                Matron keeps a PDF of v{version} and stops updating the Google Doc. Later changes get a new link.
+                Matron keeps a PDF of {at ? `your text from ${textTime(at)}` : "this text"} and stops updating the
+                Google Doc. Later changes get a new link.
             </p>
             <label className="mn_Google_choice">
                 <input
@@ -149,19 +141,19 @@ export function GoogleHistory({
     close: () => void;
 }) {
     const { client, account } = store;
-    const { state, refresh } = useShareView<{ versions: GoogleVersion[] }>(client, account, store.path + "/history", {
-        enabled: googleEnabled,
-        extra: store.concerns,
-    });
+    const { state, refresh } = useVersions(store);
     const [pdf, setPdf] = useState<{ url: string; failed?: boolean }>();
-    async function save(url: string, version: number) {
+    async function save(url: string, at: number) {
         setPdf({ url });
         try {
             // The link needs the sign-in the browser wouldn't send, so it can't be a plain anchor.
             const { body } = await new JournalApi(account.serverUrl, account.token).request(url, { cache: "no-store" });
             if (client.getSnapshot().session !== account) return;
             // The browser replaces what a file name can't hold.
-            saveFile(new Blob([body], { type: "application/pdf" }), `${oneLine(title).slice(0, 60)} v${version}.pdf`);
+            saveFile(
+                new Blob([body], { type: "application/pdf" }),
+                `${oneLine(title).slice(0, 60)} agreed ${new Date(at).toLocaleDateString("sv")}.pdf`,
+            );
             setPdf(undefined);
         } catch {
             setPdf({ url, failed: true });
@@ -194,11 +186,8 @@ export function GoogleHistory({
                         return (
                             <li key={version} className="mn_DocShare_contact">
                                 <span>
-                                    <strong>v{version}</strong>
-                                    <small>
-                                        {dayName(updated_at)}
-                                        {author && ` · ${author}`}
-                                    </small>
+                                    <strong>{author ?? "Edited earlier"}</strong>
+                                    <small>{formatMessageTime(updated_at)}</small>
                                 </span>
                                 {kept ? (
                                     <span className="mn_Google_mark">
@@ -206,9 +195,9 @@ export function GoogleHistory({
                                             <CheckIcon aria-hidden /> {withWhom("Agreed", "with", kept.to)}
                                         </small>
                                         <TextAction
-                                            aria-label={`Download the agreed PDF of v${version}`}
+                                            aria-label={`Download the agreed PDF of ${formatMessageTime(updated_at)}`}
                                             disabled={pdf?.url === kept.pdf_url && !pdf.failed}
-                                            onClick={() => void save(kept.pdf_url, version)}
+                                            onClick={() => void save(kept.pdf_url, kept.at)}
                                         >
                                             {pdf?.url !== kept.pdf_url ? "PDF" : pdf.failed ? "Retry PDF" : "Saving…"}
                                         </TextAction>

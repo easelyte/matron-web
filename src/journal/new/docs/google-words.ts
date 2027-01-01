@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { formatClockTime, formatShortDate } from "../../date-format";
+import { formatMessageTime, messageTimeHasDate } from "../../room-sender";
 import type { GoogleKind, GooglePerson } from "./google-api";
 import { tapBusy, unknownOp, type Tap } from "./google-store";
 
@@ -76,7 +78,7 @@ export const wordsProblem = (code: string, company: string): Problem =>
 export const progress = (tap: Tap | undefined, to: string) => (tap && tapBusy(tap) ? doing(tap, to) + "…" : undefined);
 
 export function doing(tap: Tap, to = "Google Docs") {
-    const { version, email } = tap.about ?? {};
+    const { email } = tap.about ?? {};
     const kind: GoogleKind = tap.ops.find(({ state }) => state === "queued" || state === "claimed")?.kind ?? tap.kind;
     switch (kind) {
         case "create_and_share":
@@ -85,7 +87,7 @@ export function doing(tap: Tap, to = "Google Docs") {
         case "set_access":
             return email ? `Adding ${email}` : "Saving who can open it";
         case "send_version":
-            return version ? `Sending v${version} to ${to}` : `Sending to ${to}`;
+            return `Sending to ${to}`;
         case "reply":
             return "Posting in Google Docs";
         case "agree":
@@ -124,13 +126,12 @@ export function tapProblem(tap: Tap | undefined, company?: string, file?: string
     const [first] = tap.ops;
     const failed = tap.ops.find(({ state }) => state !== "succeeded");
     if (tap.kind === "send_version" && first?.result?.published && failed && tap.ops.length > 1) {
-        const sent = tap.about?.version ? `v${tap.about.version} was sent.` : "The new version was sent.";
         const unsent = tap.ops.filter((op) => op.kind === "reply" && op.state !== "succeeded");
         const note = tap.about?.note !== undefined && unsent.includes(tap.ops[tap.ops.length - 1]);
         const left = unsent.length - Number(note);
         const replies = left > 0 && ` ${left} ${plural(left, "reply still needs", "replies still need")} to be sent.`;
         return {
-            text: sent + (replies || "") + (note ? " The note wasn’t sent." : ""),
+            text: "The new version was sent." + (replies || "") + (note ? " The note wasn’t sent." : ""),
             ...(replies && { fix: "review" }),
             ...(note && { unsent: tap.about?.note }),
         };
@@ -161,12 +162,12 @@ export function missedPeople(tap: Tap | undefined, file: string): GooglePerson[]
 }
 
 /** Why a version can't be agreed yet, as the journal tells it before anyone tries. */
-export const agreeBlocked = (code: string, version: number) =>
+export const agreeBlocked = (code: string) =>
     ({
         feedback_too_large: "There’s too much feedback to check here.",
         send_again_first: "Send the document once more first.",
         suggestions_pending: problems.suggestions_pending.text,
-    })[code] ?? `The Google Doc isn’t the same as v${version}. Send it first.`;
+    })[code] ?? "The Google Doc isn’t the same as your text. Send it first.";
 
 /** A read of the Google Doc that didn't finish. Asking again changes nothing in Google. */
 export function checkProblem(code: string | null | undefined, company?: string): Problem | undefined {
@@ -174,4 +175,21 @@ export function checkProblem(code: string | null | undefined, company?: string):
     if (code === "access_removed") return { text: "Access changed in Google. Check who can open it.", fix: "access" };
     const problem = code === "changed_since" ? unavailable : problemFor(code, company);
     return problem.text === later ? unavailable : problem;
+}
+
+/** When a text was written, as short as it can be said: the hour today, else the day. */
+export const textTime = (at: number) =>
+    !messageTimeHasDate(at)
+        ? formatClockTime(at)
+        : new Date(at).getFullYear() === new Date().getFullYear()
+          ? formatShortDate(at)
+          : new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+/** Two of them that differ, with the hour where they share a day; undefined where the words can't tell them apart. */
+export function textTimes(mine: number, theirs: number | undefined): [string, string] | undefined {
+    if (theirs === undefined) return;
+    for (const say of [textTime, formatMessageTime]) {
+        const said: [string, string] = [say(mine), say(theirs)];
+        if (said[0] !== said[1]) return said;
+    }
 }

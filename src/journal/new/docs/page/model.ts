@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { YOUR_AGENT } from "../../../agent-name";
 import { relativeAge } from "../../chats/model";
 import type { TrackerViewState } from "../../../types";
 import type { ShareRole, SharedSummary } from "../share-api";
@@ -53,7 +54,7 @@ function lastBy(share: SharedSummary): string | undefined {
         case "you":
             return "You";
         case "your_agent":
-            return "Your agent";
+            return YOUR_AGENT;
         default:
             return undefined;
     }

@@ -14,10 +14,15 @@ import SharedDocument, { type SharedTarget } from "../new/docs/SharedDocument";
 import type { ChatDocs } from "../new/docs/context";
 import * as docsUi from "../new/docs/entrances";
 import DocsPanel from "../new/docs/panel";
-import { openEditDraft, writeEditDraft } from "../new/docs/edit-drafts";
+import { openEditDraft, unsentDrafts, unsentWords, writeEditDraft } from "../new/docs/edit-drafts";
 import { noneDocsSource, type DocSummary } from "../new/docs/source";
 import type { OwnerSharing as OwnerState, Received } from "../new/docs/share-api";
 import type { ClientState, Conversation, JournalControlFrame, ServerFrame, Session } from "../types";
+
+// The Markdown window, as it opens where the page's editor could not be fetched. docs-editor-page.test.tsx has the page.
+jest.mock("../new/docs/editor/live", () => {
+    throw Error("offline");
+});
 
 const account: Session = {
     serverUrl: "https://example.test",
@@ -257,6 +262,36 @@ it("never restores a draft for another account", async () => {
     expect(source().value).toBe(filtered);
 });
 
+it("shows both versions of a page's draft with an open choice before it saves over the other one", async () => {
+    const { serverUrl: server, userId: user, deviceId: device } = account;
+    const left = {
+        at: 1,
+        base: head.base,
+        share: shareId,
+        from: head.markdown,
+        markdown: draft,
+        asked: { lines: [{ id: 1, at: 0, size: 1, on: 0, held: 1, theirs: [head.markdown] }] },
+    };
+    localStorage.setItem(
+        "matron.doc-edits",
+        JSON.stringify({ server, user, device, drafts: { [receivedPath]: { left } } }),
+    );
+    await edit();
+    expect(source().value).toBe(draft);
+    await press("Save", editor());
+    expect(write).not.toHaveBeenCalled();
+    expect(editor().querySelector<HTMLTextAreaElement>('[aria-label="New Markdown source"]')?.value).toBe(
+        head.markdown,
+    );
+});
+
+it("gives out the earlier texts of a draft too, and not the document's own", () => {
+    const { serverUrl: server, userId: user, deviceId: device } = account;
+    const left = { at: 1, base: 3, markdown: "The document", clean: true, previous: ["Mine", "Mine before"] };
+    localStorage.setItem("matron.doc-edits", JSON.stringify({ server, user, device, drafts: { [ownPath]: { left } } }));
+    expect(unsentWords(unsentDrafts(account, ownPath))).toBe("Mine\n\n---\n\nMine before");
+});
+
 it("offers the newer text for editing and keeps the previous draft below it", async () => {
     await edit();
     await enter(source(), draft);
@@ -429,7 +464,7 @@ it("opens the owner panel editor after sharing stops", async () => {
     await act(async () =>
         panelRoot.render(
             <OwnerSharing client={app} shareSlot={slot} docs={docs} summary={summary} onDownload={() => undefined}>
-                <p>Reader</p>
+                {() => <p>Reader</p>}
             </OwnerSharing>,
         ),
     );
@@ -644,7 +679,7 @@ it("shows calendar days in version history for older versions", async () => {
     await open(client(), { shareId, docId });
     const control = document.querySelector<HTMLButtonElement>('[title="Version history"]')!;
     await act(async () => control.click());
-    const older = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("v1Priya"));
+    const older = [...document.querySelectorAll("button")].find((b) => /^Priya/.test(b.textContent ?? ""));
     const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
         Date.now() - 86400000 * 10,
     );

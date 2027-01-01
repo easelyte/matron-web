@@ -117,6 +117,10 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
+[data-look="new"] .mn_DocsPanel_shareSlot {
+    display: contents;
+}
+
 [data-look="new"] .mn_DocsRoute {
     display: inline;
     padding: 0;
@@ -132,6 +136,11 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_DocsLoading {
     padding: var(--matron-space-6);
     color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_DocsLoading + .mn_DocsLoading {
+    margin-block-start: 0;
+    padding-block-start: 0;
 }
 
 [data-look="new"] .mn_DocsPanel_scroll {
@@ -156,17 +165,32 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mn_DocsPanel_paper h1 {
+[data-look="new"] .mn_DocsPanel_paper :is(h1, .mn_DocTitle) {
     margin: 0 0 var(--matron-space-3);
-    font-family: Georgia, serif;
-    font-size: var(--matron-type-root-title);
-    font-weight: var(--matron-weight-medium);
+    font-size: var(--matron-type-page);
+    font-weight: var(--matron-weight-semibold);
     line-height: var(--matron-line-compact-ratio);
 }
 
 [data-look="new"] .mn_DocsPanel_paper .mj_Markdown h2 {
     margin: var(--matron-space-7) 0 var(--matron-space-2);
-    font-size: var(--matron-type-body);
+    font-size: var(--matron-type-bar);
+}
+
+/* 16px text, reading and typing alike: iOS zooms into smaller text when it takes the caret. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocsPanel_paper,
+    [data-look="new"] .mn_DocsPanel_paper .mj_Markdown {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_DocsPanel_paper :is(h1, .mn_DocTitle) {
+        font-size: var(--matron-type-root-title);
+    }
+
+    [data-look="new"] .mn_DocsPanel_paper .mj_Markdown h2 {
+        font-size: var(--matron-type-page);
+    }
 }
 
 [data-look="new"] .mn_DocsPanel_paper .mj_Markdown p:first-child:has(> em:only-child) {
@@ -257,9 +281,6 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-decoration: underline;
-    text-decoration-color: var(--matron-line-default);
-    text-underline-offset: var(--matron-space-2);
 }
 
 @media (max-width: 599px) {

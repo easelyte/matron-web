@@ -53,16 +53,16 @@ it("lists earlier Google Docs that are still open, and stops the one that was ch
     await h.click(more);
     await h.click("Change who can open it");
     await settle();
-    expect(h.dialog()).toContain("Maya can still open an earlier Google Doc with v1");
-    expect(h.dialog()).toContain("Anyone with the link can still open an earlier Google Doc with v2");
-    await h.click("Stop sharing the Google Doc with v2");
+    expect(h.dialog()).toContain(`Maya can still open an earlier Google Doc from ${h.day(1)}`);
+    expect(h.dialog()).toContain(`Anyone with the link can still open an earlier Google Doc from ${h.day(2)}`);
+    await h.click(`Stop sharing the Google Doc from ${h.day(2)}`);
     expect(h.dialog()).toContain("People with the link will lose access to the earlier Google Doc.");
     expect(h.sent("DELETE", /google$/)).toHaveLength(0);
-    await h.click("Stop sharing the Google Doc with v2");
+    await h.click(`Stop sharing the Google Doc from ${h.day(2)}`);
     await h.finish();
     expect(h.sent("DELETE", /google$/)[0].body).toMatchObject({ file_id: "g_b" });
-    expect(h.dialog()).not.toContain("with v2");
-    expect(h.dialog()).toContain("with v1");
+    expect(h.dialog()).not.toContain(`from ${h.day(2)}`);
+    expect(h.dialog()).toContain(`from ${h.day(1)}`);
     expect(h.dialog()).toContain("maya@bloom.example");
 });
 
@@ -71,7 +71,7 @@ it("asks the owner to look, even at an empty batch, before a document typed in d
     Object.assign(h.journal.state, { moved: true, shown: null });
     await h.frame({ kind: "docs_google", op: "changed", doc_id: "doc", review_revision: 1 });
     await settle();
-    expect(h.line()).toBe("Maya typed while v4 was being sentLook at that first");
+    expect(h.line()).toBe("Maya typed while the last version was being sentLook at that first");
     await h.click(more);
     expect((h.button(/^Mark as agreed/) as HTMLButtonElement).disabled).toBe(true);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -83,17 +83,17 @@ it("asks the owner to look, even at an empty batch, before a document typed in d
     await h.click("Mark all as seen");
     await settle();
     expect(h.sent("POST", /seen$/)[0].body).toMatchObject({ mark_all: true });
-    expect(h.line()).toBe("Maya typed while v4 was being sentSend v4 once more");
-    await h.click("Send v4");
+    expect(h.line()).toBe("Maya typed while the last version was being sentSend it once more");
+    await h.click("Send");
     await settle();
-    expect(h.dialog()).toContain("Send v4 to Maya?");
+    expect(h.dialog()).toContain("Send your text to Maya?");
 });
 
 it("opens the feedback, and marks nothing, when such a batch is sent from elsewhere unseen", async () => {
     await h.open({ version: 4, sent: 2 });
     Object.assign(h.journal.state, { moved: true, shown: null });
     // The line is a moment behind.
-    await h.click("Send v4");
+    await h.click("Send");
     await settle();
     expect(h.text()).toContain("Look at it and mark it as seen.");
     expect(h.sent("POST", /seen$/)).toHaveLength(0);
@@ -148,7 +148,7 @@ it("says that typing during the last send will be removed", async () => {
     h.journal.state.removed = [
         { point_id: "a", author_label: "Edited in Google Docs", section: null, old_text: null, new_text: null },
     ];
-    await h.click("Send v4");
+    await h.click("Send");
     await settle();
     expect(h.dialog()).toContain("What was typed in Google Docs during the last send will be removed");
 });

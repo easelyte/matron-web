@@ -230,21 +230,18 @@ Please see LICENSE files in the repository root for full details.
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-decoration: underline;
-    text-decoration-color: var(--matron-line-default);
-    text-underline-offset: var(--matron-space-2);
 }
 
 [data-look="new"] .mn_Google_fields .mn_Google_connect {
     font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mn_Google_row {
+[data-look="new"] .mn_DocShare_bar.mn_Google_row {
     flex-wrap: nowrap;
     justify-content: space-between;
 }
 
-[data-look="new"] .mn_Google_row:has(small) {
+[data-look="new"] .mn_DocShare_bar.mn_Google_row:has(small) {
     padding-block: var(--matron-space-2);
 }
 
@@ -259,7 +256,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
 }
 
-[data-look="new"] .mn_Google_row .mn_DocShare_actions {
+[data-look="new"] .mn_DocShare_bar.mn_Google_row .mn_DocShare_actions {
+    flex: none;
     flex-wrap: nowrap;
     color: var(--matron-text-secondary);
     white-space: nowrap;

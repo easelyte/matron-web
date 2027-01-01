@@ -118,12 +118,12 @@ export function foldWords(events: readonly JournalEvent[], docs: PeopleDocs["byI
 
 /** One change, in the opened line. */
 export function DocChange({ event, docs }: { event: JournalEvent; docs: PeopleDocs["byId"] }): React.ReactElement {
-    const { id, version } = changedDoc(event)!;
+    const { id } = changedDoc(event)!;
     return (
         <Row kind="mj_EventTile_systemNotice" seq={event.seq}>
             <div className="mj_QuietLine">
                 <span dir="auto">
-                    {[docs.get(id)?.summary?.title ?? "Document", version && `v${version}`, formatClockTime(event.ts)]
+                    {[docs.get(id)?.summary?.title ?? "Document", formatClockTime(event.ts)]
                         .filter(Boolean)
                         .join(" · ")}
                 </span>
@@ -293,7 +293,7 @@ export function PeopleDocCard({
     return (
         <ui.DocRow
             card
-            doc={doc?.summary ?? { title: "Document", version: 0, updated_at: 0 }}
+            doc={doc?.summary ?? { title: "Document", updated_at: 0 }}
             agent={ready ? lastBy(doc, words.agent, words.peer) : undefined}
             more={ready && doc.commentOnly ? `${doc.docId ? words.peer : "You"}\u00a0can\u00a0comment` : undefined}
             note={
@@ -458,9 +458,7 @@ export function DocumentSheet({
                                 <span className="mj_PeopleIdentity">
                                     <strong dir="auto">{oneLine(doc.title) || "Document"}</strong>
                                     <small dir="auto">
-                                        {other
-                                            ? `Shared with ${other}`
-                                            : `v${doc.version} · ${formatMessageTime(doc.updated_at)}`}
+                                        {other ? `Shared with ${other}` : formatMessageTime(doc.updated_at)}
                                     </small>
                                 </span>
                             </button>

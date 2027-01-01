@@ -147,33 +147,42 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 40
         steps:
-            - uses: actions/checkout@v4
-            - uses: pnpm/action-setup@v4
-            - uses: actions/setup-node@v4
+            - &checkout
+              uses: actions/checkout@v4
+            - &pnpm
+              uses: pnpm/action-setup@v4
+            - &node
+              uses: actions/setup-node@v4
               with:
                   node-version: 22
                   cache: pnpm
-            - run: pnpm install --frozen-lockfile
+            - &install
+              run: pnpm install --frozen-lockfile
             # Cache the browsers by Playwright version, and retry a stalled download
             # instead of letting it use up the job's whole time limit.
-            - id: playwright
+            - &playwright
+              id: playwright
               run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-            - uses: actions/cache@v4
+            - &browser-cache
+              uses: actions/cache@v4
               id: browsers
               with:
                   path: ~/.cache/ms-playwright
                   key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
-            - name: Install browsers
+            - &browsers
+              name: Install browsers
               if: steps.browsers.outputs.cache-hit != 'true'
               run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
             # The runner's package mirror is sometimes very slow, so keep the downloaded .deb
             # files too: on a hit apt installs them without downloading anything.
-            - uses: actions/cache@v4
+            - &deb-cache
+              uses: actions/cache@v4
               id: debs
               with:
                   path: ~/apt-debs
                   key: playwright-debs-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ steps.playwright.outputs.version }}
-            - name: Install browser system packages
+            - &system-packages
+              name: Install browser system packages
               timeout-minutes: 15
               run: |
                   printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
@@ -239,7 +248,34 @@ jobs:
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
             - run: pnpm design:integrations
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: design-checks
+                  path: .design-out/
+                  if-no-files-found: warn
+                  retention-days: 14
+
+    # Split from the checks above: together they passed the 40-minute limit once the document
+    # editor's typing and list checks landed. `*name` repeats the setup step marked `&name` there.
+    design-checks-more:
+        name: Design checks, documents to sharing
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        steps:
+            - *checkout
+            - *pnpm
+            - *node
+            - *install
+            - *playwright
+            - *browser-cache
+            - *browsers
+            - *deb-cache
+            - *system-packages
+            - run: pnpm build:design
             - run: pnpm design:docs-page --strict
+            - run: pnpm design:docs-typing
+            - run: pnpm design:docs-lists
             - run: pnpm design:settings-screen --strict
             - run: pnpm design:settings-sizes
             - run: pnpm design:sheet-titles --strict
@@ -270,7 +306,7 @@ jobs:
             - uses: actions/upload-artifact@v4
               if: always()
               with:
-                  name: design-checks
+                  name: design-checks-more
                   path: .design-out/
                   if-no-files-found: warn
                   retention-days: 14

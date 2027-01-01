@@ -77,7 +77,7 @@ export function PointCard({
     children?: ReactNode;
 }) {
     const [replying, setReplying] = useState(false);
-    const { kind, author_label: author, state, used_version, occurred_at, text } = point;
+    const { kind, author_label: author, state, occurred_at, text } = point;
     const change = kind !== "comment";
     // The journal couldn't tell what changed: its sentence, and the document to look at.
     const vague = change && !point.old_text && !point.new_text;
@@ -86,7 +86,7 @@ export function PointCard({
     const done =
         outcome ??
         (state === "used"
-            ? `In v${used_version}`
+            ? "In your text"
             : state === "left"
               ? "Left out"
               : state === "answered"
@@ -126,7 +126,7 @@ export function PointCard({
             {!change && point.hidden_removed && <small>Hidden characters were removed</small>}
             {done && (
                 <small className="mn_Google_inVersion">
-                    {done.startsWith("In v") && <CheckIcon aria-hidden />} {done}
+                    {done.startsWith("In ") && <CheckIcon aria-hidden />} {done}
                 </small>
             )}
             {children}

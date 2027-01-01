@@ -1,0 +1,317 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* What only a page being typed in needs. The page itself is styled in doc-page.pcss. */
+
+[data-look="new"] .mn_DocPage .ProseMirror {
+    outline: 0;
+    white-space: pre-wrap;
+    font-variant-ligatures: none;
+}
+
+/* The field is as high as its text, which stands behind it unseen. */
+[data-look="new"] .mn_DocPage div.mn_DocTitle {
+    display: grid;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle::after {
+    content: attr(data-text) " ";
+    visibility: hidden;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle > textarea,
+[data-look="new"] .mn_DocPage div.mn_DocTitle::after {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle > textarea {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    resize: none;
+}
+
+[data-look="new"] .mn_DocPage div.mn_DocTitle > textarea::placeholder {
+    color: var(--matron-text-secondary);
+    opacity: 1;
+}
+
+/* An empty cell keeps the spaces typed into it. */
+[data-look="new"] .mn_DocPage .ProseMirror :is(th, td) {
+    white-space: break-spaces;
+}
+
+[data-look="new"] .mn_DocPage .ProseMirror .ProseMirror-hideselection *::selection {
+    background: transparent;
+}
+
+[data-look="new"] .mn_DocPage .ProseMirror :is(.ProseMirror-selectednode, .selectedCell, .mn_DocHeld) {
+    background: color-mix(in srgb, var(--matron-accent-fill) 22%, transparent);
+}
+
+/* What the page can't show as itself stays in its Markdown, readable and whole. */
+[data-look="new"] .mn_DocPage .mn_DocRaw {
+    color: var(--matron-text-secondary);
+    font-family: var(--mn-rich-mono);
+}
+
+/* ---------- The controls ---------- */
+
+[data-look="new"] .mn_DocTool {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    min-width: var(--mn-doc-control);
+    height: var(--mn-doc-control);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--matron-radius-button);
+    background: transparent;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"].mn_DocBar .mn_DocTool {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_DocTool[data-text] {
+    padding-inline: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_DocTool svg {
+    flex: none;
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+    stroke-width: var(--matron-border-icon-stroke);
+}
+
+[data-look="new"] .mn_DocTool:is(:hover, [aria-pressed="true"]) {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mn_DocBar {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    font-family: inherit;
+}
+
+[data-look="new"].mn_DocBar[data-floating] {
+    position: fixed;
+    z-index: var(--matron-layer-menu);
+    padding: var(--matron-space-2);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow:
+        var(--matron-shadow-menu-compact),
+        0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"].mn_DocBlocks {
+    width: var(--matron-width-event-menu);
+}
+
+[data-look="new"].mn_Menu.mn_DocBlocks .mn_Menu_icon,
+[data-look="new"].mn_Menu.mn_DocBlocks .mn_Menu_icon svg {
+    width: var(--matron-size-glyph);
+    height: var(--matron-size-glyph);
+    stroke-width: var(--matron-border-icon-stroke);
+}
+
+[data-look="new"].mn_DocBlocks .mn_Menu_item[data-active] {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-menu-hover), transparent);
+}
+
+/* A line two people changed: theirs waits under yours until one is picked. */
+[data-look="new"] .mn_DocBoth {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+    margin-block: 0 var(--matron-space-4);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border-radius: var(--matron-radius-field);
+    background: var(--matron-surface-sunken);
+    line-height: var(--matron-line-relaxed-ratio);
+    white-space: normal;
+}
+
+[data-look="new"] .mn_DocBoth p {
+    margin: 0;
+}
+
+[data-look="new"] .mn_DocBoth p span {
+    display: block;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DocBoth > div {
+    display: flex;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_DocBoth .mn_DocTool {
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+/* ---------- Typing an address ---------- */
+
+[data-look="new"] .mn_DocLink {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+[data-look="new"].mn_DocBar[data-floating] .mn_DocLink {
+    /* The bar keeps the width it had with its tools. */
+    margin: calc(-1 * var(--matron-space-2));
+    padding: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_DocLink span.mn_DocTool {
+    background: transparent;
+    cursor: default;
+}
+
+[data-look="new"] .mn_DocLink input {
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    height: var(--mn-doc-control);
+    /* A field rounds its line down half a pixel, a button up: this puts both on one baseline. */
+    padding: 0 0 var(--matron-space-1);
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    caret-color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_DocLink input::placeholder {
+    color: var(--matron-text-secondary);
+    opacity: 1;
+}
+
+[data-look="new"] .mn_DocTool:disabled {
+    background: transparent;
+    cursor: default;
+    opacity: var(--matron-opacity-disabled-ratio);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_DocBoth > div {
+        flex: 1 0 100%;
+    }
+
+    [data-look="new"] .mn_DocBoth .mn_DocTool {
+        flex: 1;
+    }
+
+    /* The tools take the header's second row, at its height, so the page doesn't move. */
+    [data-look="new"] :is(.mn_DocShare_bar, .mn_DocsPanel_version)[data-tools] > :not(.mn_DocBar) {
+        display: none;
+    }
+
+    [data-look="new"].mn_DocBar {
+        flex: 1;
+        justify-content: space-between;
+        gap: 0;
+        min-width: 0;
+        height: var(--mn-doc-control);
+        /* The outer icons line up with the page's edges, not their tap areas. */
+        margin-inline: calc((var(--matron-size-glyph) - var(--mn-doc-control)) / 2);
+    }
+
+    [data-look="new"].mn_DocBar[data-reader] {
+        justify-content: flex-start;
+    }
+
+    [data-look="new"].mn_DocBar .mn_DocTool[data-text] {
+        padding-inline: calc((var(--mn-doc-control) - var(--matron-size-glyph)) / 2);
+    }
+
+    [data-look="new"] .mn_DocLink {
+        gap: 0;
+    }
+
+    [data-look="new"] .mn_DocLink input {
+        padding: 0;
+    }
+
+    /* 16px, or iOS zooms in; the word beside the address matches it. */
+    [data-look="new"] .mn_DocLink :is(input, .mn_DocTool[data-text]) {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_DocSaving {
+        flex: none;
+        margin-inline: auto var(--matron-space-2);
+        color: var(--matron-text-secondary);
+        font-size: var(--matron-type-meta);
+        line-height: var(--matron-line-meta);
+    }
+
+    /* The mark of a pressed control stays inside the capsule. */
+    [data-look="new"].mn_DocBar .mn_DocTool:is(:hover, [aria-pressed="true"]) {
+        background: transparent;
+    }
+
+    [data-look="new"].mn_DocBar .mn_DocTool[aria-pressed="true"]::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: var(--matron-space-2);
+        border-radius: var(--matron-radius-full);
+        background: color-mix(in srgb, var(--matron-accent-fill) var(--matron-tint-chip), transparent);
+    }
+
+    [data-look="new"].mn_DocBar .mn_DocTool {
+        z-index: 0;
+    }
+
+    [data-look="new"].mn_Menu.mn_DocBlocks .mn_Menu_item {
+        min-height: var(--matron-height-glass);
+        font-size: var(--matron-type-bar);
+    }
+}
+
+/* It closes by its own two buttons alone. */
+[data-look="new"].mn_DocRescue .mn_Sheet_close {
+    display: none;
+}

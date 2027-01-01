@@ -5,17 +5,28 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { YOUR_AGENT } from "../../agent-name";
+import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
+import { copyText } from "../../clipboard";
 import { formatClockTime } from "../../date-format";
+import { useFeedback } from "../../feedback";
 import type { Session } from "../../types";
 import { quoteExcerpt, WHOLE_MESSAGE_CHARS } from "../../quote-lists";
 import { Sheet } from "../primitives/primitives";
 import { clearShareQuotes } from "./comment-quote";
-import { DocumentEditor, OwnerEditor } from "./DocumentEditor";
+import { exceedsMarkdownRenderLimit } from "../../markdown";
+import { DocSharePicker } from "./deferred-picker";
+import { DocumentEditor } from "./DocumentEditor";
 import { DocumentMessage, type AskAgent } from "./DocumentMessage";
 import { downloadDocument } from "./document";
-import { hasEditDraft } from "./edit-drafts";
+import { dropEditDrafts, hasEditDraft, unsentDrafts, unsentWords } from "./edit-drafts";
+import type { PageEdit } from "./editor/EditorPage";
+import { SaveLine } from "./editor/SaveLine";
+import { leavePages, usePage } from "./editor/save-state";
+import { useDeletion } from "./Deletion";
+import { useOwnPage } from "./own-page";
 import { OwnerVersion } from "./OwnerVersion";
 import { ShareAccess } from "./ShareAccess";
 import { ShareComments } from "./ShareComments";
@@ -39,10 +50,12 @@ export default function SharedDocument({
     account,
     target,
     ask,
-    close,
+    close: leave,
     onChat,
+    homeChat,
     place,
     typing = false,
+    onDeleted,
 }: {
     client: MatronJournalClient;
     account: Session;
@@ -51,19 +64,28 @@ export default function SharedDocument({
     ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
+    /** Goes to the chat a document of the reader's own came from. */
+    homeChat?: () => void;
     /** Drawn in the room it is given, beside a list, not over the whole screen. */
     place?: "beside";
     /** Opens with its text ready to be written: a document that was just started. */
     typing?: boolean;
+    /** Set where the reader can delete a document of their own. */
+    onDeleted?: () => void;
 }) {
+    const close = () => leavePages(leave);
     const editing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsEditEnabled === true);
     const sharing = useSyncExternalStore(client.subscribe, () => client.getSnapshot().docsShareEnabled === true);
     const { shareId: given, docId, threadId, card } = target;
     const asked = given ?? "";
     // A journal that shares nothing still has the reader's own documents, without comments.
     const path = docId ? docPath(docId) + (sharing ? "/sharing" : "") : receivedPath(asked);
-    const [editOpen, setEditOpen] = useState(typing);
+    const [editOpen, setEditOpen] = useState(false);
+    const [noPage, setNoPage] = useState(false);
+    const [started] = useState(typing);
+    const [titleShown, setTitleShown] = useState(false);
     const [archive, setArchive] = useState(false);
+    const [inviting, invite] = useState(false);
     const [message, setMessage] = useState("");
     const messageBox = useRef<HTMLTextAreaElement>(null);
     const view = useShareView<Received | OwnerSharing>(
@@ -147,7 +169,85 @@ export default function SharedDocument({
     useLayoutEffect(() => {
         if (view.state.ended) setMessage("");
     }, [view.state.ended]);
-    const title = authorized && value ? value.title : "Shared document";
+    const title = authorized && value ? value.title : docId ? "Document" : "Shared document";
+    const shown = useRef(false);
+    useLayoutEffect(() => {
+        shown.current = true;
+        return () => {
+            shown.current = false;
+        };
+    }, []);
+    const own = useOwnPage({
+        client,
+        editing,
+        account,
+        id: docId,
+        title,
+        updated: view.restart,
+        unsent: () => shown.current,
+    });
+    // A lost answer leaves open whether it is gone: the same request then says so again.
+    const mutation = useRef<{ base_version: number; mutation_key: string } | undefined>(undefined);
+    const deletion = useDeletion(
+        docId && value ? { id: docId, title: value.title, version: value.version } : undefined,
+        async ({ id, version }) => {
+            if (mutation.current?.base_version !== version)
+                mutation.current = { base_version: version, mutation_key: crypto.randomUUID() };
+            try {
+                await view.api(docPath(id), { method: "DELETE", body: mutation.current });
+            } catch (failure) {
+                const { status = 0, code } = failure instanceof JournalApiError ? failure : {};
+                if (status === 409 && code === "stale_version") {
+                    view.restart();
+                    return "stale";
+                }
+                if (status !== 404) throw failure;
+            }
+            onDeleted?.();
+        },
+        account,
+    );
+    const editPath = docId ? docPath(docId) : path;
+    const { save, flush } = usePage(editPath);
+    // Deleted elsewhere: what was typed here and not saved has no other way out.
+    const unsaid = docId && view.state.ended ? unsentDrafts(account, editPath) : [];
+    const [, dropped] = useReducer((count: number) => count + 1, 0);
+    const feedback = useFeedback();
+    const typable = !!received && base !== undefined && !noPage && !exceedsMarkdownRenderLimit(received.markdown);
+    function headOf({ base, version, editable, role, markdown, title, last_by }: Received) {
+        if (role !== "edit" || !editable || base === undefined) return;
+        return { base, version, markdown, title, by: last_by ? lastBy(last_by) : undefined };
+    }
+    const lastBy = (who: NonNullable<Received["last_by"]>) =>
+        ({
+            owner: ownerName ?? "",
+            owner_agent: `${ownerName}’s agent`,
+            you: "You",
+            your_agent: YOUR_AGENT,
+            other: "",
+        })[who];
+    let edit: PageEdit | undefined;
+    if (editing && owner && !archive) edit = own.edit;
+    else if (editing && typable)
+        edit = {
+            client,
+            account,
+            path,
+            received: {
+                share: shareId,
+                owner: ownerName ?? "the owner",
+                head: (value) => headOf(value as Received),
+            },
+            head: headOf(received)!,
+            joins: received.joins_saves === true,
+            named: false,
+            paused: editOpen,
+            markdown: () => setEditOpen(true),
+            saved: (revision) => (revision ? view.changed(revision) : view.restart()),
+            refused: view.refresh,
+            failed: () => setNoPage(true),
+        };
+    const unsent = !!received && hasEditDraft(account, path, base === undefined ? undefined : false);
     const by =
         editing &&
         received?.last_by &&
@@ -155,29 +255,71 @@ export default function SharedDocument({
             owner: ownerName,
             owner_agent: `${ownerName}'s agent`,
             you: "You",
-            your_agent: "Your agent",
+            your_agent: YOUR_AGENT,
             other: "Edited earlier",
         }[received.last_by];
     const Frame = place ? DocPane : Sheet;
-    const whose = received ? (
-        <>
+    // Who else has it, which is also where a document only the reader has is shared.
+    const whose = !authorized ? undefined : received ? (
+        <span>
             From <strong>{ownerName}</strong> · can {editing && base !== undefined ? "edit" : "comment"}
-        </>
-    ) : (
-        owner?.share && !editing && <>Shared with {owner.share.recipient_label} · can comment</>
-    );
+        </span>
+    ) : editing && docId && owner?.share?.share_id === shareId ? (
+        <ShareAccess
+            key={shareId}
+            account={account}
+            id={docId}
+            live={owner.share}
+            api={view.api}
+            refresh={view.restart}
+            editing
+        />
+    ) : owner?.share ? (
+        <span>
+            Shared with <strong>{owner.share.recipient_label}</strong> · can {owner.share.role ?? "comment"}
+        </span>
+    ) : editing && sharing && owner && !archive ? (
+        <button type="button" className="mn_DocsAction mn_DocShare_access" onClick={() => invite(true)}>
+            Share
+        </button>
+    ) : undefined;
     return (
         <Frame
-            className="mn_DocShare_page"
+            className={"mn_DocShare_page" + (titleShown ? " mn_DocShare_titleInPage" : "")}
             title={title}
             onClose={close}
             back
-            subtitle={authorized && whose && <p className="mn_DocShare_from">{whose}</p>}
+            subtitle={whose && <div className="mn_DocShare_from">{whose}</div>}
         >
             {view.state.ended || !(docId || sharing) ? (
-                <p className="mn_DocsLoading" role="status">
-                    {docId ? "This document is no longer available." : "This document is no longer shared with you."}
-                </p>
+                <>
+                    <p className="mn_DocsLoading" role="status">
+                        {docId
+                            ? "This document is no longer available."
+                            : "This document is no longer shared with you."}
+                    </p>
+                    {!!unsaid.length && (
+                        <p className="mn_DocsLoading" role="alert">
+                            Your last words in it weren’t saved.{" "}
+                            <button
+                                type="button"
+                                className="mn_DocsAction"
+                                onClick={() =>
+                                    void copyText(unsentWords(unsaid)).then((copyOk) => feedback?.({ copyOk }))
+                                }
+                            >
+                                Copy
+                            </button>{" "}
+                            <button
+                                type="button"
+                                className="mn_DocsAction"
+                                onClick={() => void dropEditDrafts(client, account, editPath, unsaid).then(dropped)}
+                            >
+                                Discard
+                            </button>
+                        </p>
+                    )}
+                </>
             ) : view.state.paused ? (
                 <p className="mn_DocsLoading" role="status">
                     Sharing is paused.{" "}
@@ -206,6 +348,7 @@ export default function SharedDocument({
                 </p>
             ) : (
                 <>
+                    {deletion.notice}
                     <ShareComments
                         key={shareId}
                         client={client}
@@ -235,52 +378,55 @@ export default function SharedDocument({
                                         changed={view.restart}
                                     />
                                 ) : (
-                                    <span>
-                                        v{value.version}
-                                        {by && ` · ${by}`} ·{" "}
+                                    <SaveLine path={path}>
+                                        {by && `${by} · `}
                                         <time dateTime={new Date(value.updated_at).toISOString()}>
                                             {formatClockTime(value.updated_at)}
                                         </time>
-                                    </span>
+                                    </SaveLine>
                                 )}
-                                {place && whose && <span>{whose}</span>}
+                                {place && whose && <div className="mn_DocShare_from">{whose}</div>}
+                                {view.state.stale && <span role="status">Not up to date</span>}
+                                {homeChat && (
+                                    <button
+                                        type="button"
+                                        className="mn_DocsAction mn_DocShare_chat"
+                                        onClick={() => leavePages(homeChat)}
+                                    >
+                                        Open chat
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"
                                     disabled={view.state.stale}
                                     onClick={() => {
-                                        download.current = value;
-                                        view.refresh();
+                                        const read = () => {
+                                            download.current = value;
+                                            view.refresh();
+                                        };
+                                        // The file holds what is on the page, not what was saved last.
+                                        if (save === "saving") void flush?.().then(read);
+                                        else read();
                                     }}
                                 >
                                     Download
                                 </button>
-                                {editing &&
-                                    (docId || (received && (base !== undefined || hasEditDraft(account, path)))) && (
-                                        <button
-                                            type="button"
-                                            className="mn_DocsAction"
-                                            onClick={() => setEditOpen(true)}
-                                        >
-                                            {docId || base !== undefined ? "Edit" : "View unsent text"}
-                                        </button>
-                                    )}
-                                {view.state.stale && <span role="status">Not up to date</span>}
-                                {editing && docId && owner?.share?.share_id === shareId && (
-                                    <ShareAccess
-                                        key={shareId}
-                                        account={account}
-                                        id={docId}
-                                        live={owner.share}
-                                        api={view.api}
-                                        refresh={view.restart}
-                                        editing
-                                    />
+                                {onDeleted && owner && !archive && deletion.button}
+                                {editing && docId && own.button()}
+                                {editing && received && (unsent || (base !== undefined && !typable)) && (
+                                    <button type="button" className="mn_DocsAction" onClick={() => setEditOpen(true)}>
+                                        {base === undefined || typable ? "View unsent text" : "Edit"}
+                                    </button>
                                 )}
                             </>
                         }
                         initialThread={threadId}
                         onChat={onChat ?? close}
+                        editing={editing}
+                        edit={edit}
+                        started={started}
+                        onTitle={setTitleShown}
                         agent={
                             ask && editing
                                 ? {
@@ -325,15 +471,20 @@ export default function SharedDocument({
                     )}
                 </>
             )}
-            {editing && docId && editOpen && (
-                <OwnerEditor
-                    key={docId}
+            {deletion.sheet}
+            {editing && docId && own.window}
+            {inviting && docId && value && (
+                <DocSharePicker
                     client={client}
-                    account={account}
+                    api={view.api}
                     id={docId}
-                    title={title}
-                    close={() => setEditOpen(false)}
-                    updated={view.restart}
+                    title={value.title}
+                    version={value.version}
+                    close={() => invite(false)}
+                    done={() => {
+                        invite(false);
+                        view.restart();
+                    }}
                 />
             )}
         </Frame>

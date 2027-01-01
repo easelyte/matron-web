@@ -13,11 +13,11 @@ import { useMinuteClock } from "../../../use-minute-clock";
 import { MoreNavigationContext } from "../../shell/routes";
 import type { SharedSummary } from "../share-api";
 import { partialShares, useShareList } from "../share-list";
+import { leavePages } from "../editor/save-state";
 import { shareRevision } from "../share-view";
 import { useShareWrites } from "../share-write";
 import { DocsScreen } from "./DocsScreen";
 import { docsRows, type OwnDocument } from "./model";
-import { NEW_DOCUMENTS } from "./new-documents";
 import { OpenDocument } from "./OpenDocument";
 import { useOwnDocuments } from "./own-documents";
 
@@ -54,6 +54,8 @@ export default function DocsMount({
         if (account) known.set(account, { own, shares });
     });
 
+    /** Deleted here: they leave the list before it is read again. */
+    const [gone, setGone] = useState<string[]>([]);
     const creating = useShareWrites()();
     const [typing, setTyping] = useState<string>();
     useEffect(() => {
@@ -93,7 +95,7 @@ export default function DocsMount({
             : { text: "Loading…" };
     const partial = failed || sharesFailed || list.state.value?.incomplete || received.incomplete;
     const stale = list.state.stale || received.state.stale;
-    const rows = docsRows(own ?? [], shares ?? [], useMinuteClock());
+    const rows = docsRows(own?.filter(({ doc_id }) => !gone.includes(doc_id)) ?? [], shares ?? [], useMinuteClock());
     const row = open && rows.find(({ doc }) => doc.id === open.id && doc.shared === open.shared);
     if (!listed) return null;
     const showList = (): void => client.openTrackerView({ view: "docs" });
@@ -115,8 +117,8 @@ export default function DocsMount({
             }
             sharing={sharing}
             selected={row?.key}
-            onOpen={({ doc }) => client.openTrackerView({ view: "docs", doc })}
-            onNew={NEW_DOCUMENTS && state.docsEditEnabled && list.api ? start : undefined}
+            onOpen={({ doc }) => leavePages(() => client.openTrackerView({ view: "docs", doc }))}
+            onNew={state.docsEditEnabled && list.api ? () => leavePages(start) : undefined}
             document={
                 open && account
                     ? (stacked) => (
@@ -131,6 +133,12 @@ export default function DocsMount({
                               beside={!stacked}
                               typing={typing === open.id}
                               close={() => (closeTo ? closeTo(showList) : showList())}
+                              onDeleted={() => {
+                                  setGone((ids) => [...ids, open.id]);
+                                  if (closeTo) closeTo(showList);
+                                  else showList();
+                                  list.refresh();
+                              }}
                           />
                       )
                     : undefined
