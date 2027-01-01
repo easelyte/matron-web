@@ -9,6 +9,7 @@ import { JournalApiError } from "../../../api";
 import type { MatronJournalClient } from "../../../client";
 import type { Session } from "../../../types";
 import { editShareEnded, openEditDraft, watchEditDrafts, writeEditDraft, type EditDraft } from "../edit-drafts";
+import { docPath } from "../doc-request";
 import type { DocVersion } from "../source";
 import { cleanTitle, joinTitle, splitTitle, withTitle } from "../title";
 import type { Asked } from "./versions";
@@ -248,7 +249,11 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
             if (share && frame?.op === "ended" && frame.share_id === share) lost();
         },
         lost,
-        undefined,
+        (frame) => {
+            if (!share && frame.kind === "docs" && frame.op === "changed" && docPath(frame.doc_id) === path)
+                gone ||= frame.deleted === true;
+            return false;
+        },
         undefined,
         (state) => state.docsEditEnabled === true,
     );

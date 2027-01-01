@@ -169,7 +169,7 @@ export default function SharedDocument({
     useLayoutEffect(() => {
         if (view.state.ended) setMessage("");
     }, [view.state.ended]);
-    const title = authorized && value ? value.title : "Shared document";
+    const title = authorized && value ? value.title : docId ? "Document" : "Shared document";
     const shown = useRef(false);
     useLayoutEffect(() => {
         shown.current = true;

@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /** An open page, a server and a device: what happens when two change one document, or something fails on the way. */
 
 import { JournalApi, JournalApiError } from "../api";
-import type { MatronJournalClient } from "../client";
+import type { LiveListener, MatronJournalClient } from "../client";
 import { hasEditDraft, unsentWords } from "../new/docs/edit-drafts";
 import { openPage, type Live } from "../new/docs/editor/live";
 import { Sitting, type Head } from "../new/docs/editor/sitting";
@@ -16,11 +16,15 @@ import type { Asked } from "../new/docs/editor/versions";
 import type { Titled } from "../new/docs/title";
 
 const path = "/docs/plan";
+const listeners = new Set<LiveListener>();
 const account = { serverUrl: "https://example.test", token: "fixture", deviceId: 1, userId: 2, username: "sam" };
 const client = {
     getSnapshot: () => ({ session: account, docsEditEnabled: true }),
     subscribe: () => () => {},
-    addLiveListener: () => () => {},
+    addLiveListener: (listener: LiveListener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+    },
 } as unknown as MatronJournalClient;
 
 type Put = { base_version: number; markdown: string; title?: string; mutation_key: string };
@@ -607,6 +611,16 @@ describe("a save that fails", () => {
             jest.mocked(JournalApi.prototype.request).mockImplementation(answer as never);
             localStorage.clear();
         }
+    });
+
+    it("says that the document was deleted where only the live connection tells", async () => {
+        const page = await screen();
+        await page.type("Two.", "Two, mine.");
+        jest.mocked(JournalApi.prototype.request).mockRejectedValue(new TypeError("Failed to fetch"));
+        const home = { kind: "none", id: "" } as const;
+        for (const listener of listeners)
+            listener.frame?.({ kind: "docs", op: "changed", home, doc_id: "plan", version: 9, deleted: true });
+        expect(await page.close()).toBe("gone");
     });
 
     it("lets the page close where the device does hold them", async () => {
