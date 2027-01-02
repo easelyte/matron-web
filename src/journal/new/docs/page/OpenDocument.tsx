@@ -10,6 +10,8 @@ import type { MatronJournalClient } from "../../../client";
 import type { ClientState, Session, TrackerViewState } from "../../../types";
 import { commentChats } from "../comment-chats";
 import SharedDocument from "../SharedDocument";
+import type { DocsRow } from "./model";
+import { OriginLine } from "./OriginLine";
 
 /** The document open on the Docs page. The page knows no other document component than this one. */
 export function OpenDocument({
@@ -17,8 +19,7 @@ export function OpenDocument({
     account,
     state,
     doc,
-    ownerName,
-    chatId,
+    row,
     beside,
     typing,
     close,
@@ -28,10 +29,8 @@ export function OpenDocument({
     account: Session;
     state: ClientState;
     doc: NonNullable<TrackerViewState["selectedDoc"]>;
-    /** Whose it is, for one shared with the reader. */
-    ownerName?: string;
-    /** The chat a document of the reader's own came from. */
-    chatId?: string;
+    /** Its row in the list: whose it is, and what it belongs to. */
+    row?: DocsRow;
     /** In the pane beside the list, not over the whole screen. */
     beside: boolean;
     typing: boolean;
@@ -39,6 +38,7 @@ export function OpenDocument({
     /** A document of the reader's own is gone. */
     onDeleted: () => void;
 }): React.ReactElement {
+    const { ownerName, chatId } = row ?? {};
     const chat = chatId ? commentChats(state, true).find(({ id }) => id === chatId) : undefined;
     return (
         <SharedDocument
@@ -46,7 +46,7 @@ export function OpenDocument({
             account={account}
             target={doc.shared ? { shareId: doc.id, ownerName } : { shareId: null, docId: doc.id }}
             ask={chat && { name: agentKindName(chat.agent_kind), convoId: chat.id }}
-            homeChat={chatId ? () => void client.selectConversation(chatId) : undefined}
+            origin={row && <OriginLine from={row.from} />}
             place={beside ? "beside" : undefined}
             typing={typing}
             close={close}

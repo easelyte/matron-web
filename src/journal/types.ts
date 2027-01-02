@@ -518,6 +518,8 @@ export interface ChatSearchState {
 export type DocHome = { kind: "chat" | "mission" | "none"; id: string };
 export type DocsFrame =
     | { kind: "docs"; op: "refresh" }
+    /** What is in Recently deleted. */
+    | { kind: "docs_deleted"; op: "changed" }
     | { kind: "docs"; op: "changed"; home: DocHome; doc_id: string; version: number; deleted?: boolean };
 export type DocsShareFrame =
     | { kind: "docs_share"; op: "refresh" }
@@ -538,6 +540,8 @@ export interface JournalControlFrame {
         docs_join_saves?: boolean;
         /** The journal lists every document of the person in one answer (the Docs page). */
         docs_list_v1?: boolean;
+        /** A deleted document can be restored for 30 days. */
+        docs_deleted_v1?: boolean;
         project_suggestions_v1?: boolean;
         chat_labels_v1?: boolean;
         project_emoji_v1?: boolean;

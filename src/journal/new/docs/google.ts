@@ -9,3 +9,4 @@ Please see LICENSE files in the repository root for full details.
 export { default as GoogleShare } from "./GoogleShare";
 export { default as GoogleLine } from "./GoogleLine";
 export { default as GoogleCard } from "./GoogleCard";
+export { default as GoogleFirst } from "./GoogleFirst";

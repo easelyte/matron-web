@@ -16,11 +16,14 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import "../../chats/chat-list.pcss";
 import { SearchField } from "../../../search-field";
 import { ListTabs, NewChatLabel } from "../../chats/ListTabs";
-import { ScreenEmpty } from "../../primitives/ScreenEmpty";
 import { ListSplitDivider, useListSplit } from "../../shell/ListSplit";
 import { ShellHistoryArrows } from "../../shell/HistoryArrows";
 import { SHELL_STACKED_MAX } from "../../shell/shell-layout";
+import { dayLabel } from "../../../sidebar-groups";
 import type { DocsRow, DocsTab } from "./model";
+import { PlaceIcon } from "./PlaceIcon";
+import { RowMenu, type OpenMenu, useRowPress } from "./RowMenu";
+import { DocsTable, type Sorted } from "./DocsTable";
 import "./docs-page.pcss";
 
 const LIST_DEFAULT = 435;
@@ -33,6 +36,21 @@ const EMPTY: Record<DocsTab, string> = {
     "by-you": "You haven't shared a document yet",
 };
 
+/** What stands in a list's place, or above it. */
+export const ListNote = ({ text, retry }: { text: string; retry?: () => void }): React.ReactElement => (
+    <p className="mj_ConversationListEmpty" role="status">
+        {text}
+        {retry && (
+            <>
+                {" "}
+                <button type="button" className="mj_RetryButton" onClick={retry}>
+                    Retry
+                </button>
+            </>
+        )}
+    </p>
+);
+
 export function DocsScreen({
     rows,
     status,
@@ -42,7 +60,20 @@ export function DocsScreen({
     onOpen,
     onNew,
     document,
+    now,
+    onDelete,
+    deleted = 0,
+    onDeleted,
+    trash,
 }: {
+    onDeleted?: () => void;
+    /** The page of the documents that can still be brought back, in the whole page's place. */
+    trash?: (stacked: boolean) => React.ReactNode;
+    now: number;
+    /** Asks before deleting a document of the reader's own. */
+    onDelete?: (row: DocsRow) => void;
+    /** How many documents can still be brought back. */
+    deleted?: number;
     rows: ReadonlyArray<DocsRow>;
     /** Said in the list's place while there is nothing to list. */
     status?: { text: string; retry?: () => void };
@@ -74,139 +105,176 @@ export function DocsScreen({
         return () => observer?.disconnect();
     }, []);
 
-    // Beside the list, Enter on a row goes on to the document, and closing that goes back to the row.
+    // With the keyboard, opening a row goes on to the document, and closing that goes back to the row.
     const detail = useRef<HTMLElement>(null);
-    const opener = useRef<HTMLElement | undefined>(undefined);
+    const opener = useRef<string | undefined>(undefined);
     const reading = document !== undefined;
+    const away = reading || !!trash;
+    const open = (row: DocsRow, keys: boolean): void => {
+        onOpen(row);
+        if (!keys || stacked !== false) return;
+        opener.current = row.key;
+        detail.current?.focus({ preventScroll: true });
+    };
     useLayoutEffect(() => {
-        if (reading) return;
+        const from = opener.current;
+        // The table made room for the document only now.
+        if (reading && from) detail.current?.focus({ preventScroll: true });
+        if (away) return;
         const { activeElement } = window.document;
-        if (activeElement === window.document.body || detail.current?.contains(activeElement)) opener.current?.focus();
+        if (from && (activeElement === window.document.body || detail.current?.contains(activeElement)))
+            [...host.current!.querySelectorAll<HTMLElement>("[data-opens]")]
+                .find(({ dataset }) => dataset.opens === from)
+                ?.focus();
         opener.current = undefined;
-    }, [reading]);
+    }, [reading, away]);
 
+    const [menu, setMenu] = useState<OpenMenu>();
+    const press = useRowPress(menu, setMenu);
+    const [sorted, sort] = useState<Sorted>({ by: "changed", down: true });
+    // Nothing open on a wide window: the list has the whole page, as a table.
+    const table = stacked === false && (!reading || !!trash);
     const count = (of: DocsTab): number | null => (status ? null : rows.filter((row) => row.tab === of).length || null);
     const wanted = query.trim().toLowerCase();
     const shown = rows.filter((row) => (tab === "all" || row.tab === tab) && row.find.includes(wanted));
+    const days: { label: string; rows: DocsRow[] }[] = [];
+    for (const row of shown) {
+        const label = dayLabel(row.updatedAt, now);
+        if (days.at(-1)?.label === label) days.at(-1)!.rows.push(row);
+        else days.push({ label, rows: [row] });
+    }
     return (
         <div
             ref={host}
             className="mn_DocsPage"
             data-look="new"
             data-stacked={stacked || undefined}
+            data-table={table || undefined}
             style={{ "--mn-docs-list-width": `${split.width}px` } as React.CSSProperties}
         >
-            <section className="mn_DocsList" aria-label="Docs">
-                <header className="mj_ConversationListHeader">
-                    <h1 className="mj_ConversationListTitle">Docs</h1>
-                    <div className="mj_ConversationListHeaderActions">
-                        <ShellHistoryArrows at="tracker" />
-                        {onNew && (
+            {trash && stacked !== undefined ? (
+                trash(stacked)
+            ) : (
+                <section className="mn_DocsList" aria-label="Docs">
+                    <header className="mj_ConversationListHeader">
+                        <h1 className="mj_ConversationListTitle">Docs</h1>
+                        <div className="mj_ConversationListHeaderActions">
+                            <ShellHistoryArrows at="tracker" />
+                            {onNew && (
+                                <button
+                                    type="button"
+                                    className="mj_IconButton mj_HeaderNavButton mj_IconButton_badged mn_ChatList_new"
+                                    aria-label="New document"
+                                    title="New document"
+                                    onClick={onNew}
+                                >
+                                    <NewChatLabel />
+                                </button>
+                            )}
+                        </div>
+                    </header>
+                    <div className="mj_ConversationSearch" role="search">
+                        <SearchField
+                            id="docs-search-input"
+                            className="mj_SearchField_subtle mj_ConversationSearch_field"
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Search docs"
+                            label="Search docs"
+                            maxLength={256}
+                        />
+                    </div>
+                    {sharing && (
+                        <ListTabs
+                            label="Filter docs"
+                            selected={tab}
+                            onSelect={setTab}
+                            tabs={[
+                                { id: "all", label: "All", count: null },
+                                { id: "with-you", label: "Shared with you", count: count("with-you") },
+                                { id: "by-you", label: "Shared by you", count: count("by-you") },
+                            ]}
+                        />
+                    )}
+                    <div className="mj_ConversationList">
+                        {notice && <ListNote {...notice} />}
+                        {status ? (
+                            <ListNote {...status} />
+                        ) : shown.length === 0 ? (
+                            <ListNote text={wanted ? "No documents match" : EMPTY[tab]} />
+                        ) : table ? (
+                            <DocsTable rows={shown} sorted={sorted} sort={sort} press={press} onOpen={open} />
+                        ) : (
+                            days.map(({ label, rows }) => (
+                                <section key={label} className="mj_ConversationListGroup" aria-label={label}>
+                                    <div className="mj_ConversationListGroup_label" aria-hidden="true">
+                                        {label}
+                                    </div>
+                                    {rows.map((row) => (
+                                        <div key={row.key} className="mj_ConversationListItem_wrapper">
+                                            <button
+                                                type="button"
+                                                className={`mj_ConversationListItem mn_ChatRow${
+                                                    row.key === selected ? " mj_ConversationListItem_selected" : ""
+                                                }`}
+                                                aria-current={row.key === selected ? "true" : undefined}
+                                                {...press(row)}
+                                                data-opens={row.key}
+                                                onClick={(event) => open(row, event.detail === 0)}
+                                            >
+                                                <span className="mn_ChatRow_text">
+                                                    <span className="mn_ChatRow_title mn_DocRow_line">
+                                                        <span className="mn_ChatRow_titleLabel">{row.title}</span>
+                                                    </span>
+                                                    <span className="mn_ChatRow_meta mn_DocRow_line">
+                                                        <span className="mn_ChatRow_box">{row.changed}</span>
+                                                        {row.partOf && (
+                                                            <>
+                                                                <span className="mn_DocRow_dot" aria-hidden="true">
+                                                                    {" · "}
+                                                                </span>
+                                                                <PlaceIcon kind={row.partOf.kind} />
+                                                                <span
+                                                                    className="mn_ChatRow_mission"
+                                                                    title={row.partOf.name}
+                                                                >
+                                                                    {row.partOf.name}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                        {row.share && (
+                                                            <span className="mn_DocRow_share">{row.share}</span>
+                                                        )}
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        </div>
+                                    ))}
+                                </section>
+                            ))
+                        )}
+                        {!status && !wanted && deleted > 0 && (
                             <button
                                 type="button"
-                                className="mj_IconButton mj_HeaderNavButton mj_IconButton_badged mn_ChatList_new"
-                                aria-label="New document"
-                                title="New document"
-                                onClick={onNew}
+                                className="mn_ChatList_morePins mn_DocsDeleted"
+                                data-opens="deleted"
+                                onClick={() => {
+                                    opener.current = "deleted";
+                                    onDeleted?.();
+                                }}
                             >
-                                <NewChatLabel />
+                                Recently deleted ({deleted})
                             </button>
                         )}
                     </div>
-                </header>
-                <div className="mj_ConversationSearch" role="search">
-                    <SearchField
-                        id="docs-search-input"
-                        className="mj_SearchField_subtle mj_ConversationSearch_field"
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Search docs"
-                        label="Search docs"
-                        maxLength={256}
-                    />
-                </div>
-                {sharing && (
-                    <ListTabs
-                        label="Filter docs"
-                        selected={tab}
-                        onSelect={setTab}
-                        tabs={[
-                            { id: "all", label: "All", count: null },
-                            { id: "with-you", label: "Shared with you", count: count("with-you") },
-                            { id: "by-you", label: "Shared by you", count: count("by-you") },
-                        ]}
-                    />
-                )}
-                <div className="mj_ConversationList">
-                    {notice && (
-                        <p className="mj_ConversationListEmpty" role="status">
-                            {notice.text}{" "}
-                            {notice.retry && (
-                                <button type="button" className="mj_RetryButton" onClick={notice.retry}>
-                                    Retry
-                                </button>
-                            )}
-                        </p>
-                    )}
-                    {status ? (
-                        <p className="mj_ConversationListEmpty" role="status">
-                            {status.text}{" "}
-                            {status.retry && (
-                                <button type="button" className="mj_RetryButton" onClick={status.retry}>
-                                    Retry
-                                </button>
-                            )}
-                        </p>
-                    ) : shown.length === 0 ? (
-                        <p className="mj_ConversationListEmpty" role="status">
-                            {wanted ? "No documents match" : EMPTY[tab]}
-                        </p>
-                    ) : (
-                        shown.map((row) => (
-                            <div key={row.key} className="mj_ConversationListItem_wrapper">
-                                <button
-                                    type="button"
-                                    className={`mj_ConversationListItem mn_ChatRow${
-                                        row.key === selected ? " mj_ConversationListItem_selected" : ""
-                                    }`}
-                                    aria-current={row.key === selected ? "true" : undefined}
-                                    onClick={(event) => {
-                                        onOpen(row);
-                                        if (event.detail !== 0 || stacked !== false) return;
-                                        opener.current = event.currentTarget;
-                                        detail.current?.focus({ preventScroll: true });
-                                    }}
-                                >
-                                    <span className="mn_ChatRow_text">
-                                        <span className="mn_ChatRow_title mn_DocRow_line">
-                                            <span className="mn_ChatRow_titleLabel">{row.title}</span>
-                                        </span>
-                                        <span className="mn_ChatRow_meta mn_DocRow_line">
-                                            <span className="mn_ChatRow_box">{row.changed}</span>
-                                            {row.partOf && (
-                                                <>
-                                                    <span className="mn_DocRow_dot" aria-hidden="true">
-                                                        {" · "}
-                                                    </span>
-                                                    <span className="mn_ChatRow_mission" title={row.partOf}>
-                                                        {row.partOf}
-                                                    </span>
-                                                </>
-                                            )}
-                                            {row.share && <span className="mn_DocRow_share">{row.share}</span>}
-                                        </span>
-                                    </span>
-                                </button>
-                            </div>
-                        ))
-                    )}
-                </div>
-            </section>
+                </section>
+            )}
             <ListSplitDivider split={split} label="Resize the list" />
             <section ref={detail} className="mn_DocsDetail" aria-label="Document" tabIndex={-1}>
-                {(stacked === false && document?.(false)) || <ScreenEmpty icon="file">Select a document</ScreenEmpty>}
+                {stacked === false && document?.(false)}
             </section>
             {stacked && document?.(true)}
+            {menu && <RowMenu {...menu} onDelete={onDelete} close={() => setMenu(undefined)} />}
         </div>
     );
 }

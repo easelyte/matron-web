@@ -474,7 +474,7 @@ export default (_environment, arguments_) => {
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts)|page[\\/]segment\.pcss|legacy-palette\.pcss))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/](?:boxes\.pcss|titles\.ts|ListTabs\.tsx)|page[\\/]segment\.pcss|legacy-palette\.pcss))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

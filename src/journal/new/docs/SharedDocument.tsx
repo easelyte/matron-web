@@ -5,9 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import {
+    useLayoutEffect,
+    useReducer,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ComponentProps,
+    type ReactNode,
+} from "react";
 import { YOUR_AGENT } from "../../agent-name";
-import { JournalApiError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import { copyText } from "../../clipboard";
 import { formatClockTime } from "../../date-format";
@@ -25,7 +32,7 @@ import { dropEditDrafts, hasEditDraft, unsentDrafts, unsentWords } from "./edit-
 import type { PageEdit } from "./editor/EditorPage";
 import { SaveLine } from "./editor/SaveLine";
 import { leavePages, usePage } from "./editor/save-state";
-import { useDeletion } from "./Deletion";
+import { removeDocument, useDeletion, type Removal } from "./Deletion";
 import { useOwnPage } from "./own-page";
 import { OwnerVersion } from "./OwnerVersion";
 import { ShareAccess } from "./ShareAccess";
@@ -52,7 +59,7 @@ export default function SharedDocument({
     ask,
     close: leave,
     onChat,
-    homeChat,
+    origin,
     place,
     typing = false,
     onDeleted,
@@ -64,8 +71,8 @@ export default function SharedDocument({
     ask?: AskAgent | null;
     close: () => void;
     onChat?: () => void;
-    /** Goes to the chat a document of the reader's own came from. */
-    homeChat?: () => void;
+    /** The line that says what the document belongs to. */
+    origin?: ReactNode;
     /** Drawn in the room it is given, beside a list, not over the whole screen. */
     place?: "beside";
     /** Opens with its text ready to be written: a document that was just started. */
@@ -186,25 +193,16 @@ export default function SharedDocument({
         updated: view.restart,
         unsent: () => shown.current,
     });
-    // A lost answer leaves open whether it is gone: the same request then says so again.
-    const mutation = useRef<{ base_version: number; mutation_key: string } | undefined>(undefined);
+    const removal = useRef<Removal>(undefined);
     const deletion = useDeletion(
         docId && value ? { id: docId, title: value.title, version: value.version } : undefined,
-        async ({ id, version }) => {
-            if (mutation.current?.base_version !== version)
-                mutation.current = { base_version: version, mutation_key: crypto.randomUUID() };
-            try {
-                await view.api(docPath(id), { method: "DELETE", body: mutation.current });
-            } catch (failure) {
-                const { status = 0, code } = failure instanceof JournalApiError ? failure : {};
-                if (status === 409 && code === "stale_version") {
-                    view.restart();
-                    return "stale";
-                }
-                if (status !== 404) throw failure;
-            }
-            onDeleted?.();
+        async (doc) => {
+            const result = await removeDocument(view.api, removal, doc);
+            if (result === "stale") view.restart();
+            else if (!result) onDeleted?.();
+            return result;
         },
+        client,
         account,
     );
     const editPath = docId ? docPath(docId) : path;
@@ -283,52 +281,78 @@ export default function SharedDocument({
             Share
         </button>
     ) : undefined;
+    const version =
+        value &&
+        (editing && docId ? (
+            <OwnerVersion
+                key={docId}
+                client={client}
+                account={account}
+                id={docId}
+                summary={value}
+                changed={view.restart}
+            />
+        ) : (
+            <SaveLine path={path}>
+                {by && `${by} · `}
+                <time dateTime={new Date(value.updated_at).toISOString()}>{formatClockTime(value.updated_at)}</time>
+            </SaveLine>
+        ));
     return (
         <Frame
             className={"mn_DocShare_page" + (titleShown ? " mn_DocShare_titleInPage" : "")}
             title={title}
             onClose={close}
             back
-            subtitle={whose && <div className="mn_DocShare_from">{whose}</div>}
+            subtitle={
+                (whose || origin) && (
+                    <>
+                        {whose && <div className="mn_DocShare_from">{whose}</div>}
+                        {origin}
+                    </>
+                )
+            }
         >
             {view.state.ended || !(docId || sharing) ? (
                 <>
-                    <p className="mn_DocsLoading" role="status">
+                    <p className="mn_DocsLoading mn_DocShare_state" role="status">
                         {docId
                             ? "This document is no longer available."
                             : "This document is no longer shared with you."}
                     </p>
                     {!!unsaid.length && (
-                        <p className="mn_DocsLoading" role="alert">
+                        <p className="mn_DocsLoading mn_DocShare_state" role="alert">
                             Your last words in it weren’t saved.{" "}
-                            <button
-                                type="button"
-                                className="mn_DocsAction"
-                                onClick={() =>
-                                    void copyText(unsentWords(unsaid)).then((copyOk) => feedback?.({ copyOk }))
-                                }
-                            >
-                                Copy
-                            </button>{" "}
-                            <button
-                                type="button"
-                                className="mn_DocsAction"
-                                onClick={() => void dropEditDrafts(client, account, editPath, unsaid).then(dropped)}
-                            >
-                                Discard
-                            </button>
+                            <span className="mn_DocShare_stateActions">
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction"
+                                    onClick={() =>
+                                        void copyText(unsentWords(unsaid)).then((copyOk) => feedback?.({ copyOk }))
+                                    }
+                                >
+                                    Copy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="mn_DocsAction"
+                                    onClick={() => void dropEditDrafts(client, account, editPath, unsaid).then(dropped)}
+                                >
+                                    Discard
+                                </button>
+                            </span>
                         </p>
                     )}
                 </>
             ) : view.state.paused ? (
-                <p className="mn_DocsLoading" role="status">
+                <p className="mn_DocsLoading mn_DocShare_state" role="status">
                     Sharing is paused.{" "}
                     <button type="button" className="mn_DocsAction mj_RetryButton" onClick={view.refresh}>
                         Retry
                     </button>
                 </p>
             ) : !value || !authorized ? (
-                <p className="mn_DocsLoading" role="status">
+                <p className="mn_DocsLoading mn_DocShare_state" role="status">
                     {view.state.failed ? (
                         <>
                             Document unavailable{" "}
@@ -368,34 +392,18 @@ export default function SharedDocument({
                         onPaused={received ? view.pause : undefined}
                         header={
                             <>
-                                {editing && docId ? (
-                                    <OwnerVersion
-                                        key={docId}
-                                        client={client}
-                                        account={account}
-                                        id={docId}
-                                        summary={value}
-                                        changed={view.restart}
-                                    />
+                                {place ? (
+                                    <div className="mn_DocShare_words">
+                                        <div>
+                                            {version}
+                                            {whose && <div className="mn_DocShare_from">{whose}</div>}
+                                        </div>
+                                        {origin}
+                                    </div>
                                 ) : (
-                                    <SaveLine path={path}>
-                                        {by && `${by} · `}
-                                        <time dateTime={new Date(value.updated_at).toISOString()}>
-                                            {formatClockTime(value.updated_at)}
-                                        </time>
-                                    </SaveLine>
+                                    version
                                 )}
-                                {place && whose && <div className="mn_DocShare_from">{whose}</div>}
                                 {view.state.stale && <span role="status">Not up to date</span>}
-                                {homeChat && (
-                                    <button
-                                        type="button"
-                                        className="mn_DocsAction mn_DocShare_chat"
-                                        onClick={() => leavePages(homeChat)}
-                                    >
-                                        Open chat
-                                    </button>
-                                )}
                                 <button
                                     type="button"
                                     className="mn_DocsAction mn_DocShare_download"

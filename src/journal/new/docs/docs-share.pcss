@@ -317,6 +317,30 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
+/* What is said in the document's place, where its words would start: under the title, or the bar's words. */
+[data-look="new"] .mn_DocShare_state.mn_DocsLoading {
+    margin: 0;
+    padding: var(--matron-space-6) var(--matron-space-7) 0;
+}
+
+[data-look="new"] .mn_DocShare_state + .mn_DocShare_state.mn_DocsLoading {
+    padding-block-start: 0;
+}
+
+/* Together on the line, or together under it. */
+[data-look="new"] .mn_DocShare_stateActions {
+    display: inline-flex;
+    gap: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_DocShare_stateActions .mn_DocsAction {
+    padding-inline: 0;
+}
+
+[data-look="new"] .mn_Sheet_body > .mn_DocShare_state.mn_DocsLoading {
+    padding-inline-start: calc(var(--matron-space-7) + var(--matron-height-glass) + var(--matron-space-4));
+}
+
 [data-look="new"].mn_DocShare_page .mn_Sheet_back {
     width: var(--matron-height-glass);
     height: var(--matron-height-glass);
@@ -564,15 +588,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_DocShare_from svg {
     width: var(--matron-size-glyph);
     height: var(--matron-size-glyph);
-}
-
-/* The page's actions stand together at the end of its bar. */
-[data-look="new"] .mn_DocShare_chat {
-    margin-inline-start: auto;
-}
-
-[data-look="new"] .mn_DocShare_chat ~ .mn_DocShare_download {
-    margin-inline-start: 0;
 }
 
 /* The picker's label, field and box chips stand apart as the other conversation pickers' do. */

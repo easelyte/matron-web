@@ -246,6 +246,11 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         if (waiting) void writeEditDraft(client, account, path, waiting).catch(() => undefined);
     };
     const flush = async () => ((await sitting.flush()) ? (version ?? 0) : undefined);
+    const unsaid = () => {
+        engine.catchUp();
+        const others = unsentDrafts(account, path).filter(({ id }) => id !== place && id !== beside);
+        return [...(sitting.done() ? [] : [words()]), ...others.map(({ words }) => words)];
+    };
     const leave = async () => {
         engine.catchUp();
         if (sitting.done()) return true;
@@ -268,12 +273,9 @@ export function openPage(host: HTMLElement, options: LiveOptions): Live {
         text: words,
         copied: (text) => (copied = text),
         async settle() {
-            if (!(await answers(opening))) return;
-            const next = await flush();
-            // Another page's words would go with the document, too.
-            const others = unsentDrafts(account, path).filter(({ id }) => id !== place && id !== beside);
-            return sitting.done() && !others.length ? next : undefined;
+            if (await answers(opening)) return flush();
         },
+        unsaid,
         name: () => title,
     });
     watchEditDrafts(client);

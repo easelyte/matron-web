@@ -10,10 +10,11 @@ import { CheckIcon } from "../../icons";
 import { formatMessageTime } from "../../room-sender";
 import { Sheet } from "../primitives/primitives";
 import { dayName, oneLine, whoHas, withWhom, type GoogleFile, type OlderFile } from "./google-api";
+import { personName } from "./google-names";
 import { useAllSeen, useFeedback, useVersions, useVersionTime } from "./google-feedback";
 import { tapHeld, type GoogleStore, type OwnTap } from "./google-store";
 import { Confirm, ProblemNote, TextAction, type Fixes } from "./google-ui";
-import { checkProblem, textTime } from "./google-words";
+import { checkProblem, textTime, tapProblem } from "./google-words";
 import { saveFile } from "./save-file";
 
 /** Sends what a window asked about, which closes once the journal has it and says why if it hasn't. */
@@ -95,6 +96,7 @@ export function GoogleStop({
     file,
     copy,
     deleted,
+    before,
     close,
     stopped,
 }: {
@@ -104,26 +106,46 @@ export function GoogleStop({
     copy?: boolean;
     /** The Matron document is gone. */
     deleted?: boolean;
+    /** The title of a document that is deleted after this. */
+    before?: string;
     close: () => void;
     stopped: () => void;
 }) {
     const { to } = whoHas(file);
     const several = file.people.length !== 1;
+    const names = file.people.length > 3 ? [to] : file.people.map(({ email }) => personName(email));
+    if (names.length && file.anyone) names.push("everyone with the link");
+    const who = names.join(", ").replace(/, (?!.*, )/, " and ") || "Everyone with the link";
     return (
         <Confirm
-            title={copy ? "Start a new copy?" : several ? "Stop sharing?" : `Stop sharing with ${to}?`}
+            title={
+                before
+                    ? "Stop sharing on Google first"
+                    : copy
+                      ? "Start a new copy?"
+                      : several
+                        ? "Stop sharing?"
+                        : `Stop sharing with ${to}?`
+            }
             action="Stop sharing"
             danger
             run={() => confirm(tap, { kind: "stop", body: { file_id: file.file_id } }, stopped)}
             close={close}
             tap={tap}
             store={store}
+            // Google's answer comes after the journal's: only then can the document go.
+            ready={!before || !tap.own?.ops.length || !!tapProblem(tap.own)}
+            waiting="Stopping…"
+            // One window with the question that comes next.
+            className={before && "mn_DocsConfirm"}
         >
             {deleted && <p className="mn_SheetText">This draft was deleted. Stop sharing its Google Doc.</p>}
             <p className="mn_SheetText">
-                {copy
-                    ? "A new copy has a new link. Feedback stays on this Google Doc. Stop sharing this one first."
-                    : `${file.people.length ? to : "People with the link"} will lose access to the Google Doc.`}
+                {before
+                    ? `${who} can still open “${before}” in Google Docs. Stop sharing it there, then you can delete it here.`
+                    : copy
+                      ? "A new copy has a new link. Feedback stays on this Google Doc. Stop sharing this one first."
+                      : `${file.people.length ? to : "People with the link"} will lose access to the Google Doc.`}
             </p>
         </Confirm>
     );

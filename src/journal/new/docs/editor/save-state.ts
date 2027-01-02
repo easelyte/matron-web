@@ -24,8 +24,10 @@ export interface PageState {
     text?: () => string;
     /** The reader has just this in the clipboard. While it is all there is, they may leave. */
     copied?: (text: string) => void;
-    /** Like `flush`, and nothing either while the reader has a choice to make. */
+    /** Like `flush`, once this device has given what it keeps of an earlier page. */
     settle?: () => Promise<number | undefined>;
+    /** All that no server has yet: the text as it stands, and the words of other pages on this device. */
+    unsaid?: () => string[];
     /** The title as it stands. */
     name?: () => string | undefined;
 }

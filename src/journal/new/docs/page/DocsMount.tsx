@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useEffectEvent, useState } from "react";
 
 import type { MatronJournalClient } from "../../../client";
 import type { ClientState, Session } from "../../../types";
@@ -17,12 +17,16 @@ import { leavePages } from "../editor/save-state";
 import { shareRevision } from "../share-view";
 import { useShareWrites } from "../share-write";
 import { DocsScreen } from "./DocsScreen";
-import { docsRows, type OwnDocument } from "./model";
+import { DeletedDocs } from "./DeletedDocs";
+import { type DeletedDocument, docsRows, type OwnDocument } from "./model";
+import { RowDeletion } from "./RowDeletion";
 import { OpenDocument } from "./OpenDocument";
-import { useOwnDocuments } from "./own-documents";
+import { useDeletedDocuments, useOwnDocuments } from "./own-documents";
 
 /** The lists as last read, so that coming back to the page shows them at once. */
-const known = new WeakMap<Session, { own?: OwnDocument[]; shares?: SharedSummary[] }>();
+const known = new WeakMap<Session, { own?: OwnDocument[]; shares?: SharedSummary[]; deleted?: DeletedDocument[] }>();
+/** The address of Recently deleted stands where a document's would, so that Back leads out of it as out of one. */
+const TRASH = "deleted";
 
 /** The Docs page on the live client: the reader's own documents and the ones shared with them. */
 export default function DocsMount({
@@ -40,22 +44,34 @@ export default function DocsMount({
     }, [client, listed]);
     const closeTo = useContext(MoreNavigationContext)?.closeTo;
     const sharing = state.docsShareEnabled === true;
-    const open = state.trackerView?.selectedDoc;
+    const selected = state.trackerView?.selectedDoc;
+    const trash = selected?.id === TRASH && !selected.shared;
+    const open = trash ? undefined : selected;
     const list = useOwnDocuments(client, listed ? account : undefined);
     const received = useShareList(client, listed && sharing ? account : undefined, "shares");
     const cached = account && known.get(account);
-    const own = list.state.value?.rows ?? cached?.own;
+    /** What left a list here, by the answer that still had it. It is out of it at once, before that is read again. */
+    const [left, setLeft] = useState<ReadonlyMap<string, unknown>>(new Map());
+    const leave = (list: unknown, id: string): void => setLeft((now) => new Map(now).set(id, list));
+    const stays = (list: unknown, id: string): boolean => !left.has(id) || left.get(id) !== list;
+    const own = (list.state.value?.rows ?? cached?.own)?.filter(({ doc_id }) => stays(list.state.value, doc_id));
+    const kept = state.features?.docs_deleted_v1 === true;
+    const bin = useDeletedDocuments(client, listed && kept ? account : undefined);
+    const now = useMinuteClock();
+    const deleted = kept
+        ? (bin.state.value?.docs ?? cached?.deleted)?.filter(
+              ({ id, expires_at }) => expires_at > now && stays(bin.state.value, id),
+          )
+        : undefined;
     const shares = sharing
         ? (received.rows ? [...received.rows.values()] : cached?.shares)?.filter(
               ({ share_id }) => !account || !shareRevision(account, share_id)?.ended,
           )
         : undefined;
     useEffect(() => {
-        if (account) known.set(account, { own, shares });
+        if (account) known.set(account, { own, shares, deleted });
     });
 
-    /** Deleted here: they leave the list before it is read again. */
-    const [gone, setGone] = useState<string[]>([]);
     const creating = useShareWrites()();
     const [typing, setTyping] = useState<string>();
     useEffect(() => {
@@ -95,54 +111,117 @@ export default function DocsMount({
             : { text: "Loading…" };
     const partial = failed || sharesFailed || list.state.value?.incomplete || received.incomplete;
     const stale = list.state.stale || received.state.stale;
-    const rows = docsRows(own?.filter(({ doc_id }) => !gone.includes(doc_id)) ?? [], shares ?? [], useMinuteClock());
+    /** The row whose deletion is being asked about. */
+    const [asked, ask] = useState<string>();
+    const rows = docsRows(own ?? [], shares ?? [], now, {
+        chatName: (id) => state.conversations.find((chat) => chat.id === id)?.title,
+        chat: (id) => leavePages(() => void client.selectConversation(id)),
+        mission: (num) => leavePages(() => client.openTrackerMission(num)),
+        project: (num) => leavePages(() => client.openTrackerProject(num)),
+    });
     const row = open && rows.find(({ doc }) => doc.id === open.id && doc.shared === open.shared);
-    if (!listed) return null;
+    // As the list has it now, which may be newer than when its menu opened.
+    const asking = rows.find(({ key }) => key === asked);
     const showList = (): void => client.openTrackerView({ view: "docs" });
+    const close = (): void => (closeTo ? closeTo(showList) : showList());
+    const gone = trash && listed && !kept;
+    const leaveTrash = useEffectEvent(close);
+    useEffect(() => {
+        // The journal came back without Recently deleted.
+        if (gone) leaveTrash();
+    }, [gone]);
+    if (!listed) return null;
+    const removed = (id: string): void => {
+        leave(list.state.value, id);
+        list.restart();
+        bin.restart();
+    };
     return (
-        <DocsScreen
-            rows={rows}
-            status={status}
-            notice={
-                creating.error
-                    ? creating.retry
-                        ? { text: "Couldn't create the document", retry: start }
-                        : { text: creating.error }
-                    : status || !(partial || stale)
-                      ? undefined
-                      : {
-                            text: partial ? partialShares : "Couldn't refresh documents, so they may be out of date.",
-                            retry,
-                        }
-            }
-            sharing={sharing}
-            selected={row?.key}
-            onOpen={({ doc }) => leavePages(() => client.openTrackerView({ view: "docs", doc }))}
-            onNew={state.docsEditEnabled && list.api ? () => leavePages(start) : undefined}
-            document={
-                open && account
-                    ? (stacked) => (
-                          <OpenDocument
-                              key={`${open.shared} ${open.id}`}
-                              client={client}
-                              account={account}
-                              state={state}
-                              doc={open}
-                              ownerName={row?.ownerName}
-                              chatId={row?.chatId}
-                              beside={!stacked}
-                              typing={typing === open.id}
-                              close={() => (closeTo ? closeTo(showList) : showList())}
-                              onDeleted={() => {
-                                  setGone((ids) => [...ids, open.id]);
-                                  if (closeTo) closeTo(showList);
-                                  else showList();
-                                  list.refresh();
-                              }}
-                          />
-                      )
-                    : undefined
-            }
-        />
+        <>
+            <DocsScreen
+                now={now}
+                onDelete={({ key }) => ask(key)}
+                deleted={deleted?.length}
+                onDeleted={() => leavePages(() => client.openTrackerView({ view: "docs", doc: { id: TRASH } }))}
+                trash={
+                    trash && kept && account
+                        ? (stacked) => (
+                              <DeletedDocs
+                                  docs={deleted}
+                                  failed={!!(bin.state.failed || bin.state.ended || bin.state.stale)}
+                                  now={now}
+                                  stacked={stacked}
+                                  retry={bin.refresh}
+                                  restore={(id, body) =>
+                                      bin.api!(`/docs/deleted/${encodeURIComponent(id)}/restore`, {
+                                          method: "POST",
+                                          body,
+                                      })
+                                  }
+                                  restored={(id) => {
+                                      leave(bin.state.value, id);
+                                      bin.restart();
+                                      list.restart();
+                                  }}
+                                  back={close}
+                              />
+                          )
+                        : undefined
+                }
+                rows={rows}
+                status={status}
+                notice={
+                    creating.error
+                        ? creating.retry
+                            ? { text: "Couldn't create the document", retry: start }
+                            : { text: creating.error }
+                        : status || !(partial || stale)
+                          ? undefined
+                          : {
+                                text: partial
+                                    ? partialShares
+                                    : "Couldn't refresh documents, so they may be out of date.",
+                                retry,
+                            }
+                }
+                sharing={sharing}
+                selected={row?.key}
+                onOpen={({ doc }) => leavePages(() => client.openTrackerView({ view: "docs", doc }))}
+                onNew={state.docsEditEnabled && list.api ? () => leavePages(start) : undefined}
+                document={
+                    open && account
+                        ? (stacked) => (
+                              <OpenDocument
+                                  key={`${open.shared} ${open.id}`}
+                                  client={client}
+                                  account={account}
+                                  state={state}
+                                  doc={open}
+                                  row={row}
+                                  beside={!stacked}
+                                  typing={typing === open.id}
+                                  close={close}
+                                  onDeleted={() => {
+                                      removed(open.id);
+                                      close();
+                                  }}
+                              />
+                          )
+                        : undefined
+                }
+            />
+            {asking?.own && account && list.api && (
+                <RowDeletion
+                    key={asking.key}
+                    client={client}
+                    account={account}
+                    api={list.api}
+                    doc={asking.own}
+                    changed={list.restart}
+                    deleted={() => removed(asking.key)}
+                    close={() => ask(undefined)}
+                />
+            )}
+        </>
     );
 }

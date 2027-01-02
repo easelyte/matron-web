@@ -228,6 +228,25 @@ export const CASES = [
         },
         scope: ".mn_Search",
     },
+    { name: "docs", kind: "primary", query: "screen=docs", scope: ".mn_DocsList", enforce: true },
+    {
+        name: "docs-recently-deleted",
+        kind: "primary",
+        query: "screen=docs",
+        open: (p) => p.getByRole("button", { name: /^Recently deleted/ }).click(),
+        scope: ".mn_DocsTrash",
+        enforce: true,
+    },
+    {
+        name: "docs-delete-sheet",
+        kind: "sheet",
+        query: "screen=docs",
+        open: async (p) => {
+            await p.getByText("Opening day", { exact: true }).first().click();
+            await p.getByRole("button", { name: "Delete document" }).click();
+        },
+        scope: ".mn_DocsConfirm .mn_Sheet",
+    },
     {
         name: "secret-sheet",
         kind: "sheet",

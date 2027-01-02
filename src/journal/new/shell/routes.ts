@@ -394,12 +394,18 @@ export async function applyRoute(
         case "memory":
             client.openTrackerMemory(route.name);
             return { ok: true };
-        case "doc":
-            return openWith(client, route.doc.shared ? ["docs_list_v1", "docs_share_v1"] : ["docs_list_v1"], {
+        case "doc": {
+            const { id, shared } = route.doc;
+            // The address of Recently deleted, which not every journal has: the list takes it over.
+            const list = id === "deleted" && !shared && !client.getSnapshot().features?.docs_deleted_v1;
+            const result = openWith(client, shared ? ["docs_list_v1", "docs_share_v1"] : ["docs_list_v1"], {
                 view: "docs",
                 ...CLEAR_SELECTION,
-                doc: route.doc,
+                doc: list ? undefined : route.doc,
             });
+            if (list) opened?.();
+            return result;
+        }
         case "number": {
             if (!route.own) return { ok: false, reason: "others" };
             if (route.projectOrigin && (route.numberKind === "item" || route.numberKind === "mission")) {
