@@ -392,7 +392,7 @@ describe("TrackerPane inbox", () => {
             ),
         );
         expect(client.loadProject).toHaveBeenCalledWith(2645);
-        expect(container.querySelector(".mj_ProjectPage_title")?.textContent).toBe("Web/Mac design unification");
+        expect(container.querySelector(".mj_ProjectPage_title")?.textContent).toBe("Getting-started guide rewrite");
         await act(async () => container.querySelector<HTMLButtonElement>(".mj_ProjectMission")!.click());
         expect(client.openTrackerView).toHaveBeenCalledWith({ view: "missions", missionId: 1706 });
     });

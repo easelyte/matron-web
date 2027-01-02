@@ -64,12 +64,12 @@ async function type(input: HTMLInputElement, value: string): Promise<void> {
 }
 
 describe("itemMatchesQuery", () => {
-    const it1 = item(1755, "Design audit done", { body: "The side-by-side audit" });
+    const it1 = item(1755, "Design notes done", { body: "The chapter outline" });
 
     it("matches every word across number, title, text and origin", () => {
         expect(itemMatchesQuery(it1, "design", "deploy")).toBe(true);
-        expect(itemMatchesQuery(it1, "AUDIT side", "deploy")).toBe(true);
-        expect(itemMatchesQuery(it1, "audit deploy", "deploy")).toBe(true);
+        expect(itemMatchesQuery(it1, "OUTLINE chapter", "deploy")).toBe(true);
+        expect(itemMatchesQuery(it1, "outline deploy", "deploy")).toBe(true);
         expect(itemMatchesQuery(it1, "#1755", "deploy")).toBe(true);
         expect(itemMatchesQuery(it1, "1755", "deploy")).toBe(true);
         expect(itemMatchesQuery(it1, "design nginx", "deploy")).toBe(false);
@@ -121,7 +121,7 @@ describe("For you search field", () => {
         const container = await render([
             item(1, "Pick the nginx timeout"),
             item(2, "Approve the design tokens"),
-            item(3, "Design audit done"),
+            item(3, "Design notes done"),
         ]);
         const input = container.querySelector<HTMLInputElement>('[data-testid="for-you-search"]')!;
         expect(input).not.toBeNull();
@@ -129,7 +129,7 @@ describe("For you search field", () => {
 
         await type(input, "design");
         expect(rowTitles(container).map((t) => t.replace(/^#\d+\s*/, ""))).toEqual([
-            "Design audit done",
+            "Design notes done",
             "Approve the design tokens",
         ]);
 

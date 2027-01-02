@@ -1234,8 +1234,8 @@ if (fixtureParams.get("links") === "1") {
         (state as unknown as Record<string, unknown>).conversationMissions = {
             convoId: "c1",
             links: [
-                link(1594, "Deploy matron-web to chat.example.com", { current: true, joinedDaysAgo: 2 }),
-                link(1706, "Unify matron-web and the Mac app design", { joinedDaysAgo: 6 }),
+                link(1594, "Publish the docs to docs.example.com", { current: true, joinedDaysAgo: 2 }),
+                link(1706, "Rewrite the getting-started guide", { joinedDaysAgo: 6 }),
                 link(1311, "Log retention clean-up", { active: false, joinedDaysAgo: 20, endedDaysAgo: 12 }),
             ],
         };
@@ -1489,8 +1489,8 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
     const projects = [
         project(
             2645,
-            "Web/Mac design unification",
-            "Phase 2 running: tokens merged and deploying; sign-in waits on your merge; sidebar, chat, tracker and settings are up for review.",
+            "Getting-started guide rewrite",
+            "Drafting now: the outline is merged; the install chapter waits on your merge; search, themes, plugins and the FAQ are up for review.",
             1,
             1,
             6 * 60_000,
@@ -1557,12 +1557,12 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
     if (trackerMode === "mission") {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: 1706 };
         const steps = [
-            "Projects dashboard and project page merged",
-            "Settings sheet follows the Mac layout",
-            "User: run phase 2 all the way through, missions included",
-            "Tracker pane restyled with the new tokens",
-            "Chat header and composer aligned",
-            "Sidebar groups and session tags landed",
+            "FAQ and troubleshooting pages merged",
+            "Settings chapter shortened",
+            "User: write every chapter before the next release",
+            "Plugins chapter rewritten with new samples",
+            "Themes chapter illustrated",
+            "Search chapter landed",
         ];
         const milestones = Array.from({ length: 24 }, (_, index) => ({
             id: `ml_${index}`,
@@ -1570,7 +1570,7 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
             num: 3990 - index,
             kind: index % 6 === 2 ? "user_input" : "progress",
             title: index < steps.length ? steps[index] : `Review round ${24 - index} addressed`,
-            body: index === 0 ? "Both pages read from the same project rollups." : "",
+            body: index === 0 ? "Both pages link back to the install chapter." : "",
             convo_id: "c1",
             seq: 24 - index,
             device_id: 1,
@@ -1589,9 +1589,9 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
         });
         tracker.trackerMission = {
             mission: {
-                ...mission(1706, "Unify matron-web and the Mac app design", null, "running", 1),
-                body: "Bring the web client in line with the Mac app, one surface at a time.",
-                status: "Step 7 (projects) in progress; steps 2 to 6 are open PRs waiting on **review**.",
+                ...mission(1706, "Rewrite the getting-started guide", null, "running", 1),
+                body: "Replace the old guide with a shorter one, one chapter at a time.",
+                status: "Chapter 7 (FAQ) in progress; chapters 2 to 6 are open PRs waiting on **review**.",
                 status_by: "agent",
                 status_updated_at: now - 12 * 60_000,
                 project_id: "pj_2645",
@@ -1601,19 +1601,17 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
             },
             milestones,
             items: [
-                ref(3939, "question", "user", "Merge unify step 2: sign-in follows the Mac app?"),
-                ref(3951, "task", "agent", "Screenshot every themed surface in dark mode"),
-                ref(3944, "decision", null, "Tokens come from the Mac palette, not the old theme"),
+                ref(3939, "question", "user", "Merge chapter 2: install from the package manager first?"),
+                ref(3951, "task", "agent", "Screenshot every step in dark mode"),
+                ref(3944, "decision", null, "Examples use the package manager, not the old script"),
             ],
-            conversations: [
-                { id: "c1", title: "Unify matron-web and the Mac app design", state: "running", box: "box-a" },
-            ],
+            conversations: [{ id: "c1", title: "Rewrite the getting-started guide", state: "running", box: "box-a" }],
         };
         stub.fetchMissionClosedItems = async () => ({
             items: [
-                { num: 3901, kind: "task", resolution: "done", title: "Audit every web surface against the Mac app" },
-                { num: 3912, kind: "question", resolution: "answered", title: "Keep the old accent colour?" },
-                { num: 3920, kind: "decision", resolution: "decided", title: "One design token file for both themes" },
+                { num: 3901, kind: "task", resolution: "done", title: "Check every old page against the new outline" },
+                { num: 3912, kind: "question", resolution: "answered", title: "Keep the old tutorial video?" },
+                { num: 3920, kind: "decision", resolution: "decided", title: "One sample project for every chapter" },
             ].map((row) => ({
                 id: `it_${row.num}`,
                 state: "closed",
@@ -1629,16 +1627,16 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
     }
     if (trackerMode === "project") {
         tracker.trackerProject = {
-            project: { ...projects[0], body: "Audit first, then the Mac app sets the direction and the web follows." },
+            project: { ...projects[0], body: "Outline first, then one chapter at a time, each with its own review." },
             missions: [
                 mission(
                     1706,
-                    "Unify matron-web and the Mac app design",
-                    "Step 7 (projects) in progress; steps 2 to 6 are open PRs.",
+                    "Rewrite the getting-started guide",
+                    "Chapter 7 (FAQ) in progress; chapters 2 to 6 are open PRs.",
                     "running",
                     1,
                 ),
-                mission(1594, "Deploy matron-web to chat.example.com", null, "quiet", 0),
+                mission(1594, "Publish the docs to docs.example.com", null, "quiet", 0),
             ],
             needs_you: [
                 {
@@ -1647,7 +1645,7 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
                     kind: "question",
                     state: "open",
                     awaiting: "user",
-                    title: "Merge unify step 2: sign-in follows the Mac app?",
+                    title: "Merge chapter 2: install from the package manager first?",
                     origin_convo_id: "c1",
                     updated_at: now,
                     mission_id: "ms_1706",
@@ -1660,7 +1658,7 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
                     mission_id: "ms_1706",
                     num: 3946,
                     kind: "progress",
-                    title: "Token PR merged and its deploy PR opened",
+                    title: "Outline merged and the first chapter opened",
                     body: "",
                     convo_id: "c1",
                     seq: 1,
@@ -1674,7 +1672,7 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
                     mission_id: "ms_1706",
                     num: 3668,
                     kind: "user_input",
-                    title: "User: run phase 2 all the way through, missions included",
+                    title: "User: write every chapter before the next release",
                     body: "",
                     convo_id: "c1",
                     seq: 2,
@@ -1787,8 +1785,8 @@ if (trackerMode === "inbox" || trackerMode === "item") {
             num: 1755,
             kind: "question",
             awaiting: "user",
-            title: "Design audit done: confirm the phase 2 order and the five open design calls",
-            body: "The side-by-side audit of matron-web against the Mac app is on a draft PR.",
+            title: "Guide outline done: confirm the chapter order and the four open wording calls",
+            body: "The outline of the new getting-started guide is on a draft PR, chapter by chapter.",
             // Filed from another conversation than the selected one, so the context block shows
             // both the mission and the owner conversation.
             origin_convo_id: "c2",
@@ -1806,8 +1804,8 @@ if (trackerMode === "inbox" || trackerMode === "item") {
             num: 1694,
             kind: "task",
             awaiting: "agent",
-            title: "matron-web: sign-in inputs overflow the card",
-            body: "The inputs are wider than their panel: missing border-box sizing.",
+            title: "Search page: result cards overflow on phones",
+            body: "The cards are wider than the screen on the narrowest phones.",
             mission_id: "ms_1706",
             mission_num: 1706,
             created_at: now - day,
@@ -1819,8 +1817,8 @@ if (trackerMode === "inbox" || trackerMode === "item") {
             num: 3646,
             kind: "decision",
             awaiting: null,
-            title: "Warm dark ladder; teal button fills stay #0B6E7D in dark",
-            body: "Three calls made to start phase 2 step 1.",
+            title: "Code samples keep one theme; links stay underlined in dark",
+            body: "Three calls made before the first chapter.",
             created_at: now - 3 * day,
             updated_at: now - 3 * day,
         },
@@ -1840,7 +1838,7 @@ if (trackerMode === "inbox" || trackerMode === "item") {
             awaiting: "agent",
             rank: 1,
             labels: ["spare-allowance", "dispatched"],
-            title: "Flaky-test hunt: storefront suite",
+            title: "Flaky-test hunt: search suite",
             created_at: now - 2 * day,
             updated_at: now - 3_600_000,
         } as (typeof items)[number],
@@ -1852,7 +1850,7 @@ if (trackerMode === "inbox" || trackerMode === "item") {
             awaiting: "agent",
             rank: 2,
             labels: ["spare-allowance"],
-            title: "Dependency upgrade sweep: infrastructure repo",
+            title: "Dependency upgrade sweep: docs site",
             created_at: now - 2 * day,
             updated_at: now - 2 * day,
         } as (typeof items)[number],
@@ -1902,8 +1900,8 @@ if (trackerMode === "inbox" || trackerMode === "item") {
             id: "ms_1706",
             num: 1706,
             state: "open",
-            title: "Unify matron-web and the Mac app",
-            name: "Web/Mac unify",
+            title: "Rewrite the getting-started guide",
+            name: "Guide rewrite",
             body: "",
             close_summary: null,
             closed_by: null,
@@ -1966,7 +1964,7 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                     author: "user",
                     device_id: 1,
                     kind: "comment",
-                    body: "looks good, but leave the missions view until the desktop card layout is settled",
+                    body: "looks good, but leave the plugins chapter until the new plugin page is settled",
                     attachments: [],
                     meta: null,
                     created_at: now - 90 * 60_000,
@@ -1977,13 +1975,13 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                     author: "agent",
                     device_id: 2,
                     kind: "comment",
-                    body: "Recorded. Phase 2 order and the five recommendations stand as proposed, with **missions on hold** until the Mac card dashboard is settled.",
+                    body: "Recorded. The chapter order and the four recommendations stand as proposed, with **plugins on hold** until the new plugin page is settled.",
                     attachments: [],
                     meta: null,
                     created_at: now - 88 * 60_000,
                     device_name: "workstation",
                     convo_id: "c1",
-                    convo_title: "Web and Mac unify plan",
+                    convo_title: "Guide rewrite plan",
                 },
                 // A second session on another box in the same thread: the header tells them apart.
                 {
@@ -1992,13 +1990,13 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                     author: "agent",
                     device_id: 3,
                     kind: "comment",
-                    body: "The Mac card layout is on a branch; I will post here when it is ready to compare.",
+                    body: "The plugin page is on a branch; I will post here when it is ready to read.",
                     attachments: [],
                     meta: null,
                     created_at: now - 40 * 60_000,
                     device_name: "build-box",
                     convo_id: "c-mac-cards",
-                    convo_title: "Mac card dashboard: settle the layout before the missions view",
+                    convo_title: "Plugin page: settle the layout before the plugins chapter",
                 },
                 {
                     id: "cm_4",

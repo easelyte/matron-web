@@ -41,9 +41,9 @@ describe("ProjectsDashboard", () => {
         );
         const cards = container.querySelectorAll<HTMLButtonElement>(".mj_ProjectCard");
         expect(cards).toHaveLength(1);
-        expect(cards[0].querySelector(".mj_ProjectCard_title")?.textContent).toBe("Web/Mac design unification");
+        expect(cards[0].querySelector(".mj_ProjectCard_title")?.textContent).toBe("Getting-started guide rewrite");
         expect(cards[0].querySelector(".mj_NeedsYouPill")?.textContent).toBe("Needs you · 2");
-        expect(cards[0].querySelector(".mj_ProjectCard_status")?.textContent).toContain("Phase 2 running");
+        expect(cards[0].querySelector(".mj_ProjectCard_status")?.textContent).toContain("Drafting now");
         expect(cards[0].querySelector(".mj_ProjectCard_footer")?.textContent).toMatch(/^2 open missions · /);
         await act(async () => cards[0].click());
         expect(onOpen).toHaveBeenCalledWith(2645);
@@ -219,19 +219,19 @@ describe("ProjectPage", () => {
                 onOpenItem={onOpenItem}
             />,
         );
-        expect(container.querySelector(".mj_ProjectPage_title")?.textContent).toBe("Web/Mac design unification");
+        expect(container.querySelector(".mj_ProjectPage_title")?.textContent).toBe("Getting-started guide rewrite");
         expect(container.querySelector(".mj_ProjectPulse")?.textContent).toMatch(
             /^1 running1 waiting1 closed2 sessions on 2 boxes · last activity /,
         );
         expect(container.querySelector(".mj_ProjectPage_statusLabel")?.textContent).toBe("Status");
-        expect(container.querySelector(".mj_ProjectPage_status")?.textContent).toContain("Phase 2 running");
+        expect(container.querySelector(".mj_ProjectPage_status")?.textContent).toContain("Drafting now");
         const titles = [...container.querySelectorAll(".mj_ProjectSection_title")].map((el) => el.textContent);
         expect(titles).toEqual(["Needs you", "Latest", "Missions", "Sessions on it now", "About this project"]);
         // Without the roll-up the feed is the latest milestone and the question for you.
         const feed = [...container.querySelectorAll(".mj_ProjectLatest .mj_ProjectActivity_title")].map(
             (el) => el.textContent,
         );
-        expect(feed).toEqual(["Token PR merged", "Merge unify step 2?"]);
+        expect(feed).toEqual(["Outline merged", "Merge chapter 2?"]);
         expect(container.querySelector(".mj_ProjectLatest_more")).toBeNull();
         await act(async () => container.querySelector<HTMLButtonElement>(".mj_ProjectNeedsYou_row")!.click());
         expect(onOpenItem).toHaveBeenCalledWith(3939);
@@ -245,7 +245,7 @@ describe("ProjectPage", () => {
         expect([...folds].every((fold) => !fold.open)).toBe(true);
         expect(container.querySelector(".mj_ProjectSessions")?.textContent).toContain("build-box 1");
         expect(container.querySelector(".mj_ProjectFold_about")?.textContent).toContain(
-            "Audit, then the Mac app leads.",
+            "Outline first, then the chapters.",
         );
     });
 
@@ -264,9 +264,9 @@ describe("ProjectPage", () => {
         const rows = [...container.querySelectorAll(".mj_ProjectLatest .mj_ProjectActivity_row")];
         const titles = rows.map((row) => row.querySelector(".mj_ProjectActivity_title")?.textContent);
         expect(titles).toEqual([
-            "Token PR merged",
-            "Ship the sign-in change with the tokens?",
-            "Sign-in, dark.png",
+            "Outline merged",
+            "Ship the install chapter with the outline?",
+            "Install, dark.png",
             "Alice: tokens first, then sign-in",
         ]);
         expect(rows[1].querySelector(".mj_ProjectActivity_note")?.textContent).toBe("Answered: “Yes, both together.”");
@@ -289,7 +289,7 @@ describe("ProjectPage", () => {
             "About this project",
         ]);
         expect(container.querySelector(".mj_ProjectFold_decisions .mj_ProjectActivity_struck")?.textContent).toBe(
-            "Keep the old sign-in page",
+            "Keep the old install page",
         );
         expect(container.querySelector(".mj_ProjectFold_decisions .mj_ProjectActivity_glyph_reversed")).not.toBeNull();
     });
@@ -303,7 +303,7 @@ describe("ProjectPage", () => {
         expect(container.querySelector(".mj_ProjectNeedsYou")).toBeNull();
         expect(container.querySelector(".mj_ProjectPage_statusLabel")?.textContent).toBe("About");
         expect(container.querySelector(".mj_ProjectPage_statusText")?.textContent).toBe(
-            "Audit, then the Mac app leads.",
+            "Outline first, then the chapters.",
         );
         expect(container.querySelector(".mj_ProjectFold_about")).toBeNull();
     });
@@ -434,7 +434,7 @@ describe("Project filing", () => {
         expect(targets).toEqual(["Spring launch"]);
         await press(byText('[role="dialog"] [role="listitem"]', "Spring launch"));
         expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe(
-            "Merge “Web/Mac design unification” into “Spring launch”?",
+            "Merge “Getting-started guide rewrite” into “Spring launch”?",
         );
         expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
             "Its missions move there and this project closes.",
@@ -537,7 +537,7 @@ describe("Project filing", () => {
         const container = await mount(
             <ProjectPage
                 detail={trackerProjectDetail({
-                    missions: [{ ...trackerMission({ num: 1706, title: "Unify", project_id: "pj_1" }) }],
+                    missions: [{ ...trackerMission({ num: 1706, title: "Guide", project_id: "pj_1" }) }],
                 })}
                 projects={[trackerProject(), trackerProject({ id: "pj_2", num: 2, title: "Spring launch" })]}
                 onBack={jest.fn()}
@@ -553,7 +553,7 @@ describe("Project filing", () => {
             );
         });
         await press(byText('[role="menuitem"]', "Move to project…"));
-        const own = byText('[role="dialog"] [role="listitem"]', "Web/Mac design unification") as HTMLButtonElement;
+        const own = byText('[role="dialog"] [role="listitem"]', "Getting-started guide rewrite") as HTMLButtonElement;
         expect(own.disabled).toBe(true);
         expect(own.getAttribute("aria-current")).toBe("true");
         await press(byText('[role="dialog"] [role="listitem"]', "Spring launch"));
@@ -565,7 +565,7 @@ describe("Project filing", () => {
         const container = await mount(
             <ProjectPage
                 detail={trackerProjectDetail({
-                    missions: [{ ...trackerMission({ num: 1706, title: "Unify", project_id: "pj_1" }) }],
+                    missions: [{ ...trackerMission({ num: 1706, title: "Guide", project_id: "pj_1" }) }],
                 })}
                 projects={[trackerProject(), trackerProject({ id: "pj_2", num: 2, title: "Spring launch" })]}
                 onBack={jest.fn()}
@@ -608,7 +608,7 @@ describe("Project filing", () => {
             <ProjectPage
                 detail={trackerProjectDetail({
                     project: shown,
-                    missions: [{ ...trackerMission({ num: 1706, title: "Unify", project_id: shown.id }) }],
+                    missions: [{ ...trackerMission({ num: 1706, title: "Guide", project_id: shown.id }) }],
                 })}
                 projects={[trackerProject(), other]}
                 onBack={jest.fn()}
